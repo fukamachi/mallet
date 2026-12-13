@@ -30,6 +30,11 @@ jobs:
 
       - name: Install Qlot
         run: |
+          # OpenSSL 4 (Homebrew's default on macOS) needs a cl+ssl newer than the
+          # Quicklisp dist 2026-11-29. Remove once a later dist is out.
+          dir="$HOME/.roswell/local-projects/cl-plus-ssl/cl-plus-ssl"
+          git clone https://github.com/cl-plus-ssl/cl-plus-ssl "$dir"
+          git -C "$dir" checkout 6f2054573e91fc786baa1284722014cf6e792524
           ros install fukamachi/qlot
           ros install fukamachi/archive/fix/tar-symlink-entry
           echo "$HOME/.roswell/bin" >> $GITHUB_PATH
