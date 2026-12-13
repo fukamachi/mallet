@@ -173,18 +173,16 @@ Returns a vector where element N is the character position of line N (0-based)."
      'vector)))
 
 (defun char-pos-to-line-column (char-pos line-starts)
-  "Convert character position CHAR-POS to (line . column).
-LINE-STARTS is a vector from BUILD-LINE-STARTS.
-Returns 1-based line and 0-based column."
-  (let ((line-count (length line-starts)))
-    (loop for line-num from 1 below line-count
-          for line-start = (aref line-starts line-num)
-          when (< char-pos line-start)
-            do (let ((prev-line-start (aref line-starts (1- line-num))))
-                 (return (values line-num (- char-pos prev-line-start))))
-          finally
-             (return (values line-count
-                             (- char-pos (aref line-starts (1- line-count))))))))
+  "Return the 1-based line and 0-based column for CHAR-POS as two values.
+LINE-STARTS is a vector from BUILD-LINE-STARTS."
+  (let ((low 0)
+        (high (length line-starts)))
+    (loop while (< (1+ low) high)
+          for mid = (floor (+ low high) 2)
+          do (if (< char-pos (aref line-starts mid))
+                 (setf high mid)
+                 (setf low mid)))
+    (values (1+ low) (- char-pos (aref line-starts low)))))
 
 (defun extract-source (text source)
   "Extract source text from TEXT using SOURCE range (start . end)."
