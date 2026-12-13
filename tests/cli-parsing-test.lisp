@@ -76,6 +76,28 @@
     (ok (signals (parse-rule-name "nonexistent-rule")
             'mallet/errors:unknown-rule))))
 
+(defun read-rule-slot-type-mismatch-without-sbcl ()
+  (let ((*package* (find-package '#:mallet))
+        (*features* (remove :sbcl *features*)))
+    (with-open-file (source (asdf:system-relative-pathname "mallet" "src/main.lisp"))
+      (loop for form = (read source nil)
+            while form
+            when (and (consp form)
+                      (eq (first form) 'defun)
+                      (eq (second form) 'mallet::rule-slot-type-mismatch))
+              return form))))
+
+(deftest rule-slot-type-mismatch-without-sbcl
+  (let ((definition (read-rule-slot-type-mismatch-without-sbcl)))
+    (ok definition "Found the rule-slot-type-mismatch definition")
+    (when definition
+      (multiple-value-bind (function warnings-p failure-p)
+          (compile nil (cons 'lambda (cddr definition)))
+        (ok (null warnings-p))
+        (ok (null failure-p))
+        (unless (or warnings-p failure-p)
+          (ok (null (funcall function nil))))))))
+
 ;;; Tests for parse-rule-spec
 
 (deftest parse-rule-spec-no-options
@@ -95,6 +117,13 @@
     (let ((result (parse-rule-spec "cyclomatic-complexity:max=15,variant=modified")))
       (ok (eq :cyclomatic-complexity (car result)))
       (ok (equal '(:max 15 :variant :modified) (cdr result))))))
+
+#+sbcl
+(deftest parse-rule-spec-invalid-slot-type
+  (ok (handler-case
+          (progn (parse-rule-spec "line-length:max=foo") nil)
+        (errors:invalid-option-value (condition)
+          (search "is not of type" (princ-to-string condition))))))
 
 (deftest parse-rule-spec-colon-prefixed-name
   (testing "Colon-prefixed rule name resolves to the same result as the bare form"
