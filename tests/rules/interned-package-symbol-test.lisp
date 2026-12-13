@@ -117,3 +117,75 @@
   (testing "Rule has :info severity"
     (let ((rule (make-instance 'rules:interned-package-symbol-rule)))
       (ok (eq (rules:rule-severity rule) :info)))))
+
+;; mallet:disable no-eval
+(deftest extract-symbol-source-at-interpreted
+  (let* ((name 'mallet/rules/forms/package::extract-symbol-source-at)
+         (compiled (fdefinition name))
+         (*package* (symbol-package name))
+         (*read-eval* nil)
+         (definition
+           (with-open-file (input (asdf:system-relative-pathname
+                                   :mallet "src/rules/forms/package.lisp"))
+             (loop for form = (read input nil nil)
+                   while form
+                   when (and (consp form)
+                             (eq (first form) 'defun)
+                             (eq (second form) name))
+                     return form))))
+    (unwind-protect
+         (progn
+           (let ((sb-ext:*evaluator-mode* :interpret))
+             (eval definition))
+           (let ((extract (fdefinition name)))
+             (ok (not (compiled-function-p extract)))
+             (dolist (case '((":foo)" 1 0 ":foo")
+                             ("(:use #:cl)" 1 6 "#:cl")
+                             ("cl:car " 1 0 "cl:car")
+                             ("\"a b\")" 1 0 "\"a b\"")
+                             ("|A B|)" 1 0 "|A B|")
+                             ("a\\ b)" 1 0 "a\\ b")
+                             ("foo" 1 0 "foo")))
+               (destructuring-bind (source line column expected) case
+                 (let ((actual (funcall extract source line column)))
+                   (ok (equal actual expected)
+                       (format nil "Interpreted ~S at ~D,~D returned ~S, expected ~S"
+                               source line column actual expected)))))))
+      (setf (fdefinition name) compiled))))
+;; mallet:enable no-eval
+
+(deftest extract-symbol-source-at-compiled
+  (dolist (case '((":foo)" 1 0 ":foo")
+                  ("(:use #:cl)" 1 6 "#:cl")
+                  ("x~%:y)~%~%:z" 2 0 ":y")
+                  ("x~%:y)~%~%:z" 4 0 ":z")
+                  ("x~%:y~%z" 2 0 ":y")
+                  ("x~%\"ab~%z" 2 0 "\"ab")
+                  ("x~%|ab~%z" 2 0 "|ab")
+                  ("(:export~%  :foo~%  :bar)" 2 2 ":foo")
+                  ("x~%:y)~%~%:z" 3 0 nil)
+                  ("x~%" 2 0 nil)
+                  ("a" 0 0 nil)
+                  ("a" 2 0 nil)
+                  ("(a)" 1 0 nil)
+                  ("a)" 1 2 nil)))
+    (destructuring-bind (source-format line column expected) case
+      (let ((source (format nil source-format)))
+        (ok (equal (mallet/rules/forms/package::extract-symbol-source-at source line column)
+                   expected)
+            (format nil "Compiled input ~S at ~D,~D" source line column))))))
+
+(deftest extract-symbol-source-at-allocation
+  (let* ((source (with-output-to-string (output)
+                   (write-string ":a" output)
+                   (dotimes (index 99999)
+                     (terpri output)
+                     (write-char #\b output))))
+         (before (sb-ext:get-bytes-consed))
+         (matches (loop repeat 100
+                        count (equal (mallet/rules/forms/package::extract-symbol-source-at
+                                      source 1 0)
+                                     ":a")))
+         (bytes (- (sb-ext:get-bytes-consed) before)))
+    (ok (= matches 100))
+    (ok (< bytes 10000000) (format nil "100 calls allocated ~D bytes" bytes))))
