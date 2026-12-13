@@ -6,11 +6,9 @@
 (in-package #:mallet/tests/docstring-test-utils)
 
 (defun make-temp-dir (prefix)
-  "Create a fresh temporary directory under /tmp with PREFIX in its name."
-  (let ((path (uiop:ensure-directory-pathname
-               (pathname (format nil "/tmp/mallet-~A-~A/"
-                                 prefix
-                                 (random 1000000))))))
+  "Create a fresh temporary directory with PREFIX in its name."
+  (let ((path (merge-pathnames (format nil "mallet-~A-~A/" prefix (random 1000000))
+                               (uiop:temporary-directory))))
     (ensure-directories-exist path)
     path))
 

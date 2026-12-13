@@ -642,8 +642,8 @@
 
 (deftest find-config-file
   (testing "Find config in current directory"
-    (let* ((tmpdir-str (format nil "/tmp/mallet-test-dir-~A" (get-universal-time)))
-           (tmpdir (uiop:ensure-directory-pathname tmpdir-str))
+    (let* ((tmpdir (merge-pathnames (format nil "mallet-test-dir-~A/" (get-universal-time))
+                                    (uiop:temporary-directory)))
            (config-file (merge-pathnames ".mallet.lisp" tmpdir)))
       (unwind-protect
            (progn
@@ -661,8 +661,8 @@
           (uiop:delete-directory-tree tmpdir :validate t)))))
 
   (testing "Find config in parent directory"
-    (let* ((tmpdir-str (format nil "/tmp/mallet-test-parent-~A" (get-universal-time)))
-           (tmpdir (uiop:ensure-directory-pathname tmpdir-str))
+    (let* ((tmpdir (merge-pathnames (format nil "mallet-test-parent-~A/" (get-universal-time))
+                                    (uiop:temporary-directory)))
            (subdir (merge-pathnames "sub/" tmpdir))
            (config-file (merge-pathnames ".mallet.lisp" tmpdir)))
       (unwind-protect

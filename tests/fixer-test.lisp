@@ -166,16 +166,15 @@ line 3 fixed
 
 (deftest apply-fixes-with-unfixable-test
   (testing "Separates fixable and unfixable violations"
-    ;; Create temp file for test
-    (let ((temp-file #P"/tmp/test.lisp"))
-      (with-open-file (out temp-file
-                           :direction :output
-                           :if-exists :supersede
-                           :if-does-not-exist :create)
-        (write-string "line 1
+    (uiop:with-temporary-file (:stream out
+                               :pathname temp-file
+                               :directory (uiop:temporary-directory)
+                               :prefix "mallet-fixer-unfixable-"
+                               :type "lisp")
+      (write-string "line 1
 line 2
-" out))
-
+" out)
+      :close-stream
       (let ((fixable (make-instance 'violation:violation
                                     :rule :trailing-whitespace
                                     :file temp-file

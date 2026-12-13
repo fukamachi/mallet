@@ -13,8 +13,8 @@
 
 (defun make-temp-dir ()
   "Create a temporary directory for test files."
-  (let ((path (uiop:ensure-directory-pathname
-               (pathname (format nil "/tmp/mallet-crossfile-test-~A/" (random 1000000))))))
+  (let ((path (merge-pathnames (format nil "mallet-crossfile-test-~A/" (random 1000000))
+                               (uiop:temporary-directory))))
     (ensure-directories-exist path)
     path))
 

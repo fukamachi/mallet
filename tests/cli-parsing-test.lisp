@@ -149,6 +149,10 @@
 
 ;;; Tests for expand-file-args directory exclusion logic
 
+(defun test-directory-base ()
+  (namestring (merge-pathnames (format nil "mallet-test-~A/" (random 1000000))
+                               (uiop:temporary-directory))))
+
 (defun make-test-dir (base &rest parts)
   "Create a directory under BASE from PARTS path components, returning its pathname."
   (let ((path (uiop:ensure-directory-pathname
@@ -193,7 +197,7 @@ Returns truename so comparisons work on macOS where /tmp -> /private/tmp."
 
 (deftest directory-scan-excludes-undocumented-extensions
   (testing "Directory traversal scans only documented .lisp and .asd files, skipping undocumented extensions"
-    (let* ((base (format nil "/tmp/mallet-test-~A/" (random 1000000)))
+    (let* ((base (test-directory-base))
            (root (make-test-dir base)))
       (unwind-protect
            (let* ((lisp-file (write-test-source-file
@@ -243,7 +247,7 @@ Returns truename so comparisons work on macOS where /tmp -> /private/tmp."
 
 (deftest expand-file-args-basic-directory
   (testing "Scanning a plain directory returns all .lisp files"
-    (let* ((base (format nil "/tmp/mallet-test-~A/" (random 1000000)))
+    (let* ((base (test-directory-base))
            (root (make-test-dir base))
            (src (make-test-dir base "src")))
       (unwind-protect
@@ -258,7 +262,7 @@ Returns truename so comparisons work on macOS where /tmp -> /private/tmp."
 
 (deftest directory-scan-lints-asd-files
   (testing "Directory traversal includes .asd files and reports ASDF violations"
-    (let* ((base (format nil "/tmp/mallet-test-~A/" (random 1000000)))
+    (let* ((base (test-directory-base))
            (root (make-test-dir base)))
       (unwind-protect
            (let* ((asd-file (write-test-source-file
@@ -285,7 +289,7 @@ Returns truename so comparisons work on macOS where /tmp -> /private/tmp."
 
 (deftest directory-scan-still-lints-lisp-files
   (testing "Directory traversal still reports violations from sibling .lisp files"
-    (let* ((base (format nil "/tmp/mallet-test-~A/" (random 1000000)))
+    (let* ((base (test-directory-base))
            (root (make-test-dir base)))
       (unwind-protect
            (let* ((asd-file (write-test-source-file
@@ -312,7 +316,7 @@ Returns truename so comparisons work on macOS where /tmp -> /private/tmp."
 
 (deftest expand-file-args-excludes-dot-claude-when-scanning-parent
   (testing "Files under .claude/ are excluded when scanning from the parent project root"
-    (let* ((base (format nil "/tmp/mallet-test-~A/" (random 1000000)))
+    (let* ((base (test-directory-base))
            (root (make-test-dir base))
            (src (make-test-dir base "src"))
            (claude (make-test-dir base ".claude"))
@@ -334,7 +338,7 @@ Returns truename so comparisons work on macOS where /tmp -> /private/tmp."
   (testing "Files inside a worktree are NOT excluded when scanning from the worktree root"
     ;; The worktree directory itself is under .claude/worktrees/ in the parent project,
     ;; but when mallet is invoked from inside the worktree, files within it must be found.
-    (let* ((base (format nil "/tmp/mallet-test-~A/" (random 1000000)))
+    (let* ((base (test-directory-base))
            ;; Simulate: parent/.claude/worktrees/agent-x/ is the worktree root
            (worktree-root (make-test-dir base ".claude" "worktrees" "agent-x"))
            (worktree-src (make-test-dir base ".claude" "worktrees" "agent-x" "src")))
@@ -353,7 +357,7 @@ Returns truename so comparisons work on macOS where /tmp -> /private/tmp."
 
 (deftest expand-file-args-excludes-standard-dirs
   (testing "Standard excluded directories like .git, .qlot, .cache are skipped"
-    (let* ((base (format nil "/tmp/mallet-test-~A/" (random 1000000)))
+    (let* ((base (test-directory-base))
            (root (make-test-dir base))
            (src (make-test-dir base "src"))
            (git (make-test-dir base ".git"))
