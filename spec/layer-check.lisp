@@ -38,10 +38,7 @@
   (when (eq (node:node-kind node) :list)
     (let ((head (first (node:node-children node))))
       (when (and head (eq (node:node-kind head) :symbol)
-                 (or (eq (node:node-marker head) :none)
-                     (let ((prefix (node:node-prefix head)))
-                       (and prefix (member (normalized-prefix prefix) '("CL" "COMMON-LISP")
-                                           :test #'string=)))))
+                 (member (node:node-marker head) '(:none :external :internal)))
         (node:node-name head)))))
 
 (defun tree-nodes (tree)
@@ -62,7 +59,7 @@
                        append (cond
                                 ((equal kind "USE")
                                  (loop for name in (rest parts)
-                                       collect (list (package-designator name))))
+                                       collect (list (package-designator name) :use)))
                                 ((equal kind "IMPORT-FROM")
                                  (when (second parts)
                                    (list (list* (package-designator (second parts)) :import
@@ -89,12 +86,25 @@
                when (and (eq kind :import) (member (node:node-name node) imports :test #'equal))
                  return target))))))
 
+(defun external-generic-p (name setf-p package)
+  (multiple-value-bind (symbol status) (find-symbol name package)
+    (when (eq status :external)
+      (let ((function-name (if setf-p (list 'setf symbol) symbol)))
+        (and (fboundp function-name)
+             (typep (fdefinition function-name) 'generic-function))))))
+
 (defun method-package (method references)
-  (let ((name (second (node:node-children method))))
-    (referenced-package (if (and name (equal (form-operator name) "SETF"))
-                        (second (node:node-children name))
-                        name)
-                    references)))
+  (let* ((name (second (node:node-children method)))
+         (setf-p (and name (equal (form-operator name) "SETF")))
+         (symbol (if setf-p (second (node:node-children name)) name)))
+    (or (referenced-package symbol references)
+        (when (and symbol (eq (node:node-kind symbol) :symbol)
+                   (eq (node:node-marker symbol) :none))
+          (loop for (target kind) in references
+                for package = (and (eq kind :use) (eclector-package-p target)
+                                   (find-package target))
+                when (and package (external-generic-p (node:node-name symbol) setf-p package))
+                  return target)))))
 
 (defun layer-problems (path source)
   (let* ((directories (pathname-directory (pathname path)))
@@ -171,6 +181,18 @@
                  ("core/syntax/reader.lisp"
                   "(defpackage #:a (:import-from #:eclector.reader #:interpret-symbol))
                    (defmethod interpret-symbol (x) x)" nil)
+                 ("core/syntax/x.lisp"
+                  "(defpackage #:a (:local-nicknames (#:lisp #:cl))) (lisp:defgeneric probe (x))"
+                  (:defgeneric))
+                 ("core/syntax/x.lisp"
+                  "(defpackage #:a (:local-nicknames (#:lisp #:cl))) (lisp:defmethod probe (x) x)"
+                  (:defmethod))
+                 ("core/syntax/reader.lisp"
+                  "(defpackage #:a (:use #:eclector.reader)) (cl:defmethod interpret-symbol (x) x)"
+                  nil)
+                 ("core/syntax/reader.lisp"
+                  "(defpackage #:a (:use #:eclector.reader)) (cl:defmethod probe (x) x)"
+                  (:defmethod))
                  ("core/syntax/reader.lisp" "(defmethod probe (x) x)" (:defmethod))
                  ("core/app/a.lisp" "(defgeneric probe (x)) (defmethod probe (x) x)" nil)
                  ("core/syntax/node.lisp" "(" (:read-problem))
