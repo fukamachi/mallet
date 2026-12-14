@@ -400,7 +400,8 @@ If ignored-p is T, the file was ignored and violations will be NIL."
     (check-type config config:config))
 
   ;; Get rules for this file
-  (let* ((rules (config:get-rules-for-file config file))
+  (let* ((rules:*lint-source* nil)
+         (rules (config:get-rules-for-file config file))
          (text (multiple-value-bind (contents read-error)
                    (read-lisp-file-string file)
                  (when read-error
@@ -465,6 +466,7 @@ If ignored-p is T, the file was ignored and violations will be NIL."
       (multiple-value-bind (forms parse-errors)
           (let ((*features* (cons :mallet *features*)))
             (parser:parse-forms text file))
+        (setf rules:*lint-source* (rules:make-lint-source file text forms))
 
         ;; Convert parse errors to violations
         (dolist (parse-error parse-errors)
