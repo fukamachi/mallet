@@ -210,8 +210,7 @@
    (:file "core/syntax/verify" :depends-on ("core/syntax/node" "core/syntax/trivia"))))
 
 (defsystem "mallet/spec"
-  :depends-on ("mallet/core")
+  :depends-on ("mallet/core" "rove")
   :components
   ((:file "spec/source")
-   (:file "spec/syntax")
-   (:file "spec/runner" :depends-on ("spec/source" "spec/syntax"))))
+   (:file "spec/syntax")))

@@ -1,9 +1,8 @@
 (defpackage #:mallet/spec/syntax
-  (:use #:cl)
+  (:use #:cl #:rove)
   (:local-nicknames (#:node #:mallet/core/syntax/node)
                     (#:reader #:mallet/core/syntax/reader)
-                    (#:verify #:mallet/core/syntax/verify))
-  (:export #:check-syntax))
+                    (#:verify #:mallet/core/syntax/verify)))
 (in-package #:mallet/spec/syntax)
 
 (defun describe-node (node)
@@ -48,15 +47,17 @@
       (list (node:node-text node))
       (mapcan #'written-symbols (node:node-children node))))
 
-(defun observed-details (text kind)
-  (let ((tree (reader:read-source text)))
-    (with-standard-io-syntax
-      (format nil "~{~S~%~}"
-              (case kind
-                (:comments (mapcar #'describe-comment (node:tree-comments tree)))
-                (:symbols (written-symbols tree))
-                (:spacing (append (spacing-rows tree)
-                                  (mapcar #'describe-spacing (node:tree-comments tree)))))))))
+(defun syntax-cases (type)
+  (let* ((root (asdf:system-source-directory "mallet/spec"))
+         (pattern (make-pathname :type type :defaults (merge-pathnames "spec/syntax/*" root))))
+    (sort (directory pattern) #'string< :key #'namestring)))
+
+(defun read-case-file (file type)
+  (uiop:read-file-string (make-pathname :type type :defaults file)))
+
+(defun print-rows (rows)
+  (with-standard-io-syntax
+    (format nil "~{~S~%~}" rows)))
 
 (defun source-files (directory)
   (append (directory (merge-pathnames "*.lisp" directory))
@@ -92,27 +93,58 @@
                         (append (find-all-symbols name) (find-all-symbols (string-upcase name))))
                       names))))))
 
-(defun check-syntax (root report)
-  (dolist (file (sort (directory (merge-pathnames "spec/syntax/*.source" root))
-                     #'string< :key #'namestring))
-    (let ((text (uiop:read-file-string file)))
-      (funcall report (pathname-name file)
-               (uiop:read-file-string (make-pathname :type "expected" :defaults file))
-               (observed-tree text))
-      (dolist (kind '(:comments :symbols :spacing))
-        (let ((details (make-pathname :type (string-downcase kind) :defaults file)))
-          (when (probe-file details)
-            (funcall report (file-namestring details) (uiop:read-file-string details)
-                     (observed-details text kind)))))))
-  (dolist (case '((#\( 100000) (#\' 100000) (#\` 100000)))
-    (destructuring-bind (char count) case
-      (funcall report (format nil "depth limit for ~S" char)
-               (format nil "(:ROOT 0 ~D (:SYMBOL 0 1 NIL :NONE ~S) (:OPAQUE 2 ~D))~%(2)~%"
-                       (+ count 2) "A" (+ count 2))
-               (observed-tree (concatenate 'string "a " (make-string count :initial-element char))))))
-  (funcall report "reader side effects" '(7 nil nil nil nil) (observe-reader-effects))
-  (let ((files (append (source-files (merge-pathnames "src/" root))
-                       (source-files (merge-pathnames "tests/" root)))))
-    (format t "Checked ~D repository files~%" (length files))
-    (funcall report "repository tree invariants" nil
-             (if files (repository-problems files) :no-files))))
+(deftest syntax-trees
+  (dolist (file (syntax-cases "source"))
+    (testing (pathname-name file)
+      (let ((expected (read-case-file file "expected"))
+            (actual (observed-tree (uiop:read-file-string file))))
+        (ok (equal expected actual))))))
+
+(deftest syntax-comments
+  (dolist (file (syntax-cases "comments"))
+    (testing (file-namestring file)
+      (let* ((expected (uiop:read-file-string file))
+             (tree (reader:read-source (read-case-file file "source")))
+             (actual (print-rows (mapcar #'describe-comment (node:tree-comments tree)))))
+        (ok (equal expected actual))))))
+
+(deftest syntax-written-symbols
+  (dolist (file (syntax-cases "symbols"))
+    (testing (file-namestring file)
+      (let* ((expected (uiop:read-file-string file))
+             (tree (reader:read-source (read-case-file file "source")))
+             (actual (print-rows (written-symbols tree))))
+        (ok (equal expected actual))))))
+
+(deftest syntax-spacing
+  (dolist (file (syntax-cases "spacing"))
+    (testing (file-namestring file)
+      (let* ((expected (uiop:read-file-string file))
+             (tree (reader:read-source (read-case-file file "source")))
+             (actual (print-rows (append (spacing-rows tree)
+                                         (mapcar #'describe-spacing (node:tree-comments tree))))))
+        (ok (equal expected actual))))))
+
+(deftest syntax-depth-limits
+  (dolist (char '(#\( #\' #\`))
+    (testing (format nil "depth limit for ~S" char)
+      (let* ((count 100000)
+             (end (+ count 2))
+             (expected (format nil "(:ROOT 0 ~D (:SYMBOL 0 1 NIL :NONE ~S) (:OPAQUE 2 ~D))~%(2)~%"
+                               end "A" end))
+             (actual (observed-tree (concatenate 'string "a " (make-string count :initial-element char)))))
+        (ok (equal expected actual))))))
+
+(deftest syntax-reader-side-effects
+  (let ((expected '(7 nil nil nil nil))
+        (actual (observe-reader-effects)))
+    (ok (equal expected actual))))
+
+(deftest syntax-repository-invariants
+  (let* ((root (asdf:system-source-directory "mallet/spec"))
+         (files (append (source-files (merge-pathnames "src/" root))
+                        (source-files (merge-pathnames "tests/" root))))
+         (n (length files)))
+    (format t "~&Checked ~D repository files~%" n)
+    (ok (plusp n))
+    (ok (null (repository-problems files)))))
