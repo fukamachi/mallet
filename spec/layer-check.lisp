@@ -47,11 +47,17 @@
 (defun tree-nodes (tree)
   (cons tree (mapcan #'tree-nodes (node:node-children tree))))
 
+(defun feature-operand (node)
+  (if (eq (node:node-kind node) :feature)
+      (feature-operand (second (node:node-children node)))
+      node))
+
 (defun package-references (nodes)
   (loop for node in nodes
         when (equal (form-operator node) "DEFPACKAGE")
-          append (loop for option in (cddr (node:node-children node))
-                       for parts = (node:node-children option)
+          append (loop for entry in (cddr (node:node-children node))
+                       for option = (feature-operand entry)
+                       for parts = (mapcar #'feature-operand (node:node-children option))
                        for kind = (and parts (package-designator (first parts)))
                        append (cond
                                 ((equal kind "USE")
@@ -63,7 +69,7 @@
                                                 (mapcar #'designator-name (cddr parts))))))
                                 ((equal kind "LOCAL-NICKNAMES")
                                  (loop for pair in (rest parts)
-                                       for names = (node:node-children pair)
+                                       for names = (mapcar #'feature-operand (node:node-children pair))
                                        when (second names)
                                          collect (list (package-designator (second names)) :nickname
                                                        (package-designator (first names)))))))))
@@ -143,6 +149,8 @@
 (deftest layer-check-cases
   (dolist (row '(("core/other/a.lisp" "" (:unknown-layer))
                  ("core/source/a.lisp" "(defpackage #:a (:use \"MALLET/CORE/SYNTAX/NODE\"))"
+                  (:higher-layer))
+                 ("core/source/a.lisp" "(defpackage #:a #+x (:use #-y #:mallet/core/syntax/node))"
                   (:higher-layer))
                  ("core/source/a.lisp" "(defpackage #:a (:import-from :mallet/core/syntax/node))"
                   (:higher-layer))
