@@ -1,0 +1,20 @@
+(:ROOT 0 0 "" 0 NIL NIL)
+(:SYMBOL 0 0 "" 0 NIL NIL)
+(:SYMBOL 2 2 " " 0 NIL NIL)
+(:SYMBOL 5 0 "
+" 1 NIL NIL)
+(:LIST 19 1 "
+
+; between
+	" 3 "
+" 1)
+(:SYMBOL 21 3 " " 0 NIL NIL)
+(:SYMBOL 25 7 " . " 0 NIL NIL)
+(:QUOTE 29 2 " " 0 NIL NIL)
+(:SYMBOL 31 4 " " 0 NIL NIL)
+(:FUNCTION 33 6 " " 0 NIL NIL)
+(:SYMBOL 36 9 " " 0 NIL NIL)
+(:LIST 38 11 " " 0 "" 0)
+(:COMMENT 8 0 "
+
+" 2 NIL NIL)

@@ -1,4 +1,4 @@
-.PHONY: all help test test-unit test-cli bundle build clean docker-build docker-publish
+.PHONY: all help test test-unit test-cli test-spec bundle build clean docker-build docker-publish
 
 VERSION ?= latest
 IMAGE_NAME ?= fukamachi/mallet
@@ -15,9 +15,10 @@ help:
 	@echo "  make bundle        - Bundle dependencies for standalone distribution"
 	@echo ""
 	@echo "Testing:"
-	@echo "  make test          - Run all tests (unit + CLI integration)"
+	@echo "  make test          - Run all tests (unit + CLI integration + core specs)"
 	@echo "  make test-unit     - Run unit tests only"
 	@echo "  make test-cli      - Run CLI integration tests only"
+	@echo "  make test-spec     - Run core specs and lint core/ and spec/"
 	@echo ""
 	@echo "Docker:"
 	@echo "  make docker-build  - Build the mallet Docker image"
@@ -28,7 +29,7 @@ help:
 	@echo "  make help          - Show this help message"
 	@echo ""
 
-test: test-unit test-cli
+test: test-unit test-cli test-spec
 
 test-unit:
 	@echo "Running unit tests..."
@@ -47,6 +48,9 @@ test-cli:
 	@./tests/cli-format-fix-option-handling-test.sh
 	@./tests/cli-src-zero-violations-test.sh
 	@./tests/test-infrastructure-hygiene-test.sh
+
+test-spec:
+	@sh tests/spec-test.sh
 
 bundle:
 	@qlot bundle --exclude mallet/tests

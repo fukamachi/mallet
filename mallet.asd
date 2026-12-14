@@ -199,3 +199,19 @@
      (:file "coalton-cyclomatic-complexity-test"))))
 
   :perform (test-op (o c) (symbol-call :rove '#:run c)))
+
+(defsystem "mallet/core"
+  :depends-on ("eclector")
+  :components
+  ((:file "core/source/text")
+   (:file "core/syntax/trivia" :depends-on ("core/source/text"))
+   (:file "core/syntax/node" :depends-on ("core/syntax/trivia"))
+   (:file "core/syntax/reader" :depends-on ("core/syntax/node" "core/syntax/trivia"))
+   (:file "core/syntax/verify" :depends-on ("core/syntax/node" "core/syntax/trivia"))))
+
+(defsystem "mallet/spec"
+  :depends-on ("mallet/core")
+  :components
+  ((:file "spec/source")
+   (:file "spec/syntax")
+   (:file "spec/runner" :depends-on ("spec/source" "spec/syntax"))))

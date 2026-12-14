@@ -38,6 +38,8 @@ command make                                  # Build standalone executable
 ```
 
 
+The core spec case run has a 10-second wall-time budget after the systems are loaded.
+
 ## ASDF Gotcha
 
 Module names must be unique. When a file and directory share a name, use `:pathname`:

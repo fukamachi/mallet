@@ -1,0 +1,232 @@
+(defpackage #:mallet/core/syntax/reader
+  (:use #:cl)
+  (:local-nicknames (#:text #:mallet/core/source/text)
+                    (#:node #:mallet/core/syntax/node)
+                    (#:trivia #:mallet/core/syntax/trivia)
+                    (#:reader #:eclector.reader)
+                    (#:readtable #:eclector.readtable))
+  (:export #:read-source #:read-problem-start #:read-problem-kind))
+(in-package #:mallet/core/syntax/reader)
+
+(defstruct client source (comments nil :type list))
+(defstruct read-problem start kind)
+(defstruct symbol-token name)
+(defstruct dispatch-token kind)
+
+(defvar *depth*)
+(defvar *children*)
+(defvar *form-start*)
+
+(defconstant +max-depth+ 128)
+
+(define-condition syntax-read-error (reader-error)
+  ((kind :initarg :kind :reader syntax-read-error-kind)
+   (comment-start :initarg :comment-start :initform nil :reader syntax-read-error-comment-start)))
+
+(defmethod reader:interpret-symbol ((client client) stream package name internp)
+  (declare (ignore stream package internp))
+  (make-symbol-token :name name))
+
+(defun raw-package-marker (text start end)
+  (loop with escaped = nil
+        for index from start below end
+        for char = (char text index)
+        do (case char
+             (#\\ (incf index))
+             (#\| (setf escaped (not escaped)))
+             (#\: (unless escaped (return index))))))
+
+(defun symbol-node (source text start end token)
+  (let* ((uninterned (and (< (1+ start) end)
+                          (char= (char text start) #\#)
+                          (char= (char text (1+ start)) #\:)))
+         (colon (unless uninterned (raw-package-marker text start end)))
+         (prefix (when (and colon (< start colon)) (subseq text start colon)))
+         (marker (cond
+                   (uninterned :uninterned)
+                   ((null colon) :none)
+                   ((null prefix) :keyword)
+                   ((and (< (1+ colon) end) (char= (char text (1+ colon)) #\:))
+                    :internal)
+                   (t :external))))
+    (node:make-node :symbol source start end :prefix prefix :marker marker
+                    :name (symbol-token-name token))))
+
+(defun expression-kind (value text start)
+  (typecase value
+    (dispatch-token (dispatch-token-kind value))
+    (string :string)
+    (character :character)
+    (number :number)
+    (t (case (char text start)
+         (#\( :list)
+         (#\' :quote)
+         (#\` :backquote)
+         (#\, (if (find (char text (1+ start)) "@.")
+                  :unquote-splicing
+                  :unquote))
+         (#\# (cond
+                ((typep value 'simple-vector) :vector)
+                ((char= (char text (1+ start)) #\') :function)
+                (t :dispatch)))
+         (t :opaque)))))
+
+(defun expression-node (source text start end value children)
+  (cond
+    ((symbol-token-p value) (symbol-node source text start end value))
+    ((and (= end (1+ start)) (char= (char text start) #\.)) nil)
+    (t (node:make-node (expression-kind value text start) source start end
+                       :children children
+                       :value (when (typep value '(or string number character)) value)))))
+
+(defmethod reader:read-maybe-nothing :around ((client client) stream eof-error-p eof-value)
+  (declare (ignore eof-error-p eof-value))
+  (let ((start (file-position stream))
+        (source (client-source client)))
+    (when (zerop *depth*)
+      (setf *form-start* start))
+    (when (= *depth* +max-depth+)
+      (file-position stream :end)
+      (error 'syntax-read-error :stream stream :kind :depth-limit))
+    (multiple-value-bind (value status children)
+        (let ((*depth* (1+ *depth*))
+              (*children* nil))
+          (multiple-value-bind (value status) (call-next-method)
+            (values value status (nreverse *children*))))
+      (when (eq status :object)
+        (let ((node (expression-node source (text:source-text source)
+                                     start (file-position stream) value children)))
+          (when node (push node *children*))))
+      (values value status))))
+
+(defun record-comment (client start end marker)
+  (push (node:make-node :comment (client-source client) start end :marker marker)
+        (client-comments client)))
+
+(defun read-line-comment (stream char)
+  (declare (ignore char))
+  (let* ((client eclector.base:*client*)
+         (text (text:source-text (client-source client)))
+         (start (1- (file-position stream)))
+         (end (trivia:line-comment-end text start)))
+    (record-comment client start end (trivia:line-comment-marker text start end))
+    (file-position stream end)
+    (values)))
+
+(defun read-block-comment (stream char parameter)
+  (declare (ignore char))
+  (when parameter
+    (error 'syntax-read-error :stream stream :kind :block-comment-parameter))
+  (let* ((client eclector.base:*client*)
+         (text (text:source-text (client-source client)))
+         (start (- (file-position stream) 2))
+         (end (trivia:block-comment-end text start (length text))))
+    (file-position stream (or end (length text)))
+    (record-comment client start (file-position stream) :block)
+    (unless end
+      (error 'syntax-read-error :stream stream :kind :unterminated-block-comment
+                               :comment-start start))
+    (values)))
+
+(defun read-feature (stream char parameter)
+  (declare (ignore char parameter))
+  (reader:read stream t nil t)
+  (reader:read stream t nil t)
+  (make-dispatch-token :kind :feature))
+
+(defun read-dispatch-operand (stream char parameter)
+  (declare (ignore parameter))
+  (reader:read stream t nil t)
+  (make-dispatch-token :kind (case (char-upcase char)
+                              (#\. :read-eval)
+                              (#\P :pathname)
+                              (otherwise :dispatch))))
+
+(defun read-label-reference (stream char parameter)
+  (declare (ignore stream char parameter))
+  (make-dispatch-token :kind :dispatch))
+
+(defun interpolation-end (stream)
+  (loop with braces = 0
+        with quoted = nil
+        for char = (read-char stream)
+        do (case char
+             (#\\ (read-char stream))
+             (#\" (cond
+                     ((zerop braces) (return))
+                     (t (setf quoted (not quoted)))))
+             ((#\$ #\@)
+              (when (and (not quoted) (eql (peek-char nil stream nil) #\{))
+                (read-char stream)
+                (incf braces)))
+             (#\{ (when (and (plusp braces) (not quoted)) (incf braces)))
+             (#\} (when (and (plusp braces) (not quoted)) (decf braces))))))
+
+(defun read-interpolation (stream char parameter)
+  (declare (ignore char parameter))
+  (unless (eql (peek-char nil stream nil) #\")
+    (error 'syntax-read-error :stream stream :kind :unknown-dispatch))
+  (read-char stream)
+  (interpolation-end stream)
+  (make-dispatch-token :kind :opaque))
+
+(defun make-readtable ()
+  ;; mallet:suppress double-colon-access -- Eclector exposes no public pristine standard readtable
+  (let ((table (readtable:copy-readtable eclector.reader::*standard-readtable*)))
+    (readtable:set-macro-character table #\; #'read-line-comment)
+    (dolist (entry '((#\+ . read-feature) (#\- . read-feature)
+                     (#\. . read-dispatch-operand) (#\S . read-dispatch-operand)
+                     (#\P . read-dispatch-operand) (#\A . read-dispatch-operand)
+                     (#\= . read-dispatch-operand) (#\# . read-label-reference)
+                     (#\? . read-interpolation) (#\| . read-block-comment)))
+      (readtable:set-dispatch-macro-character table #\# (car entry)
+                                              (symbol-function (cdr entry))))
+    table))
+
+(defparameter *syntax-readtable* (make-readtable))
+
+(defun read-next (stream source)
+  (let ((*form-start* (file-position stream))
+        (*children* nil)
+        (*depth* 0))
+    (flet ((problem (kind &optional comment-start)
+             (when (= *form-start* (file-position stream))
+               (read-char stream nil))
+             (let ((end (or comment-start (file-position stream))))
+               (values (when (< *form-start* end)
+                         (node:make-node :opaque source *form-start* end))
+                       (make-read-problem :start (or comment-start *form-start*) :kind kind)))))
+      (handler-case
+          (progn
+            (reader:read-preserving-whitespace stream nil nil)
+            (first *children*))
+        (syntax-read-error (condition)
+          (problem (syntax-read-error-kind condition) (syntax-read-error-comment-start condition)))
+        ;; mallet:suppress double-colon-access -- Eclector signals this private delimiter condition
+        (eclector.reader::end-of-list () (problem :unmatched-close))
+        (reader-error (condition) (problem (type-of condition)))
+        (end-of-file () (problem :end-of-file))
+        (arithmetic-error () (problem :arithmetic-error))))))
+
+(defun read-source (text)
+  (check-type text string)
+  (let* ((source (text:make-source text))
+         (client (make-client :source source))
+         (eclector.base:*client* client)
+         (reader:*readtable* *syntax-readtable*)
+         (*package* (find-package "COMMON-LISP"))
+         (*read-base* 10)
+         (*read-default-float-format* 'single-float)
+         (*read-eval* nil)
+         (*read-suppress* nil)
+         (*features* nil)
+         (nodes nil)
+         (problems nil))
+    (with-input-from-string (stream text)
+      (loop
+        (multiple-value-bind (node problem) (read-next stream source)
+          (when problem (push problem problems))
+          (unless node (return))
+          (push node nodes))))
+    (values (node:make-tree source (nreverse nodes) (nreverse (client-comments client)))
+            (nreverse problems))))

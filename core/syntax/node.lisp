@@ -1,0 +1,111 @@
+(defpackage #:mallet/core/syntax/node
+  (:use #:cl)
+  (:local-nicknames (#:text #:mallet/core/source/text)
+                    (#:trivia #:mallet/core/syntax/trivia))
+  (:export #:node #:make-node #:make-tree #:node-kind #:node-start #:node-end #:node-parent
+           #:node-children #:node-text #:node-prefix #:node-marker #:node-name #:node-value
+           #:tree-comments #:node-comment-placement #:node-comment-attachment
+           #:node-prefix-end #:node-close-start #:node-start-column #:node-text-before
+           #:node-text-before-close))
+(in-package #:mallet/core/syntax/node)
+
+(defstruct (node (:constructor %make-node))
+  (kind :opaque :type keyword :read-only t)
+  (start 0 :type (integer 0) :read-only t)
+  (end 0 :type (integer 0) :read-only t)
+  (parent nil :type (or null node))
+  (children nil :type list :read-only t)
+  (source nil :read-only t)
+  (prefix nil :type (or null string) :read-only t)
+  (marker nil :type (or null keyword (integer 1)) :read-only t)
+  (name nil :type (or null string) :read-only t)
+  (value nil :read-only t)
+  (prefix-end nil :type (or null (integer 0)) :read-only t)
+  (close-start nil :type (or null (integer 0)) :read-only t)
+  (before-start 0 :type (integer 0))
+  (comment-placement nil :type (or null keyword) :read-only t)
+  (comment-attachment nil :type (or null node))
+  (comments nil :type list))
+
+(defun opening-end (kind text start end children)
+  (case kind
+    (:root start)
+    ((:list :quote :backquote :unquote) (1+ start))
+    (:unquote-splicing (+ start 2))
+    ((:vector :function :feature :read-eval :pathname :dispatch :number)
+     (when (or children (eq kind :vector))
+       (1+ (position-if-not #'digit-char-p text :start (1+ start) :end end))))))
+
+(defun make-node (kind source start end &key children prefix marker name value)
+  (let* ((text (text:source-text source))
+         (opening-end (opening-end kind text start end children))
+         (node (%make-node :kind kind :source source :start start :end end
+                           :children children :prefix prefix :marker marker
+                           :name name :value value :prefix-end opening-end
+                           :close-start (when (member kind '(:list :vector)) (1- end))
+                           :comment-placement
+                           (when (eq kind :comment)
+                             (trivia:comment-placement source start)))))
+    (loop with before = opening-end
+          for child in children
+          do (setf (node-parent child) node
+                   (node-before-start child) before
+                   before (node-end child)))
+    node))
+
+(defun attach-comment (comment parent previous next)
+  (setf (node-parent comment) parent
+        (node-before-start comment) (if previous (node-end previous) (node-prefix-end parent))
+        (node-comment-attachment comment)
+        (or (case (node-comment-placement comment)
+              (:own-line next)
+              (:trailing previous))
+            (unless (eq (node-kind parent) :root) parent))))
+
+(defun assign-comments (tree comments)
+  (let ((assigned nil))
+    (labels ((before-child (parent previous next limit)
+               (loop while (and comments (< (node-start (first comments)) limit))
+                     for comment = (pop comments)
+                     do (attach-comment comment parent previous next)
+                        (push comment assigned)))
+             (visit (parent)
+               (cond
+                 ((node-prefix-end parent)
+                  (let ((previous nil))
+                    (dolist (child (node-children parent))
+                      (before-child parent previous child (node-start child))
+                      (visit child)
+                      (setf previous child))
+                    (before-child parent previous nil (node-end parent))))
+                 (t
+                  (loop while (and comments (< (node-start (first comments)) (node-end parent)))
+                        do (pop comments))))))
+      (visit tree))
+    (nreverse assigned)))
+
+(defun make-tree (source children comments)
+  (let ((tree (make-node :root source 0 (length (text:source-text source)) :children children)))
+    (setf (node-comments tree) (assign-comments tree comments))
+    tree))
+
+(defun tree-comments (tree)
+  (node-comments tree))
+
+(defun node-text (node)
+  (subseq (text:source-text (node-source node)) (node-start node) (node-end node)))
+
+(defun node-start-column (node)
+  (nth-value 1 (text:offset-line-column (node-source node) (node-start node))))
+
+(defun spacing (node start end)
+  (let ((text (text:source-text (node-source node))))
+    (values (subseq text start end) (count #\Newline text :start start :end end))))
+
+(defun node-text-before (node)
+  (spacing node (node-before-start node) (node-start node)))
+
+(defun node-text-before-close (node)
+  (when (node-close-start node)
+    (let ((last (first (last (node-children node)))))
+      (spacing node (if last (node-end last) (node-prefix-end node)) (node-close-start node)))))
