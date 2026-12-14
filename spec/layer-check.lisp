@@ -1,0 +1,173 @@
+(defpackage #:mallet/spec/layer-check
+  (:use #:cl #:rove)
+  (:local-nicknames (#:node #:mallet/core/syntax/node)
+                    (#:reader #:mallet/core/syntax/reader)))
+(in-package #:mallet/spec/layer-check)
+
+(defparameter *layers* '("source" "syntax" "analysis" "rule" "engine" "rules" "app"))
+
+(defun package-layer (name)
+  (let ((prefix "MALLET/CORE/"))
+    (when (uiop:string-prefix-p prefix name)
+      (let ((end (position #\/ name :start (length prefix))))
+        (position (subseq name (length prefix) end) *layers* :test #'string-equal)))))
+
+(defun eclector-package-p (name)
+  (and name (or (string= name "ECLECTOR") (uiop:string-prefix-p "ECLECTOR." name))))
+
+(defun designator-name (node)
+  (case (node:node-kind node)
+    (:symbol (node:node-name node))
+    (:string (node:node-value node))))
+
+(defun package-designator (node)
+  (let ((name (designator-name node)))
+    (when name (string-upcase name))))
+
+(defun normalized-prefix (prefix)
+  (string-upcase
+   (with-output-to-string (out)
+     (loop for index below (length prefix)
+           for char = (char prefix index)
+           do (case char
+                (#\| nil)
+                (#\\ (write-char (char prefix (incf index)) out))
+                (otherwise (write-char char out)))))))
+
+(defun form-operator (node)
+  (when (eq (node:node-kind node) :list)
+    (let ((head (first (node:node-children node))))
+      (when (and head (eq (node:node-kind head) :symbol)
+                 (or (eq (node:node-marker head) :none)
+                     (let ((prefix (node:node-prefix head)))
+                       (and prefix (member (normalized-prefix prefix) '("CL" "COMMON-LISP")
+                                           :test #'string=)))))
+        (node:node-name head)))))
+
+(defun tree-nodes (tree)
+  (cons tree (mapcan #'tree-nodes (node:node-children tree))))
+
+(defun package-references (nodes)
+  (loop for node in nodes
+        when (equal (form-operator node) "DEFPACKAGE")
+          append (loop for option in (cddr (node:node-children node))
+                       for parts = (node:node-children option)
+                       for kind = (and parts (package-designator (first parts)))
+                       append (cond
+                                ((equal kind "USE")
+                                 (loop for name in (rest parts)
+                                       collect (list (package-designator name))))
+                                ((equal kind "IMPORT-FROM")
+                                 (when (second parts)
+                                   (list (list* (package-designator (second parts)) :import
+                                                (mapcar #'designator-name (cddr parts))))))
+                                ((equal kind "LOCAL-NICKNAMES")
+                                 (loop for pair in (rest parts)
+                                       for names = (node:node-children pair)
+                                       when (second names)
+                                         collect (list (package-designator (second names)) :nickname
+                                                       (package-designator (first names)))))))))
+
+(defun referenced-package (node references)
+  (when (and node (eq (node:node-kind node) :symbol))
+    (let ((prefix (node:node-prefix node)))
+      (cond
+        (prefix
+         (let ((name (normalized-prefix prefix)))
+           (or (loop for (target kind nickname) in references
+                     when (and (eq kind :nickname) (equal name nickname))
+                       return target)
+               name)))
+        ((eq (node:node-marker node) :none)
+         (loop for (target kind . imports) in references
+               when (and (eq kind :import) (member (node:node-name node) imports :test #'equal))
+                 return target))))))
+
+(defun method-package (method references)
+  (let ((name (second (node:node-children method))))
+    (referenced-package (if (and name (equal (form-operator name) "SETF"))
+                        (second (node:node-children name))
+                        name)
+                    references)))
+
+(defun layer-problems (path source)
+  (let* ((directories (pathname-directory (pathname path)))
+         (layer (and (equal (second directories) "core")
+                     (position (third directories) *layers* :test #'equal)))
+         (reader-file (string= path "core/syntax/reader.lisp"))
+         (problems nil))
+    (unless layer
+      (push (list :unknown-layer path) problems))
+    (multiple-value-bind (tree read-problems) (reader:read-source source)
+      (dolist (problem read-problems)
+        (push (list :read-problem (reader:read-problem-kind problem)
+                    (reader:read-problem-start problem)) problems))
+      (let* ((nodes (tree-nodes tree))
+             (references (package-references nodes)))
+        (flet ((check-package (name)
+                 (when name
+                   (let ((target (package-layer name)))
+                     (when (and layer target (< layer target))
+                       (pushnew (list :higher-layer name) problems :test #'equal)))
+                   (when (and (eclector-package-p name) (not reader-file))
+                     (pushnew (list :eclector name) problems :test #'equal)))))
+          (dolist (reference references)
+            (check-package (first reference)))
+          (dolist (node nodes)
+            (check-package (referenced-package node references))
+            (when (and layer (< layer (1- (length *layers*))))
+              (let ((operator (form-operator node)))
+                (cond
+                  ((equal operator "DEFGENERIC")
+                   (push (list :defgeneric (node:node-start node)) problems))
+                  ((and (equal operator "DEFMETHOD")
+                        (not (and reader-file (eclector-package-p (method-package node references)))))
+                   (push (list :defmethod (node:node-start node)) problems)))))))))
+    (nreverse problems)))
+
+(defun core-files (directory)
+  (append (uiop:directory-files directory)
+          (mapcan #'core-files (uiop:subdirectories directory))))
+
+(deftest core-layer-rules
+  (let* ((root (asdf:system-source-directory "mallet/spec"))
+         (files (core-files (merge-pathnames "core/" root))))
+    (ok files "core/ contains files to check")
+    (dolist (file files)
+      (let ((path (enough-namestring file root)))
+        (testing path
+          (let ((problems (handler-case (layer-problems path (uiop:read-file-string file))
+                            ((or file-error stream-error) (error) (list (list :file-read-error error))))))
+            (ok (null problems))))))))
+
+(deftest layer-check-cases
+  (dolist (row '(("core/other/a.lisp" "" (:unknown-layer))
+                 ("core/source/a.lisp" "(defpackage #:a (:use \"MALLET/CORE/SYNTAX/NODE\"))"
+                  (:higher-layer))
+                 ("core/source/a.lisp" "(defpackage #:a (:import-from :mallet/core/syntax/node))"
+                  (:higher-layer))
+                 ("core/source/a.lisp" "(defpackage #:a (:local-nicknames (#:n #:mallet/core/syntax/node)))"
+                  (:higher-layer))
+                 ("core/source/a.lisp" "|Mallet/Core/Syntax/Node|:make-node" (:higher-layer))
+                 ("core/syntax/node.lisp" "Eclector.Reader:interpret-symbol" (:eclector))
+                 ("core/syntax/node.lisp" "(eval-when (:load-toplevel) (defgeneric probe (x)))"
+                  (:defgeneric))
+                 ("core/syntax/node.lisp" "#+future (progn (let () (defmethod probe (x) x)))"
+                  (:defmethod))
+                 ("core/syntax/reader.lisp"
+                  "(defpackage #:a (:local-nicknames (#:reader #:eclector.reader)))
+                   (defmethod reader:interpret-symbol (x) x)" nil)
+                 ("core/syntax/node.lisp"
+                  "(defpackage #:a (:local-nicknames (#:reader #:eclector.reader)))
+                   (defmethod reader:interpret-symbol (x) x)" (:eclector :defmethod))
+                 ("core/syntax/reader.lisp"
+                  "(defpackage #:a (:import-from #:eclector.reader #:interpret-symbol))
+                   (defmethod interpret-symbol (x) x)" nil)
+                 ("core/syntax/reader.lisp" "(defmethod probe (x) x)" (:defmethod))
+                 ("core/app/a.lisp" "(defgeneric probe (x)) (defmethod probe (x) x)" nil)
+                 ("core/syntax/node.lisp" "(" (:read-problem))
+                 ("core/syntax/node.lisp" "(defun probe () mallet/core/source/text:source-text)" nil)))
+    (destructuring-bind (path source expected) row
+      (testing (format nil "~A ~S" path source)
+        (ok (equal expected (remove-duplicates (mapcar #'first (layer-problems path source))
+                                               :from-end t)))))))

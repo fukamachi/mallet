@@ -213,4 +213,5 @@
   :depends-on ("mallet/core" "rove")
   :components
   ((:file "spec/source")
-   (:file "spec/syntax")))
+   (:file "spec/syntax")
+   (:file "spec/layer-check")))
