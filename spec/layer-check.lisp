@@ -49,7 +49,7 @@
       (feature-operand (second (node:node-children node)))
       node))
 
-(defun package-references (nodes &key method-resolution)
+(defun package-references (nodes)
   (loop for node in nodes
         when (equal (form-operator node) "DEFPACKAGE")
           append (loop for entry in (cddr (node:node-children node))
@@ -61,11 +61,11 @@
                                  (loop for name in (rest parts)
                                        collect (list (package-designator name) :use)))
                                 ((or (equal kind "IMPORT-FROM")
-                                     (and method-resolution (equal kind "SHADOWING-IMPORT-FROM")))
+                                     (equal kind "SHADOWING-IMPORT-FROM"))
                                  (when (second parts)
                                    (list (list* (package-designator (second parts)) :import
                                                 (mapcar #'designator-name (cddr parts))))))
-                                ((and method-resolution (equal kind "SHADOW"))
+                                ((equal kind "SHADOW")
                                  (list (list* nil :shadow (mapcar #'designator-name (rest parts)))))
                                 ((equal kind "LOCAL-NICKNAMES")
                                  (loop for pair in (rest parts)
@@ -125,9 +125,7 @@
         (push (list :read-problem (reader:read-problem-kind problem)
                     (reader:read-problem-start problem)) problems))
       (let* ((nodes (tree-nodes tree))
-             (references (package-references nodes))
-             (method-references (when reader-file
-                                  (package-references nodes :method-resolution t))))
+             (references (package-references nodes)))
         (flet ((check-package (name)
                  (when name
                    (let ((target (package-layer name)))
@@ -146,7 +144,7 @@
                    (push (list :defgeneric (node:node-start node)) problems))
                   ((and (equal operator "DEFMETHOD")
                         (not (and reader-file
-                                  (eclector-package-p (method-package node method-references)))))
+                                  (eclector-package-p (method-package node references)))))
                    (push (list :defmethod (node:node-start node)) problems)))))))))
     (nreverse problems)))
 
@@ -173,10 +171,16 @@
                   (:higher-layer))
                  ("core/source/a.lisp" "(defpackage #:a (:import-from :mallet/core/syntax/node))"
                   (:higher-layer))
+                 ("core/source/a.lisp"
+                  "(defpackage #:a (:shadowing-import-from #:mallet/core/syntax/node #:make-node))"
+                  (:higher-layer))
                  ("core/source/a.lisp" "(defpackage #:a (:local-nicknames (#:n #:mallet/core/syntax/node)))"
                   (:higher-layer))
                  ("core/source/a.lisp" "|Mallet/Core/Syntax/Node|:make-node" (:higher-layer))
                  ("core/syntax/node.lisp" "Eclector.Reader:interpret-symbol" (:eclector))
+                 ("core/syntax/node.lisp"
+                  "(defpackage #:a (:shadowing-import-from #:eclector.reader #:interpret-symbol))"
+                  (:eclector))
                  ("core/syntax/node.lisp" "(eval-when (:load-toplevel) (defgeneric probe (x)))"
                   (:defgeneric))
                  ("core/syntax/node.lisp" "#+future (progn (let () (defmethod probe (x) x)))"
