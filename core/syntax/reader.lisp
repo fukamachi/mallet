@@ -170,10 +170,23 @@
   (interpolation-end stream)
   (make-dispatch-token :kind :opaque))
 
+(defun unpadded-vector-reader (macro-function)
+  (lambda (stream char parameter)
+    (let* ((vector (funcall macro-function stream char nil))
+           (count (length vector)))
+      (when (and parameter
+                 (or (< parameter count) (and (plusp parameter) (zerop count))))
+        (error 'syntax-read-error :stream stream :kind :vector-length))
+      vector)))
+
 (defun make-readtable ()
   ;; mallet:suppress double-colon-access -- Eclector exposes no public pristine standard readtable
   (let ((table (readtable:copy-readtable eclector.reader::*standard-readtable*)))
     (readtable:set-macro-character table #\; #'read-line-comment)
+    (dolist (char '(#\( #\*))
+      (readtable:set-dispatch-macro-character
+       table #\# char
+       (unpadded-vector-reader (readtable:get-dispatch-macro-character table #\# char))))
     (dolist (entry '((#\+ . read-feature) (#\- . read-feature)
                      (#\. . read-dispatch-operand) (#\S . read-dispatch-operand)
                      (#\P . read-dispatch-operand) (#\A . read-dispatch-operand)
@@ -185,21 +198,31 @@
 
 (defparameter *syntax-readtable* (make-readtable))
 
-(defun read-next (stream source)
+(defun unreadable-nodes (source start end comments)
+  (let ((nodes nil))
+    (loop for comment in comments
+          while (<= start (node:node-start comment))
+          do (when (< (node:node-end comment) end)
+               (push (node:make-node :opaque source (node:node-end comment) end) nodes))
+             (setf end (node:node-start comment)))
+    (when (< start end)
+      (push (node:make-node :opaque source start end) nodes))
+    nodes))
+
+(defun read-next (stream client)
   (let ((*form-start* (file-position stream))
         (*children* nil)
         (*depth* 0))
     (flet ((problem (kind &optional comment-start)
              (when (= *form-start* (file-position stream))
                (read-char stream nil))
-             (let ((end (or comment-start (file-position stream))))
-               (values (when (< *form-start* end)
-                         (node:make-node :opaque source *form-start* end))
-                       (make-read-problem :start (or comment-start *form-start*) :kind kind)))))
+             (values (unreadable-nodes (client-source client) *form-start*
+                                       (file-position stream) (client-comments client))
+                     (make-read-problem :start (or comment-start *form-start*) :kind kind))))
       (handler-case
           (progn
             (reader:read-preserving-whitespace stream nil nil)
-            (first *children*))
+            *children*)
         (syntax-read-error (condition)
           (problem (syntax-read-error-kind condition) (syntax-read-error-comment-start condition)))
         ;; mallet:suppress double-colon-access -- Eclector signals this private delimiter condition
@@ -224,9 +247,10 @@
          (problems nil))
     (with-input-from-string (stream text)
       (loop
-        (multiple-value-bind (node problem) (read-next stream source)
+        (multiple-value-bind (next-nodes problem) (read-next stream client)
           (when problem (push problem problems))
-          (unless node (return))
-          (push node nodes))))
+          (unless (or next-nodes problem) (return))
+          (dolist (node next-nodes)
+            (push node nodes)))))
     (values (node:make-tree source (nreverse nodes) (nreverse (client-comments client)))
             (nreverse problems))))

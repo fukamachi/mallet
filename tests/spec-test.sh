@@ -13,4 +13,4 @@ qlot exec sbcl --noinform --non-interactive \
     --eval '(asdf:load-system "mallet/spec")' \
     --eval '(unless (mallet/spec/runner:run) (uiop:quit 1))'
 
-./bin/mallet core spec
+./bin/mallet --fail-on info core spec
