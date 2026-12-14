@@ -49,7 +49,7 @@
       (feature-operand (second (node:node-children node)))
       node))
 
-(defun package-references (nodes)
+(defun package-references (nodes &key method-resolution)
   (loop for node in nodes
         when (equal (form-operator node) "DEFPACKAGE")
           append (loop for entry in (cddr (node:node-children node))
@@ -60,10 +60,13 @@
                                 ((equal kind "USE")
                                  (loop for name in (rest parts)
                                        collect (list (package-designator name) :use)))
-                                ((equal kind "IMPORT-FROM")
+                                ((or (equal kind "IMPORT-FROM")
+                                     (and method-resolution (equal kind "SHADOWING-IMPORT-FROM")))
                                  (when (second parts)
                                    (list (list* (package-designator (second parts)) :import
                                                 (mapcar #'designator-name (cddr parts))))))
+                                ((and method-resolution (equal kind "SHADOW"))
+                                 (list (list* nil :shadow (mapcar #'designator-name (rest parts)))))
                                 ((equal kind "LOCAL-NICKNAMES")
                                  (loop for pair in (rest parts)
                                        for names = (mapcar #'feature-operand (node:node-children pair))
@@ -99,7 +102,10 @@
          (symbol (if setf-p (second (node:node-children name)) name)))
     (or (referenced-package symbol references)
         (when (and symbol (eq (node:node-kind symbol) :symbol)
-                   (eq (node:node-marker symbol) :none))
+                   (eq (node:node-marker symbol) :none)
+                   (not (loop for (nil kind . names) in references
+                              thereis (and (eq kind :shadow)
+                                           (member (node:node-name symbol) names :test #'equal)))))
           (loop for (target kind) in references
                 for package = (and (eq kind :use) (eclector-package-p target)
                                    (find-package target))
@@ -119,7 +125,9 @@
         (push (list :read-problem (reader:read-problem-kind problem)
                     (reader:read-problem-start problem)) problems))
       (let* ((nodes (tree-nodes tree))
-             (references (package-references nodes)))
+             (references (package-references nodes))
+             (method-references (when reader-file
+                                  (package-references nodes :method-resolution t))))
         (flet ((check-package (name)
                  (when name
                    (let ((target (package-layer name)))
@@ -137,7 +145,8 @@
                   ((equal operator "DEFGENERIC")
                    (push (list :defgeneric (node:node-start node)) problems))
                   ((and (equal operator "DEFMETHOD")
-                        (not (and reader-file (eclector-package-p (method-package node references)))))
+                        (not (and reader-file
+                                  (eclector-package-p (method-package node method-references)))))
                    (push (list :defmethod (node:node-start node)) problems)))))))))
     (nreverse problems)))
 
@@ -190,6 +199,16 @@
                  ("core/syntax/reader.lisp"
                   "(defpackage #:a (:use #:eclector.reader)) (cl:defmethod interpret-symbol (x) x)"
                   nil)
+                 ("core/syntax/reader.lisp"
+                  "(defpackage #:a (:use #:eclector.reader) (:shadow #:interpret-symbol))
+                   (cl:defmethod interpret-symbol (x) x)" (:defmethod))
+                 ("core/syntax/reader.lisp"
+                  "(defpackage #:a (:shadowing-import-from #:eclector.reader #:interpret-symbol))
+                   (cl:defmethod interpret-symbol (x) x)" nil)
+                 ("core/syntax/reader.lisp"
+                  "(defpackage #:a (:use #:eclector.reader)
+                                  (:shadowing-import-from #:other #:interpret-symbol))
+                   (cl:defmethod interpret-symbol (x) x)" (:defmethod))
                  ("core/syntax/reader.lisp"
                   "(defpackage #:a (:use #:eclector.reader)) (cl:defmethod probe (x) x)"
                   (:defmethod))
