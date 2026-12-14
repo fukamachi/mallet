@@ -51,15 +51,21 @@
 
 (defun package-references (nodes)
   (loop for node in nodes
-        when (equal (form-operator node) "DEFPACKAGE")
+        for operator = (form-operator node)
+        when (and (equal operator "IN-PACKAGE") (second (node:node-children node)))
+          collect (list (package-designator (second (node:node-children node))) :in-package)
+        when (member operator '("DEFPACKAGE" "DEFINE-PACKAGE") :test #'equal)
           append (loop for entry in (cddr (node:node-children node))
                        for option = (feature-operand entry)
                        for parts = (mapcar #'feature-operand (node:node-children option))
                        for kind = (and parts (package-designator (first parts)))
                        append (cond
-                                ((equal kind "USE")
+                                ((member kind '("USE" "USE-REEXPORT" "MIX" "MIX-REEXPORT") :test #'equal)
                                  (loop for name in (rest parts)
                                        collect (list (package-designator name) :use)))
+                                ((equal kind "REEXPORT")
+                                 (loop for name in (rest parts)
+                                       collect (list (package-designator name) :reexport)))
                                 ((or (equal kind "IMPORT-FROM")
                                      (equal kind "SHADOWING-IMPORT-FROM"))
                                  (when (second parts)
@@ -181,6 +187,29 @@
                  ("core/syntax/node.lisp"
                   "(defpackage #:a (:shadowing-import-from #:eclector.reader #:interpret-symbol))"
                   (:eclector))
+                 ("core/syntax/node.lisp"
+                  "(uiop:define-package #:a (:import-from #:eclector.reader #:x))"
+                  (:eclector))
+                 ("core/source/a.lisp"
+                  "(uiop:define-package #:a (:use-reexport #:mallet/core/syntax/node))"
+                  (:higher-layer))
+                 ("core/source/a.lisp"
+                  "(uiop:define-package #:a (:mix #:mallet/core/syntax/node))"
+                  (:higher-layer))
+                 ("core/source/a.lisp"
+                  "(uiop:define-package #:a (:mix-reexport #:mallet/core/syntax/node))"
+                  (:higher-layer))
+                 ("core/source/a.lisp"
+                  "(uiop:define-package #:a (:reexport #:mallet/core/syntax/node))"
+                  (:higher-layer))
+                 ("core/syntax/node.lisp" "(in-package #:eclector.reader)" (:eclector))
+                 ("core/source/a.lisp" "(in-package \"MALLET/CORE/SYNTAX/NODE\")" (:higher-layer))
+                 ("core/source/a.lisp"
+                  "(uiop:define-package #:mallet/core/source/a (:use #:cl))
+                   (in-package :mallet/core/source/a)" nil)
+                 ("core/syntax/reader.lisp"
+                  "(uiop:define-package #:a (:mix #:eclector.reader))
+                   (defmethod interpret-symbol (x) x)" nil)
                  ("core/syntax/node.lisp" "(eval-when (:load-toplevel) (defgeneric probe (x)))"
                   (:defgeneric))
                  ("core/syntax/node.lisp" "#+future (progn (let () (defmethod probe (x) x)))"
