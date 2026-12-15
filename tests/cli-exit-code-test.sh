@@ -329,6 +329,27 @@ else
     fi
 fi
 
+run_test "over-deep input exits 1 with a parse diagnostic"
+NESTING_DIR=$(mktemp -d)
+NESTING_FILE="$NESTING_DIR/deep.lisp"
+awk 'BEGIN {
+    for (i = 0; i < 5000; i++) printf "("
+    for (i = 0; i < 5000; i++) printf ")"
+    print ""
+}' > "$NESTING_FILE"
+EXIT_CODE=0
+NESTING_OUTPUT=$("$CLI" --format line "$NESTING_FILE" 2>&1) || EXIT_CODE=$?
+rm -rf "$NESTING_DIR"
+if [ "$EXIT_CODE" -ne 1 ]; then
+    fail "over-deep input exits $EXIT_CODE; expected 1" "$NESTING_OUTPUT"
+elif ! printf '%s\n' "$NESTING_OUTPUT" | grep -Fq "$NESTING_FILE:1:0: error: Expression too deeply nested"; then
+    fail "over-deep input has no matching parse diagnostic" "$NESTING_OUTPUT"
+elif printf '%s\n' "$NESTING_OUTPUT" | grep -Eiq 'backtrace|control stack'; then
+    fail "over-deep input prints stack diagnostics" "$NESTING_OUTPUT"
+else
+    pass "over-deep input reports a parse error and exits 1"
+fi
+
 # ── Summary ───────────────────────────────────────────────────────────────────
 echo ""
 echo "========================================"

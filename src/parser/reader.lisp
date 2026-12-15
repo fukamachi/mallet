@@ -13,6 +13,20 @@
   ()
   (:documentation "Parse-result client that returns string representations of symbols."))
 
+(defconstant +max-read-depth+ 128)
+(defvar *read-depth*)
+
+(define-condition read-depth-limit-exceeded (condition) ())
+
+(defmethod eclector.reader:read-maybe-nothing :around
+    ((client string-parse-result-client) input-stream eof-error-p eof-value)
+  (declare (ignore eof-error-p eof-value))
+  (when (and (= *read-depth* +max-read-depth+)
+             (eclector.reader:peek-char t input-stream nil))
+    (signal 'read-depth-limit-exceeded))
+  (let ((*read-depth* (1+ *read-depth*)))
+    (call-next-method)))
+
 (defmethod eclector.reader:interpret-symbol
     ((client string-parse-result-client) input-stream package-indicator symbol-name internp)
   "Return a string representation of a symbol without interning.
@@ -460,7 +474,8 @@ enabling accurate violation reporting."
   (check-type text string)
   (check-type file pathname)
 
-  (let ((forms '())
+  (let ((*read-depth* 0)
+        (forms '())
         (parse-errors '())
         (client (make-instance 'string-parse-result-client))
         (stream (make-string-input-stream text))
@@ -565,7 +580,7 @@ enabling accurate violation reporting."
                                          :column column)
                           parse-errors)))
                 (return)))))
-      (storage-condition ()
+      ((or read-depth-limit-exceeded storage-condition) ()
         (push (make-instance 'parse-error-info
                              :message "Expression too deeply nested"
                              :file file

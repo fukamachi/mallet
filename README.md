@@ -142,7 +142,7 @@ mallet --init --force src/
 
 ## Known limitations
 
-- Very deeply nested input can make SBCL write a `Control stack guard` banner to stderr before Mallet handles the condition. The per-file `Expression too deeply nested` violation is still reported.
+- Mallet limits Eclector reads to 128 levels of nesting, with the outermost read at level 1. A read beyond that limit reports `Expression too deeply nested` and stops parsing the file, so form-based linting now ends at that datum. The standard reader has no nesting limit when it reads after an unknown reader macro or inside a cl-interpol `#?"..."` string. In CLI probes of these two cases outside the 128-level limit, Mallet linted 5,000 nested levels after an unknown reader macro without error and linted 3,202 nested levels inside a cl-interpol string without error, while 3,203 levels inside the string exhausted the control stack and ended the run with a backtrace instead of a parse error.
 - An unmatched opening parenthesis stops analysis of the rest of the file because the reader cannot know where the missing closing parenthesis belongs. A stray closing parenthesis does not stop later analysis; Mallet recovers and continues checking later top-level forms.
 
 ## Configuration
