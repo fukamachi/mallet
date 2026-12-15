@@ -83,7 +83,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: macos-14
+          - runner: macos-15
             arch: aarch64
             zstd_a: /opt/homebrew/lib/libzstd.a
             sbcl_config: Config.arm64-darwin
