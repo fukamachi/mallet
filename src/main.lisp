@@ -198,6 +198,8 @@ Resolves deprecated rule name aliases to their canonical names."
 
 (defun rule-slot-type-mismatch (rule)
   "Return mismatched slot value/type for RULE, if any."
+  #-sbcl
+  (declare (ignore rule))
   #+sbcl
   (let ((class (class-of rule)))
     (sb-mop:finalize-inheritance class)
@@ -209,9 +211,7 @@ Resolves deprecated rule name aliases to their canonical names."
                    (not (typep (slot-value rule slot-name) slot-type)))
           (return (values (slot-value rule slot-name) slot-type t))))))
   #-sbcl
-  (progn
-    (declare (ignore rule))
-    nil))
+  nil)
 
 (defun validate-cli-rule-options (rule-name options spec)
   "Validate CLI OPTIONS by constructing RULE-NAME as a usage-level error."

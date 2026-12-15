@@ -5,6 +5,36 @@
    (#:parser #:mallet/parser)))
 (in-package #:mallet/tests/parser/reader)
 
+(deftest char-position-line-and-column
+  (dolist (text (list "" "a" (format nil "a~%") (format nil "~%~%")
+                      (format nil "ab~%cd~%~%ef")
+                      (format nil "~{~D~^~%~}" (loop for i below 1000 collect i))))
+    (let ((line-starts (mallet/parser::build-line-starts text)))
+      (ok
+       (loop for position from 0 to (length text)
+             for last-newline = (position #\Newline text :end position :from-end t)
+             always (multiple-value-bind (line column)
+                        (mallet/parser::char-pos-to-line-column position line-starts)
+                      (and (eql line (1+ (count #\Newline text :end position)))
+                           (eql column (- position (if last-newline (1+ last-newline) 0))))))
+       (format nil "Every position in a text of length ~D" (length text))))))
+
+(deftest char-position-lookup-run-time
+  (let* ((text (make-string 100000 :initial-element #\Newline))
+         (line-starts (mallet/parser::build-line-starts text))
+         (wrong-results 0)
+         (start (get-internal-run-time)))
+    (dotimes (i 20000)
+      (multiple-value-bind (line column)
+          (mallet/parser::char-pos-to-line-column 100000 line-starts)
+        (unless (and (eql line 100001) (eql column 0))
+          (incf wrong-results))))
+    (let ((elapsed (- (get-internal-run-time) start)))
+      (ok (zerop wrong-results))
+      (ok (< elapsed internal-time-units-per-second)
+          (format nil "20000 lookups took ~,6F seconds of run time"
+                  (/ elapsed internal-time-units-per-second))))))
+
 (deftest parse-simple-forms
   (testing "Single number"
     (let* ((text "42")

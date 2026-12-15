@@ -30,9 +30,12 @@ jobs:
 
       - name: Install Qlot
         run: |
-          ros install fukamachi/qlot
-          ros install fukamachi/archive/fix/tar-symlink-entry
-          echo "$HOME/.roswell/bin" >> $GITHUB_PATH
+          installer="$RUNNER_TEMP/qlot-installer-1.8.6.sh"
+          curl --fail --silent --show-error --location --output "$installer" \
+            https://github.com/fukamachi/qlot/releases/download/1.8.6/qlot-installer-1.8.6.sh
+          test -s "$installer"
+          QLOT_BIN_DIR="$HOME/.local/bin" sh "$installer"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
       - name: Install dependencies
         run: |

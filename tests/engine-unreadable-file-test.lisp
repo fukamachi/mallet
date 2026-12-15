@@ -12,8 +12,7 @@
 
 (defun make-test-dir ()
   (let* ((name (format nil "mallet-utf8-test-~A" (random 1000000)))
-         (tmp (uiop:ensure-directory-pathname
-               (or (uiop:getenv "TMPDIR") "/tmp/claude-1000/")))
+         (tmp (uiop:temporary-directory))
          (dir (uiop:ensure-directory-pathname (merge-pathnames name tmp))))
     (ensure-directories-exist dir)
     dir))

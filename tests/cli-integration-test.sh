@@ -504,7 +504,7 @@ echo ""
 PRESET_CONFIG="$FIXTURES/configs/user-preset.mallet.lisp"
 
 # Create a temp file with a long line (>80 chars) for testing
-TEMP_PRESET_FILE=$(mktemp /tmp/mallet-preset-test-XXXXXX.lisp)
+TEMP_PRESET_FILE=$(mktemp "${TMPDIR:-/tmp}/mallet-preset-test-XXXXXX.lisp")
 echo '(defun foo () "This is a line that is definitely longer than eighty characters to trigger line-length rule")' > "$TEMP_PRESET_FILE"
 
 # Test --preset with user-defined name (strict enables line-length with max 80)

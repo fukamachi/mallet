@@ -76,6 +76,28 @@
     (ok (signals (parse-rule-name "nonexistent-rule")
             'mallet/errors:unknown-rule))))
 
+(defun read-rule-slot-type-mismatch-without-sbcl ()
+  (let ((*package* (find-package '#:mallet))
+        (*features* (remove :sbcl *features*)))
+    (with-open-file (source (asdf:system-relative-pathname "mallet" "src/main.lisp"))
+      (loop for form = (read source nil)
+            while form
+            when (and (consp form)
+                      (eq (first form) 'defun)
+                      (eq (second form) 'mallet::rule-slot-type-mismatch))
+              return form))))
+
+(deftest rule-slot-type-mismatch-without-sbcl
+  (let ((definition (read-rule-slot-type-mismatch-without-sbcl)))
+    (ok definition "Found the rule-slot-type-mismatch definition")
+    (when definition
+      (multiple-value-bind (function warnings-p failure-p)
+          (compile nil (cons 'lambda (cddr definition)))
+        (ok (null warnings-p))
+        (ok (null failure-p))
+        (unless (or warnings-p failure-p)
+          (ok (null (funcall function nil))))))))
+
 ;;; Tests for parse-rule-spec
 
 (deftest parse-rule-spec-no-options
@@ -95,6 +117,13 @@
     (let ((result (parse-rule-spec "cyclomatic-complexity:max=15,variant=modified")))
       (ok (eq :cyclomatic-complexity (car result)))
       (ok (equal '(:max 15 :variant :modified) (cdr result))))))
+
+#+sbcl
+(deftest parse-rule-spec-invalid-slot-type
+  (ok (handler-case
+          (progn (parse-rule-spec "line-length:max=foo") nil)
+        (errors:invalid-option-value (condition)
+          (search "is not of type" (princ-to-string condition))))))
 
 (deftest parse-rule-spec-colon-prefixed-name
   (testing "Colon-prefixed rule name resolves to the same result as the bare form"
@@ -149,6 +178,10 @@
 
 ;;; Tests for expand-file-args directory exclusion logic
 
+(defun test-directory-base ()
+  (namestring (merge-pathnames (format nil "mallet-test-~A/" (random 1000000))
+                               (uiop:temporary-directory))))
+
 (defun make-test-dir (base &rest parts)
   "Create a directory under BASE from PARTS path components, returning its pathname."
   (let ((path (uiop:ensure-directory-pathname
@@ -193,7 +226,7 @@ Returns truename so comparisons work on macOS where /tmp -> /private/tmp."
 
 (deftest directory-scan-excludes-undocumented-extensions
   (testing "Directory traversal scans only documented .lisp and .asd files, skipping undocumented extensions"
-    (let* ((base (format nil "/tmp/mallet-test-~A/" (random 1000000)))
+    (let* ((base (test-directory-base))
            (root (make-test-dir base)))
       (unwind-protect
            (let* ((lisp-file (write-test-source-file
@@ -243,7 +276,7 @@ Returns truename so comparisons work on macOS where /tmp -> /private/tmp."
 
 (deftest expand-file-args-basic-directory
   (testing "Scanning a plain directory returns all .lisp files"
-    (let* ((base (format nil "/tmp/mallet-test-~A/" (random 1000000)))
+    (let* ((base (test-directory-base))
            (root (make-test-dir base))
            (src (make-test-dir base "src")))
       (unwind-protect
@@ -258,7 +291,7 @@ Returns truename so comparisons work on macOS where /tmp -> /private/tmp."
 
 (deftest directory-scan-lints-asd-files
   (testing "Directory traversal includes .asd files and reports ASDF violations"
-    (let* ((base (format nil "/tmp/mallet-test-~A/" (random 1000000)))
+    (let* ((base (test-directory-base))
            (root (make-test-dir base)))
       (unwind-protect
            (let* ((asd-file (write-test-source-file
@@ -285,7 +318,7 @@ Returns truename so comparisons work on macOS where /tmp -> /private/tmp."
 
 (deftest directory-scan-still-lints-lisp-files
   (testing "Directory traversal still reports violations from sibling .lisp files"
-    (let* ((base (format nil "/tmp/mallet-test-~A/" (random 1000000)))
+    (let* ((base (test-directory-base))
            (root (make-test-dir base)))
       (unwind-protect
            (let* ((asd-file (write-test-source-file
@@ -312,7 +345,7 @@ Returns truename so comparisons work on macOS where /tmp -> /private/tmp."
 
 (deftest expand-file-args-excludes-dot-claude-when-scanning-parent
   (testing "Files under .claude/ are excluded when scanning from the parent project root"
-    (let* ((base (format nil "/tmp/mallet-test-~A/" (random 1000000)))
+    (let* ((base (test-directory-base))
            (root (make-test-dir base))
            (src (make-test-dir base "src"))
            (claude (make-test-dir base ".claude"))
@@ -334,7 +367,7 @@ Returns truename so comparisons work on macOS where /tmp -> /private/tmp."
   (testing "Files inside a worktree are NOT excluded when scanning from the worktree root"
     ;; The worktree directory itself is under .claude/worktrees/ in the parent project,
     ;; but when mallet is invoked from inside the worktree, files within it must be found.
-    (let* ((base (format nil "/tmp/mallet-test-~A/" (random 1000000)))
+    (let* ((base (test-directory-base))
            ;; Simulate: parent/.claude/worktrees/agent-x/ is the worktree root
            (worktree-root (make-test-dir base ".claude" "worktrees" "agent-x"))
            (worktree-src (make-test-dir base ".claude" "worktrees" "agent-x" "src")))
@@ -353,7 +386,7 @@ Returns truename so comparisons work on macOS where /tmp -> /private/tmp."
 
 (deftest expand-file-args-excludes-standard-dirs
   (testing "Standard excluded directories like .git, .qlot, .cache are skipped"
-    (let* ((base (format nil "/tmp/mallet-test-~A/" (random 1000000)))
+    (let* ((base (test-directory-base))
            (root (make-test-dir base))
            (src (make-test-dir base "src"))
            (git (make-test-dir base ".git"))
