@@ -28,6 +28,10 @@
            #:check-form
            #:check-form-recursive
            #:make-fix
+           #:*lint-source*
+           #:make-lint-source
+           #:file-source-text
+           #:file-source-forms
            #:traverse-expr
            #:with-safe-cons-expr
            #:with-safe-code-expr
@@ -47,6 +51,29 @@
            #:find-expression-end-position
            #:find-comment-start))
 (in-package #:mallet/rules/base)
+
+(defstruct (lint-source (:constructor make-lint-source (file text forms)))
+  (file nil :read-only t)
+  (text nil :read-only t)
+  (forms nil :read-only t))
+
+(defvar *lint-source* nil)
+
+(defun lint-source-for-file (file)
+  (when (and *lint-source* (equal file (lint-source-file *lint-source*)))
+    *lint-source*))
+
+(defun file-source-text (file)
+  (let ((source (lint-source-for-file file)))
+    (if source
+        (lint-source-text source)
+        (uiop:read-file-string file))))
+
+(defun file-source-forms (file &optional (text (file-source-text file)))
+  (let ((source (lint-source-for-file file)))
+    (if (and source (string= text (lint-source-text source)))
+        (lint-source-forms source)
+        (nth-value 0 (parser:parse-forms text file)))))
 
 ;;; Rule class
 

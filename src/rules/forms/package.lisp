@@ -225,10 +225,10 @@ Returns one of :keyword, :qualified, :uninterned, :bare, :string-literal, or :un
   (let ((expr (parser:form-expr form)))
     (cond
       ((defpackage-form-p expr)
-       (let ((source-text (uiop:read-file-string file)))
+       (let ((source-text (base:file-source-text file)))
          (check-defpackage-form expr form file rule source-text (parser:form-position-map form))))
       ((in-package-form-p expr)
-       (let ((source-text (uiop:read-file-string file))
+       (let ((source-text (base:file-source-text file))
              (position-map (parser:form-position-map form)))
          (check-symbol-interned (second expr) "in-package"
                                 position-map source-text form file rule)))
@@ -252,11 +252,8 @@ in the package's source code."))
   "Check for unused local nicknames in defpackage/define-package forms."
   (let ((expr (parser:form-expr form)))
     (when (defpackage-form-p expr)
-      ;; This is a defpackage form
-      ;; Re-parse file to get all forms (we need forms after this defpackage)
-      (let* ((text (uiop:read-file-string file))
-             (all-forms (nth-value 0 (parser:parse-forms text file)))
-             ;; Find defpackage by line/column since we're re-parsing
+      (let* ((text (base:file-source-text file))
+             (all-forms (base:file-source-forms file text))
              (defpkg-line (parser:form-line form))
              (defpkg-col (parser:form-column form))
              (defpkg-pos (position-if
@@ -403,8 +400,7 @@ Preserves comments, formatting, and structural close parens."
     (unless nickname
       (return-from base:make-fix nil))
 
-    ;; Re-parse to check if this is the last nickname
-    (let* ((all-forms (nth-value 0 (parser:parse-forms text file)))
+    (let* ((all-forms (base:file-source-forms file text))
            (defpkg-form (find-if
                          (lambda (f)
                            (let ((expr (parser:form-expr f)))
@@ -420,7 +416,7 @@ Preserves comments, formatting, and structural close parens."
         (return-from base:make-fix nil))
 
       (let* ((defpkg-expr (parser:form-expr defpkg-form))
-             (used-count (count-used-local-nicknames defpkg-expr text file))
+             (used-count (count-used-local-nicknames defpkg-expr all-forms))
              (violation-line (violation:violation-line violation))
              (violation-col (violation:violation-column violation)))
 
@@ -461,11 +457,8 @@ package's code nor re-exported via :export."))
   "Check for unused imported symbols in defpackage/define-package forms."
   (let ((expr (parser:form-expr form)))
     (when (defpackage-form-p expr)
-      ;; This is a defpackage form
-      ;; Re-parse file to get all forms (we need forms after this defpackage)
-      (let* ((text (uiop:read-file-string file))
-             (all-forms (nth-value 0 (parser:parse-forms text file)))
-             ;; Find defpackage by line/column since we're re-parsing
+      (let* ((text (base:file-source-text file))
+             (all-forms (base:file-source-forms file text))
              (defpkg-line (parser:form-line form))
              (defpkg-col (parser:form-column form))
              (defpkg-pos (position-if
@@ -596,8 +589,7 @@ Preserves comments, formatting, and structural close parens."
     (unless (and symbol package)
       (return-from base:make-fix nil))
 
-    ;; Re-parse to check if this is the last symbol in the import-from clause
-    (let* ((all-forms (nth-value 0 (parser:parse-forms text file)))
+    (let* ((all-forms (base:file-source-forms file text))
            (defpkg-form (find-if
                          (lambda (f)
                            (let ((expr (parser:form-expr f)))
@@ -888,15 +880,13 @@ Returns the modified defpackage form, or NIL if symbol not found."
         (setf count (length (rest clause)))))
     count))
 
-(defun count-used-local-nicknames (defpackage-expr text file)
+(defun count-used-local-nicknames (defpackage-expr all-forms)
   "Count how many local nicknames in DEFPACKAGE-EXPR are actually used.
 Returns the count of USED nicknames."
   (let ((nicknames (extract-local-nicknames-with-exprs defpackage-expr)))
     (if (null nicknames)
         0
-        ;; Need to find code forms after in-package to check usage
-        (let* ((all-forms (nth-value 0 (parser:parse-forms text file)))
-               (defpkg-pos (position-if
+        (let* ((defpkg-pos (position-if
                             (lambda (f)
                               (defpackage-form-p (parser:form-expr f)))
                             all-forms))

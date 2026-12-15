@@ -240,9 +240,7 @@ Handles: bare symbol string, already-interned CL symbol, #'func (FUNCTION form),
          (context (if (and cache (equal (car cache) file))
                       (cdr cache)
                       (let ((ctx (handler-case
-                                     (let* ((text (uiop:read-file-string file))
-                                            (all-forms (parser:parse-forms text file)))
-                                       (build-package-context all-forms))
+                                     (build-package-context (base:file-source-forms file))
                                    (error ()
                                      (make-package-context)))))
                         (setf (runtime-intern-rule-context-cache rule) (cons file ctx))
