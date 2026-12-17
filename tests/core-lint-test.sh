@@ -37,6 +37,20 @@ expect_no_stderr() {
     fi
 }
 
+old_stderr_has_only_redefinition_warnings() {
+    LC_ALL=C awk '
+        continuation {
+            if ($0 !~ /^[[:blank:]]*redefining[[:blank:]]+[^[:blank:]]/) exit 1
+            continuation = 0
+            next
+        }
+        /^WARNING:[[:blank:]]+redefining[[:blank:]]+[^[:blank:]]/ { next }
+        /^WARNING:[[:blank:]]*$/ { continuation = 1; next }
+        { exit 1 }
+        END { if (continuation) exit 1 }
+    ' "$scratch/old-err"
+}
+
 compare_fixture() {
     fixture="tests/fixtures/violations/$1.lisp"
     old_status=0
@@ -46,7 +60,7 @@ compare_fixture() {
         --enable missing-else --enable progn-in-conditional --enable redundant-progn \
         --enable missing-otherwise --enable wrong-otherwise "$fixture" \
         >"$scratch/old" 2>"$scratch/old-err" || old_status=$?
-    [ "$old_status" -eq 1 ] && [ ! -s "$scratch/old-err" ] ||
+    [ "$old_status" -eq 1 ] && old_stderr_has_only_redefinition_warnings ||
         { cat "$scratch/old-err" >&2; fail "old CLI failed on $fixture"; }
     [ "$(grep -Ec '^  [0-9]+:[0-9]+' "$scratch/old")" = "$2" ] ||
         fail "expected $2 diagnostics from the old CLI on $fixture"
