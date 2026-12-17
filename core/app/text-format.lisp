@@ -17,7 +17,7 @@
           (multiple-value-bind (line column)
               (source:offset-line-column text (rule:diagnostic-start diagnostic))
             (format out "  ~8A ~10A  ~A  ~A~%"
-                    (format nil "~D:~D" line column)
+                    (format nil "~D:~D" line (1+ column))
                     (string-downcase (rule:diagnostic-severity diagnostic))
                     (rule:diagnostic-message diagnostic)
                     (rule:diagnostic-rule-name diagnostic))))))))

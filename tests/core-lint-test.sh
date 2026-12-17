@@ -64,14 +64,21 @@ compare_fixture() {
         { cat "$scratch/old-err" >&2; fail "old CLI failed on $fixture"; }
     [ "$(grep -Ec '^  [0-9]+:[0-9]+' "$scratch/old")" = "$2" ] ||
         fail "expected $2 diagnostics from the old CLI on $fixture"
+    LC_ALL=C awk '
+        match($0, /^  [0-9]+:[0-9]+ /) {
+            width = RLENGTH - 3
+            split(substr($0, 3, width), location, ":")
+            printf "  %-8s%s\n", location[1] ":" (location[2] + 1),
+                substr($0, 3 + (width < 8 ? 8 : width))
+            next
+        }
+        { print }
+    ' "$scratch/old" >"$scratch/expected"
     run_core "$fixture"
-    diff -u "$scratch/old" "$scratch/out" || fail "stdout differs on $fixture"
+    diff -u "$scratch/expected" "$scratch/out" || fail "stdout differs on $fixture"
     expect_status 1
     expect_no_stderr
 }
-
-compare_fixture form-rules 9
-compare_fixture no-ignore-errors 3
 
 expect_summary() {
     [ "$(tail -n 1 "$scratch/out")" = "$1" ] ||
@@ -89,6 +96,17 @@ expect_path_error() {
     [ "$(wc -l <"$scratch/err")" -eq 1 ] ||
         { cat "$scratch/err" >&2; fail "unexpected stderr"; }
 }
+
+printf '\n(if a b)\n  (if a b)\n"é"      (if a b) (if c d)\n' >"$scratch/columns.lisp"
+run_core "$scratch/columns.lisp"
+expect_status 1
+expect_no_stderr
+sed -n 's/^  \([0-9][0-9]*:[0-9][0-9]*\) .*/\1/p' "$scratch/out" >"$scratch/locations"
+printf '%s\n' 2:1 3:3 4:10 4:19 >"$scratch/expected-locations"
+diff -u "$scratch/expected-locations" "$scratch/locations" || fail "unexpected diagnostic locations"
+
+compare_fixture form-rules 9
+compare_fixture no-ignore-errors 3
 
 tree="$scratch/tree"
 mkdir -p "$tree/sub" "$tree/.git"
