@@ -6,6 +6,7 @@
                 #:diagnostic #:make-diagnostic #:diagnostic-rule-name #:diagnostic-severity
                 #:diagnostic-message #:diagnostic-help #:diagnostic-start #:diagnostic-end
                 #:diagnostic-edits #:edit #:make-edit #:edit-start #:edit-end #:edit-replacement)
+  (:import-from #:mallet/core/rule/template #:template)
   (:import-from #:mallet/core/rule/pattern #:pattern #:pattern-error)
   (:import-from #:mallet/core/rule/match #:capture)
   (:import-from #:mallet/core/syntax/node
@@ -79,5 +80,6 @@
                                            (:when (predicate-form (first arguments) name patterns references))
                                            ((:inside :not-inside) `(pattern ',(first arguments)))
                                            ((:dialect :files) `',arguments)
+                                           (:fix `(template ',(first arguments)))
                                            (:at `',(first arguments))
                                            (otherwise (first arguments)))))))))

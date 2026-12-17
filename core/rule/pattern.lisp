@@ -4,7 +4,8 @@
                     (#:reader #:mallet/core/syntax/reader)
                     (#:resolve #:mallet/core/analysis/symbol-resolve))
   (:export #:pattern #:pattern-kind #:pattern-value #:pattern-parts #:pattern-tail
-           #:pattern-packages #:pattern-error #:pattern-error-form #:package-family))
+           #:pattern-packages #:pattern-error #:pattern-error-form #:package-family
+           #:dotted-list-dot #:tree-comment-ends))
 (in-package #:mallet/core/rule/pattern)
 
 (defparameter *package-families*
@@ -104,7 +105,7 @@
            (print-pattern (pattern-tail pattern) stream))
          (write-char #\) stream))))))
 
-(defun dotted-list-p (children comment-ends)
+(defun dotted-list-dot (children comment-ends)
   (let ((last (first (last children))))
     (when (and last (rest children))
       (multiple-value-bind (gap newlines) (node:node-text-before last)
@@ -113,7 +114,7 @@
               for index from 0 below (length gap)
               for end = (gethash (+ start index) comment-ends)
               if end do (setf index (- end start 1))
-              else when (char= (char gap index) #\.) return t)))))
+              else when (char= (char gap index) #\.) return (+ start index))))))
 
 (defun normalize-node (node comment-ends)
   (case (node:node-kind node)
@@ -130,20 +131,23 @@
     (:list
      (let* ((children (node:node-children node))
             (parts (mapcar (lambda (child) (normalize-node child comment-ends)) children)))
-       (when (dotted-list-p children comment-ends)
+       (when (dotted-list-dot children comment-ends)
          (setf (cdr (last parts 2)) (make-dotted-tail (first (last parts)))))
        parts))
     (otherwise node)))
 
+(defun tree-comment-ends (tree)
+  (let ((ends (make-hash-table)))
+    (dolist (comment (node:tree-comments tree))
+      (setf (gethash (node:node-start comment) ends) (node:node-end comment)))
+    ends))
+
 (defun normalize-text (input)
   (multiple-value-bind (tree problems) (reader:read-source input)
-    (let ((forms (node:node-children tree))
-          (comment-ends (make-hash-table)))
+    (let ((forms (node:node-children tree)))
       (unless (and (null problems) forms (null (rest forms)))
         (invalid-pattern input))
-      (dolist (comment (node:tree-comments tree))
-        (setf (gethash (node:node-start comment) comment-ends) (node:node-end comment)))
-      (normalize-node (first forms) comment-ends))))
+      (normalize-node (first forms) (tree-comment-ends tree)))))
 
 (defun normalize-form (form active)
   (typecase form

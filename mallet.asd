@@ -216,8 +216,9 @@
    (:file "core/analysis/function-reference" :depends-on ("core/analysis/region"))
    (:file "core/rule/pattern" :depends-on ("core/syntax/reader" "core/analysis/symbol-resolve"))
    (:file "core/rule/match" :depends-on ("core/rule/pattern" "core/analysis/region"))
+   (:file "core/rule/template" :depends-on ("core/rule/pattern" "core/syntax/trivia"))
    (:file "core/rule/rule" :depends-on ("core/rule/match" "core/analysis/function-reference"
-                                      "core/analysis/region" "core/syntax/reader"))
+                                      "core/analysis/region" "core/syntax/reader" "core/rule/template"))
    (:file "core/rule/api" :depends-on ("core/rule/rule"))
    (:file "core/engine/index" :depends-on ("core/rule/rule"))
    (:file "core/engine/traverse" :depends-on ("core/engine/index"))

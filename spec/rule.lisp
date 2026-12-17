@@ -16,14 +16,23 @@
       (list start end (subseq label 0 space) (subseq label (1+ space) colon)
             (subseq label (+ colon 2) help) (when help (subseq label (+ help 3)))))))
 
-(defun diagnostic-mark (diagnostic source)
+(defun diagnostic-edit-records (diagnostic)
+  (mapcar (lambda (edit)
+            (list (rule:edit-start edit) (rule:edit-end edit) (rule:edit-replacement edit)))
+          (rule:diagnostic-edits diagnostic)))
+
+(defun diagnostic-mark (diagnostic source &key allow-edits)
   (let* ((start (rule:diagnostic-start diagnostic))
          (end (rule:diagnostic-end diagnostic))
-         (line-end (position #\Newline source :start start :end end)))
-    (ok (null (rule:diagnostic-edits diagnostic)))
-    (list start (or line-end end) (rule:diagnostic-rule-name diagnostic)
-          (string-downcase (rule:diagnostic-severity diagnostic))
-          (rule:diagnostic-message diagnostic) (rule:diagnostic-help diagnostic))))
+         (line-end (position #\Newline source :start start :end end))
+         (mark (list start (or line-end end) (rule:diagnostic-rule-name diagnostic)
+                     (string-downcase (rule:diagnostic-severity diagnostic))
+                     (rule:diagnostic-message diagnostic) (rule:diagnostic-help diagnostic))))
+    (cond
+      (allow-edits (append mark (list (diagnostic-edit-records diagnostic))))
+      (t
+       (ok (null (rule:diagnostic-edits diagnostic)))
+       mark))))
 
 (defun check-rule-source (source rules path)
   (let* ((tree (reader:read-source source))
@@ -72,22 +81,22 @@
          (with-open-file (stream file)
            (loop for form = (read stream nil stream)
                  until (eq form stream)
-                 collect (progn
+                 collect (let ((expansion (macroexpand-1 form)))
                            (when check-expansion
-                             (destructuring-bind (operator name constructor) (macroexpand-1 form)
+                             (destructuring-bind (operator name constructor) expansion
                                (ok (eq operator 'defparameter))
                                (ok (eq name (second form)))
                                (ok (equal (subseq constructor 0 3)
                                           (list 'rule:make-rule :name
                                                 (string-downcase (symbol-name name)))))))
-                           (symbol-value (funcall (compile nil `(lambda () ,form)))))))
+                           (symbol-value (funcall (compile nil `(lambda () ,expansion)))))))
       (delete-package *package*))))
 
 (defun diagnostic-record (diagnostic)
   (list (rule:diagnostic-start diagnostic) (rule:diagnostic-end diagnostic)
         (rule:diagnostic-rule-name diagnostic) (rule:diagnostic-severity diagnostic)
         (rule:diagnostic-message diagnostic) (rule:diagnostic-help diagnostic)
-        (rule:diagnostic-edits diagnostic)))
+        (diagnostic-edit-records diagnostic)))
 
 (defun file-diagnostics (file rules)
   (let* ((source (uiop:read-file-string (make-pathname :type "source" :defaults file)))

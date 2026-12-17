@@ -1,0 +1,10 @@
+(define-rule unwrap (:match (cl:progn ?x)) (:fix ?x)
+  (:message "Unwrap") (:severity :info))
+(define-rule splice (:match (cl:if ?test (cl:progn . ?body)))
+  (:fix (WHEN ?test . ?body)) (:message "Splice") (:severity :info))
+(define-rule layout (:match (cl:identity ?x)) (:at ?x)
+  (:fix (LIST ?x "?x" ; ?missing
+              ?x)) (:message "Layout") (:severity :info))
+(define-rule literal (:match (cl:car ?x)) (:fix "x")
+  (:message "Literal") (:severity :info))
+(define-rule plain (:match (cl:cdr ?x)) (:message "Plain") (:severity :info))

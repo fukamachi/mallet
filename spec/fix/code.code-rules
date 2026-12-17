@@ -1,0 +1,17 @@
+(define-rule printer (:match (cl:if ?test (cl:progn . ?body)))
+  (:fix (CL:WHEN ?test :TEST "?x" #\? 42 ':X #'CAR . ?body))
+  (:message "Print") (:severity :info))
+(define-rule interpolate (:match (cl:list ?x . ?body))
+  (:fix "?x (list . ?body) ?x") (:message "String") (:severity :info))
+(define-rule literal (:match (cl:car ?x)) (:fix "x")
+  (:message "Literal") (:severity :info))
+(define-rule embedded-token (:match (cl:quote ?x))
+  (:fix "(quote prefix-?x)") (:message "Token") (:severity :info))
+(define-rule embedded-string (:match (cl:print ?x))
+  (:fix "(f \"?x\")") (:message "String literal") (:severity :info))
+(define-rule comment-before-dot (:match (cl:append ?x . ?body))
+  (:fix "(list ; ?x
+ . ?body)") (:message "Comment before dot") (:severity :info))
+(define-rule comment-after-dot (:match (cl:cons ?x . ?body))
+  (:fix "(list . ; ?x
+ ?body)") (:message "Comment after dot") (:severity :info))

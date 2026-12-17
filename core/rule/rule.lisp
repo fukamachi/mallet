@@ -4,8 +4,10 @@
                     (#:reader #:mallet/core/syntax/reader)
                     (#:pat #:mallet/core/rule/pattern)
                     (#:matcher #:mallet/core/rule/match)
+                    (#:fix #:mallet/core/rule/template)
                     (#:reference #:mallet/core/analysis/function-reference))
   (:import-from #:mallet/core/rule/match #:make-match)
+  (:import-from #:mallet/core/rule/template #:rule-error #:invalid-rule #:map-template)
   (:export #:make-rule #:rule #:rule-name #:rule-match #:rule-message #:rule-help
            #:rule-severity #:rule-dialect #:rule-files #:rule-inside #:rule-not-inside #:rule-at
            #:rule-code-p
@@ -19,14 +21,6 @@
            #:collected-diagnostics #:diagnostic-before-p
            #:invalid-rule #:alternative-binds-p #:*data-clause-keys* #:clause-arguments-p))
 (in-package #:mallet/core/rule/rule)
-
-(define-condition rule-error (error)
-  ((detail :initarg :detail :reader rule-error-detail))
-  (:report (lambda (condition stream)
-             (write-string (rule-error-detail condition) stream))))
-
-(defun invalid-rule (control &rest arguments)
-  (error 'rule-error :detail (apply #'format nil control arguments)))
 
 (defstruct (function-reference (:constructor make-function-reference (packages name)))
   (packages nil :type list :read-only t)
@@ -64,6 +58,7 @@
   (inside nil :type (or null pat:pattern) :read-only t)
   (not-inside nil :type (or null pat:pattern) :read-only t)
   (at nil :type (or null string) :read-only t)
+  (fix nil :type (or null fix:fix-template) :read-only t)
   (when nil :type (or null function) :read-only t))
 
 (defun rule-code-p (rule)
@@ -82,23 +77,6 @@
   (start 0 :type (integer 0) :read-only t)
   (end 0 :type (integer 0) :read-only t)
   (replacement "" :type string :read-only t))
-
-(defun capture-character-p (char)
-  (or (alpha-char-p char) (digit-char-p char) (char= char #\-)))
-
-(defun map-template (template write-text write-capture)
-  (loop with start = 0
-        for question = (position #\? template :start start)
-        for end = (when question (or (position-if-not #'capture-character-p template :start (1+ question))
-                                    (length template)))
-        while question
-        do (cond
-             ((< (1+ question) end)
-              (funcall write-text template start question)
-              (funcall write-capture (subseq template question end)))
-             (t (funcall write-text template start end)))
-           (setf start end)
-        finally (funcall write-text template start (length template))))
 
 (defun pattern-binds-p (pattern name test)
   (let ((parts (pat:pattern-parts pattern))
@@ -124,7 +102,7 @@
     (invalid-rule "A match alternative does not bind ~A" name)))
 
 (defun make-rule (&key name match message help severity (dialect '(:common-lisp))
-                       files inside not-inside at when)
+                       files inside not-inside at fix when)
   (check-type name string)
   (check-type match (or rule-matcher any-of))
   (check-type message string)
@@ -135,15 +113,20 @@
   (check-type inside (or null pat:pattern))
   (check-type not-inside (or null pat:pattern))
   (check-type at (or string symbol))
+  (check-type fix (or null fix:fix-template))
   (check-type when (or null function))
   (let ((at (when at (string at))))
     (flet ((check-capture (name) (require-capture match name))
            (skip-text (string start end) (declare (ignore string start end))))
       (map-template message #'skip-text #'check-capture)
       (when help (map-template help #'skip-text #'check-capture))
-      (when at (check-capture at)))
+      (when at (check-capture at))
+      (when fix
+        (dolist (part (fix:fix-template-parts fix))
+          (when (typep part 'fix:template-capture)
+            (check-capture (fix:template-capture-name part))))))
     (%make-rule :name name :match match :message message :help help :severity severity
-                :dialect dialect :files files :inside inside :not-inside not-inside :at at :when when)))
+                :dialect dialect :files files :inside inside :not-inside not-inside :at at :fix fix :when when)))
 
 (defun captured-node (value)
   (if (listp value) (first value) value))
@@ -164,6 +147,17 @@
                       (write-string (capture-text (cdr (assoc name captures :test #'string-equal))
                                                   source)
                                     stream))))))
+
+(defun render-fix (fix captures source)
+  (with-output-to-string (stream)
+    (dolist (part (fix:fix-template-parts fix))
+      (etypecase part
+        (string (write-string part stream))
+        (fix:template-capture
+         (let ((value (cdr (assoc (fix:template-capture-name part) captures :test #'string-equal))))
+           (when (and value (fix:template-capture-splice-p part))
+             (write-char #\Space stream))
+           (write-string (capture-text value source) stream)))))))
 
 (defun within-node-p (node container)
   (loop for current = node then (node:node-parent current)
@@ -254,7 +248,11 @@
                             :rule-name (rule-name rule) :severity (rule-severity rule)
                             :message (render-template (rule-message rule) captures source)
                             :help (render-template (rule-help rule) captures source)
-                            :start start :end end))))))
+                            :start start :end end
+                            :edits (when (rule-fix rule)
+                                     (list (make-edit :start start :end end
+                                                      :replacement (render-fix (rule-fix rule)
+                                                                               captures source))))))))))
 
 (defun try-alternative (prepared rule node resolver analysis diagnostics priority source)
   (multiple-value-bind (target match)
@@ -323,7 +321,7 @@
      (otherwise (invalid-rule "Expected a function name, got ~A" (node:node-text node))))))
 
 (defparameter *data-clause-keys*
-  '(:match :function-reference :message :help :severity :dialect :files :inside :not-inside :at))
+  '(:match :function-reference :message :help :severity :dialect :files :inside :not-inside :at :fix))
 
 (defun clause-arguments-p (key arguments)
   (or (member key '(:dialect :files))
@@ -335,7 +333,7 @@
                (data-keyword (first (node:node-children clause)) *data-clause-keys*))))
     (or key (invalid-rule "Unknown rule clause ~A" (node:node-text clause)))))
 
-(defun data-clause-value (key clause)
+(defun data-clause-value (key clause comment-ends)
   (let ((arguments (rest (node:node-children clause))))
     (unless (clause-arguments-p key arguments)
       (invalid-rule "Wrong number of arguments in ~A" (node:node-text clause)))
@@ -347,24 +345,25 @@
       (:dialect (mapcar (lambda (argument) (data-choice argument '(:common-lisp :coalton))) arguments))
       (:files (mapcar (lambda (argument) (data-value argument :string)) arguments))
       ((:inside :not-inside) (data-pattern (first arguments)))
-      (:at (data-capture (first arguments))))))
+      (:at (data-capture (first arguments)))
+      (:fix (fix:data-template (first arguments) comment-ends)))))
 
-(defun data-rule-options (clauses)
+(defun data-rule-options (clauses comment-ends)
   (let ((options nil))
     (dolist (clause clauses)
       (let ((key (data-clause-key clause)))
         (when (get-properties options (list key))
           (invalid-rule "Repeated rule clause ~A" key))
-        (setf (getf options key) (data-clause-value key clause))))
+        (setf (getf options key) (data-clause-value key clause comment-ends))))
     options))
 
-(defun data-rule (form)
+(defun data-rule (form comment-ends)
   (destructuring-bind (&optional head name &rest clauses) (node:node-children form)
     (unless (and (eq :list (node:node-kind form)) head name
                  (eq :symbol (node:node-kind head)) (eq :none (node:node-marker head))
                  (equal "DEFINE-RULE" (node:node-name head)))
       (invalid-rule "Expected a define-rule form, got ~A" (node:node-text form)))
-    (let* ((options (data-rule-options clauses))
+    (let* ((options (data-rule-options clauses comment-ends))
            (matchers (append (getf options :match) (getf options :function-reference))))
       (unless (and matchers (getf options :message) (getf options :severity))
         (invalid-rule "Expected matchers, a message and a severity in ~A" (node:node-text form)))
@@ -377,4 +376,5 @@
   (multiple-value-bind (tree problems) (reader:read-source text)
     (when problems
       (invalid-rule "Unreadable rule text at offset ~D" (reader:read-problem-start (first problems))))
-    (mapcar #'data-rule (node:node-children tree))))
+    (let ((comment-ends (pat:tree-comment-ends tree)))
+      (mapcar (lambda (form) (data-rule form comment-ends)) (node:node-children tree)))))
