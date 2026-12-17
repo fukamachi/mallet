@@ -93,6 +93,12 @@
           (reader:read-source
            (concatenate 'string "#.(setf (symbol-value 'cl-user::*mallet-probe*) t) "
                         "#S(no-such-struct) " text))
+        (let* ((feature (string-upcase (fifth names)))
+               (conditional (car (last (node:node-children tree))))
+               (operand (second (node:node-children conditional))))
+          (ok (null (find-symbol feature "KEYWORD")))
+          (ok (equal (list :feature "KEYWORD" feature) (node:node-feature-condition operand)))
+          (ok (null (find-symbol feature "KEYWORD"))))
         (list (length (and tree (node:node-children tree)))
               problems (symbol-value probe) (find-package package)
               (mapcan (lambda (name)
@@ -137,16 +143,6 @@
                             (mapcar #'describe-condition (node:tree-comments tree))
                             #'< :key #'second)))
           (ok (equal expected (print-rows rows))))))))
-
-(deftest syntax-feature-condition-side-effects
-  (call-timed "syntax-feature-condition-side-effects"
-    (lambda ()
-      (let* ((name (symbol-name (gensym "MALLET-FEATURE-")))
-             (tree (reader:read-source (format nil "#+~A a" name)))
-             (operand (second (node:node-children (first (node:node-children tree))))))
-        (ok (null (find-symbol name "KEYWORD")))
-        (ok (equal (list :feature "KEYWORD" name) (node:node-feature-condition operand)))
-        (ok (null (find-symbol name "KEYWORD")))))))
 
 (deftest syntax-depth-limits
   (call-timed "syntax-depth-limits"

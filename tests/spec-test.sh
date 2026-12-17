@@ -60,9 +60,3 @@ LC_ALL=C awk '
         }
     }' "$spec_output"
 [ "$spec_status" -eq 0 ] || exit "$spec_status"
-
-./bin/mallet --fail-on info core spec
-
-sh tests/core-lint-test.sh
-sh tests/core-corpus-diff-test.sh
-sh tests/core-bench-test.sh
