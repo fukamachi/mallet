@@ -221,7 +221,15 @@
    (:file "core/rule/api" :depends-on ("core/rule/rule"))
    (:file "core/engine/index" :depends-on ("core/rule/rule"))
    (:file "core/engine/traverse" :depends-on ("core/engine/index"))
-   (:file "core/engine/lint" :depends-on ("core/engine/traverse"))))
+   (:file "core/engine/lint" :depends-on ("core/engine/traverse"))
+   (:file "core/rules/no-eval" :depends-on ("core/rule/api"))
+   (:file "core/rules/runtime-intern" :depends-on ("core/rule/api"))
+   (:file "core/rules/runtime-unintern" :depends-on ("core/rule/api"))
+   (:file "core/rules/no-ignore-errors" :depends-on ("core/rule/api"))
+   (:file "core/rules/asdf-operate-in-perform" :depends-on ("core/rule/api"))
+   (:file "core/rules/preset"
+    :depends-on ("core/rules/no-eval" "core/rules/runtime-intern" "core/rules/runtime-unintern"
+                 "core/rules/no-ignore-errors" "core/rules/asdf-operate-in-perform"))))
 
 (defsystem "mallet/spec"
   :depends-on ("mallet/core" "rove")
@@ -235,4 +243,5 @@
    (:file "spec/reference" :depends-on ("spec/file-cases"))
    (:file "spec/pattern" :depends-on ("spec/file-cases"))
    (:file "spec/rule" :depends-on ("spec/file-cases"))
-   (:file "spec/engine" :depends-on ("spec/rule" "spec/file-cases"))))
+   (:file "spec/engine" :depends-on ("spec/rule" "spec/file-cases"))
+   (:file "spec/rules" :depends-on ("spec/rule" "spec/file-cases"))))

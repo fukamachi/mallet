@@ -1,0 +1,10 @@
+(defun remove-symbols (s p)
+  (unintern s)
+; ^^^^^^^^^^^^ runtime-intern warning: Avoid using cl:unintern at runtime
+; ^^^^^^^^^^^^ runtime-unintern warning: Avoid calling cl:unintern at runtime
+  (cl:unintern s p)
+; ^^^^^^^^^^^^^^^^^ runtime-intern warning: Avoid using cl:unintern at runtime
+; ^^^^^^^^^^^^^^^^^ runtime-unintern warning: Avoid calling cl:unintern at runtime
+  (eval-when (:load-toplevel) (unintern s))
+;                             ^^^^^^^^^^^^ runtime-unintern warning: Avoid calling cl:unintern at runtime
+  nil)

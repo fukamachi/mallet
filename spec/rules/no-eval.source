@@ -1,0 +1,36 @@
+  (eval x)
+; ^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+  (cl:eval x)
+; ^^^^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+  (common-lisp:eval x)
+; ^^^^^^^^^^^^^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+  (funcall #'eval x)
+; ^^^^^^^^^^^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+  (funcall 'eval x)
+; ^^^^^^^^^^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+  (apply #'eval args)
+; ^^^^^^^^^^^^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+  (mapcar #'eval forms)
+;         ^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+  (mapcar 'eval forms)
+;         ^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+  (eval)
+; ^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+  (eval x)
+; ^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+(foo:eval x)
+(sb-ext:eval x)
+(funcall eval x)
+(let ((eval 1)) eval)
+(list 'eval)
+'(eval x)
+(funcall "eval" x)
+(flet ((eval (y) y)) (eval 1))
+(labels ((eval (y) y)) (eval 1))
+(defpackage #:shadowed (:use #:cl) (:shadow #:eval))
+(in-package #:shadowed)
+(eval x)
+(defpackage #:fixture (:use))
+(in-package #:fixture)
+  (coalton-toplevel (lisp Object () (cl:eval x)) (cl:eval x))
+;                                   ^^^^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety

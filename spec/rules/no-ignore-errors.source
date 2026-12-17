@@ -1,0 +1,9 @@
+  (ignore-errors x)
+; ^^^^^^^^^^^^^^^^^ no-ignore-errors warning: Avoid using ignore-errors; use handler-case to handle specific conditions
+  (cl:ignore-errors x)
+; ^^^^^^^^^^^^^^^^^^^^ no-ignore-errors warning: Avoid using ignore-errors; use handler-case to handle specific conditions
+  (ignore-errors)
+; ^^^^^^^^^^^^^^^ no-ignore-errors warning: Avoid using ignore-errors; use handler-case to handle specific conditions
+(defmacro m () (ignore-errors x))
+(foo:ignore-errors x)
+'(ignore-errors x)

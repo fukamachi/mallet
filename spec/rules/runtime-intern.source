@@ -1,0 +1,28 @@
+(defpackage #:fixture (:use #:cl) (:local-nicknames (#:a #:alexandria)))
+(in-package #:fixture)
+  (intern s)
+; ^^^^^^^^^^ runtime-intern warning: Avoid using cl:intern at runtime
+  (cl:intern s)
+; ^^^^^^^^^^^^^ runtime-intern warning: Avoid using cl:intern at runtime
+  (uiop:intern* s)
+; ^^^^^^^^^^^^^^^^ runtime-intern warning: Avoid using uiop:intern* at runtime
+  (alexandria:symbolicate s)
+; ^^^^^^^^^^^^^^^^^^^^^^^^^^ runtime-intern warning: Avoid using alexandria:symbolicate at runtime
+  (a:format-symbol p s)
+; ^^^^^^^^^^^^^^^^^^^^^ runtime-intern warning: Avoid using alexandria:format-symbol at runtime
+  (alexandria:make-keyword s)
+; ^^^^^^^^^^^^^^^^^^^^^^^^^^^ runtime-intern warning: Avoid using alexandria:make-keyword at runtime
+  (funcall #'intern s)
+; ^^^^^^^^^^^^^^^^^^^^ runtime-intern warning: Avoid using cl:intern at runtime
+  (funcall 'uiop:intern* s)
+; ^^^^^^^^^^^^^^^^^^^^^^^^^ runtime-intern warning: Avoid using uiop:intern* at runtime
+  (apply #'alexandria:symbolicate args)
+; ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ runtime-intern warning: Avoid using alexandria:symbolicate at runtime
+  (eval-when (:execute) (intern s))
+;                       ^^^^^^^^^^ runtime-intern warning: Avoid using cl:intern at runtime
+  (eval-when (:compile-toplevel :execute) (intern s))
+;                                         ^^^^^^^^^^ runtime-intern warning: Avoid using cl:intern at runtime
+(eval-when (:compile-toplevel :load-toplevel) (intern s))
+(eval-when () (intern s))
+(defmacro m (s) (intern s) (unintern s) `(intern ,s))
+(foo:intern s)

@@ -142,6 +142,7 @@
                    (let ((target (package-layer name)))
                      (cond
                        ((and rules-file (not (string= name "MALLET/RULE"))
+                             (not (uiop:string-prefix-p "MALLET/CORE/RULES/" name))
                              (or (string= name "MALLET") (uiop:string-prefix-p "MALLET/" name)))
                         (pushnew (list :non-public-rule-package name) problems :test #'equal))
                        ((and layer target (< layer target))
@@ -198,6 +199,8 @@
                  ("core/analysis/a.lisp" "(defpackage #:a (:local-nicknames (#:r #:mallet/rule)))"
                   (:higher-layer))
                  ("core/rules/a.lisp" "mallet/core/rule/rule:make-rule" (:non-public-rule-package))
+                 ("core/rules/a.lisp" "mallet/core/rules/other:rules" nil)
+                 ("core/rules/dependency.lisp" "mallet/core/engine/lint:lint" (:non-public-rule-package))
                  ("core/rules/a.lisp" "(defpackage #:a (:use #:cl #:mallet/rule))" nil)
                  ("core/rule/api.lisp" "(defpackage #:mallet/rule (:use #:cl))
                    (in-package #:mallet/rule)" nil)
