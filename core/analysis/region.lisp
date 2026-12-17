@@ -94,7 +94,7 @@ Data takes precedence over reader-conditional ambiguity."
                     (let ((groups (mapcar #'list prefix)))
                       (visit-groups groups (cl-shapes:form-roles resolver groups) region)))
                    ((lisp-head-p head)
-                    (setf body-region (make-region :common-lisp (region-certain-p region)))
+                    (setf body-region (make-region :common-lisp t))
                     (let ((groups (mapcar #'list prefix)))
                       (visit-groups groups (shape:positional-roles groups '(:form :part :part) :form)
                                     region body-region)))

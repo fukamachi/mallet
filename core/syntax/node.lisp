@@ -9,7 +9,8 @@
            #:node-text-before-close #:node-feature-condition))
 (in-package #:mallet/core/syntax/node)
 
-(defstruct (node (:constructor %make-node))
+(defstruct (node (:constructor %make-node)
+                 (:print-object print-node))
   (kind :opaque :type keyword :read-only t)
   (start 0 :type (integer 0) :read-only t)
   (end 0 :type (integer 0) :read-only t)
@@ -27,6 +28,12 @@
   (comment-placement nil :type (or null keyword) :read-only t)
   (comment-attachment nil :type (or null node))
   (comments nil :type list))
+
+(defun print-node (node stream)
+  (print-unreadable-object (node stream :type t)
+    (format stream "~S ~D ~D" (node-kind node) (node-start node) (node-end node))
+    (when (node-name node)
+      (format stream " ~S" (node-name node)))))
 
 (defun opening-end (kind text start end children)
   (case kind

@@ -212,7 +212,8 @@
    (:file "core/analysis/symbol-resolve" :depends-on ("core/syntax/node"))
    (:file "core/analysis/shape" :depends-on ("core/syntax/node"))
    (:file "core/analysis/cl-shapes" :depends-on ("core/analysis/shape" "core/analysis/symbol-resolve"))
-   (:file "core/analysis/region" :depends-on ("core/analysis/cl-shapes"))))
+   (:file "core/analysis/region" :depends-on ("core/analysis/cl-shapes"))
+   (:file "core/analysis/function-reference" :depends-on ("core/analysis/region"))))
 
 (defsystem "mallet/spec"
   :depends-on ("mallet/core" "rove")
@@ -222,4 +223,5 @@
    (:file "spec/syntax" :depends-on ("spec/file-cases"))
    (:file "spec/layer-check")
    (:file "spec/resolve" :depends-on ("spec/file-cases"))
-   (:file "spec/region" :depends-on ("spec/file-cases"))))
+   (:file "spec/region" :depends-on ("spec/file-cases"))
+   (:file "spec/reference" :depends-on ("spec/file-cases"))))
