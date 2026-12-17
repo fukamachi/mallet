@@ -253,4 +253,5 @@
    (:file "spec/pattern" :depends-on ("spec/file-cases"))
    (:file "spec/rule" :depends-on ("spec/file-cases"))
    (:file "spec/engine" :depends-on ("spec/rule" "spec/file-cases"))
-   (:file "spec/rules" :depends-on ("spec/rule" "spec/file-cases"))))
+   (:file "spec/rules" :depends-on ("spec/rule" "spec/file-cases"))
+   (:file "spec/expected-diff")))

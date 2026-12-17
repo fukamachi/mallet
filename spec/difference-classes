@@ -1,0 +1,2 @@
+suppression: The new core does not yet honor suppression comments or mallet:suppress-next declarations that the old engine honors.
+unqualified-unintern: The new runtime-intern rule recognizes an unqualified call to COMMON-LISP:UNINTERN, a spelling the old runtime-intern rule missed.
