@@ -1,18 +1,10 @@
 (defpackage #:mallet/spec/resolve
   (:use #:cl #:rove)
+  (:import-from #:mallet/spec/file-cases #:do-file-cases)
   (:local-nicknames (#:node #:mallet/core/syntax/node)
                     (#:reader #:mallet/core/syntax/reader)
                     (#:resolve #:mallet/core/analysis/symbol-resolve)))
 (in-package #:mallet/spec/resolve)
-
-(defparameter *case-packages* '(("source" . "CL-USER") ("asdf-source" . "ASDF-USER")))
-
-(defun resolve-cases ()
-  (let ((root (asdf:system-source-directory "mallet/spec")))
-    (loop for (type . package) in *case-packages*
-          append (loop for file in (directory (make-pathname :type type :defaults
-                                                             (merge-pathnames "spec/resolve/*" root)))
-                       collect (cons file package)))))
 
 (defun symbols-by-span (tree)
   (let ((spans (make-hash-table :test #'equal)))
@@ -69,13 +61,12 @@
                                         (incf count)))))))
 
 (deftest symbol-resolution
-  (let ((cases (resolve-cases))
+  (let ((directory (merge-pathnames "spec/resolve/" (asdf:system-source-directory "mallet/spec")))
         (before (package-symbol-counts)))
-    (ok cases)
-    (dotimes (pass 2)
-      (dolist (case cases)
-        (testing (file-namestring (car case))
-          (let ((observations (case-observations (car case) (cdr case))))
+    (dolist (entry '(("*.source" . "CL-USER") ("*.asdf-source" . "ASDF-USER")))
+      (do-file-cases (file directory (merge-pathnames (car entry) directory))
+        (dotimes (pass 2)
+          (let ((observations (case-observations file (cdr entry))))
             (ok observations)
             (dolist (observation observations)
               (destructuring-bind (line &optional expected actual) observation

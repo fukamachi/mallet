@@ -215,6 +215,7 @@
   :depends-on ("mallet/core" "rove")
   :components
   ((:file "spec/source")
-   (:file "spec/syntax")
+   (:file "spec/file-cases")
+   (:file "spec/syntax" :depends-on ("spec/file-cases"))
    (:file "spec/layer-check")
-   (:file "spec/resolve")))
+   (:file "spec/resolve" :depends-on ("spec/file-cases"))))
