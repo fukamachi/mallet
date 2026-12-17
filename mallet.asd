@@ -238,7 +238,10 @@
                  "core/rules/no-ignore-errors" "core/rules/asdf-operate-in-perform"
                  "core/rules/missing-else" "core/rules/progn-in-conditional"
                  "core/rules/redundant-progn" "core/rules/missing-otherwise"
-                 "core/rules/wrong-otherwise"))))
+                 "core/rules/wrong-otherwise"))
+   (:file "core/app/text-format" :depends-on ("core/source/text" "core/rule/rule"))
+   (:file "core/app/dev-lint" :depends-on ("core/app/text-format" "core/engine/lint"
+                                          "core/rules/preset"))))
 
 (defsystem "mallet/spec"
   :depends-on ("mallet/core" "rove")

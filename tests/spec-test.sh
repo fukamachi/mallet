@@ -23,3 +23,5 @@ qlot exec sbcl --noinform --non-interactive \
                 (unless passed (uiop:quit 1))))'
 
 ./bin/mallet --fail-on info core spec
+
+sh tests/core-lint-test.sh
