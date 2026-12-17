@@ -15,6 +15,8 @@
            #:diagnostic-help #:diagnostic-start #:diagnostic-end #:diagnostic-edits
            #:edit #:make-edit #:edit-start #:edit-end #:edit-replacement
            #:run-rule #:rule-error #:read-rules
+           #:alternatives #:eligible-file-p #:prepare-matcher #:try-alternative
+           #:collected-diagnostics #:diagnostic-before-p
            #:invalid-rule #:alternative-binds-p #:*data-clause-keys* #:clause-arguments-p))
 (in-package #:mallet/core/rule/rule)
 
@@ -230,11 +232,14 @@
          (values diagnostic (make-match (list (cons "?REFERENCE" node)))))))))
 
 (defun diagnostic-before-p (left right)
-  (let ((left-start (diagnostic-start left))
-        (right-start (diagnostic-start right)))
-    (if (= left-start right-start)
-        (< (diagnostic-end left) (diagnostic-end right))
-        (< left-start right-start))))
+  (cond
+    ((/= (diagnostic-start left) (diagnostic-start right))
+     (< (diagnostic-start left) (diagnostic-start right)))
+    ((/= (diagnostic-end left) (diagnostic-end right))
+     (< (diagnostic-end left) (diagnostic-end right)))
+    ((string/= (diagnostic-rule-name left) (diagnostic-rule-name right))
+     (string< (diagnostic-rule-name left) (diagnostic-rule-name right)))
+    (t (string< (diagnostic-message left) (diagnostic-message right)))))
 
 (defun record-match (diagnostics rule target captures priority source)
   (let* ((at (rule-at rule))
@@ -251,6 +256,18 @@
                             :help (render-template (rule-help rule) captures source)
                             :start start :end end))))))
 
+(defun try-alternative (prepared rule node resolver analysis diagnostics priority source)
+  (multiple-value-bind (target match)
+      (match-at-node prepared node resolver analysis (rule-dialect rule))
+    (when target
+      (when (and (eligible-node-p rule node resolver analysis)
+                 (or (not (rule-code-p rule)) (funcall (rule-when rule) match)))
+        (record-match diagnostics rule target (matcher:match-captures match) priority source))
+      t)))
+
+(defun collected-diagnostics (table)
+  (loop for entry being the hash-values of table collect (cdr entry)))
+
 (defun run-rule (rule tree resolver analysis path)
   (check-type rule rule)
   (check-type tree node:node)
@@ -264,23 +281,15 @@
       (labels ((check-node (node)
                  (loop for alternative in prepared
                        for priority from 0
-                       do (multiple-value-bind (target match)
-                              (match-at-node alternative node resolver analysis (rule-dialect rule))
-                            (when target
-                              (when (and (eligible-node-p rule node resolver analysis)
-                                         (or (not (rule-code-p rule))
-                                             (funcall (rule-when rule) match)))
-                                (record-match diagnostics rule target
-                                              (matcher:match-captures match) priority source))
-                              (return)))))
+                       thereis (try-alternative alternative rule node resolver analysis
+                                                diagnostics priority source)))
                (visit (node)
                  (check-node node)
                  (dolist (child (node:node-children node))
                    (visit child))))
         (visit tree)
         (mapc #'check-node (node:tree-comments tree)))
-      (sort (loop for entry being the hash-values of diagnostics collect (cdr entry))
-            #'diagnostic-before-p))))
+      (sort (collected-diagnostics diagnostics) #'diagnostic-before-p))))
 
 (defun data-keyword (node choices)
   (when (and node (eq :symbol (node:node-kind node))

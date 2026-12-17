@@ -218,7 +218,10 @@
    (:file "core/rule/match" :depends-on ("core/rule/pattern" "core/analysis/region"))
    (:file "core/rule/rule" :depends-on ("core/rule/match" "core/analysis/function-reference"
                                       "core/analysis/region" "core/syntax/reader"))
-   (:file "core/rule/api" :depends-on ("core/rule/rule"))))
+   (:file "core/rule/api" :depends-on ("core/rule/rule"))
+   (:file "core/engine/index" :depends-on ("core/rule/rule"))
+   (:file "core/engine/traverse" :depends-on ("core/engine/index"))
+   (:file "core/engine/lint" :depends-on ("core/engine/traverse"))))
 
 (defsystem "mallet/spec"
   :depends-on ("mallet/core" "rove")
@@ -231,4 +234,5 @@
    (:file "spec/region" :depends-on ("spec/file-cases"))
    (:file "spec/reference" :depends-on ("spec/file-cases"))
    (:file "spec/pattern" :depends-on ("spec/file-cases"))
-   (:file "spec/rule" :depends-on ("spec/file-cases"))))
+   (:file "spec/rule" :depends-on ("spec/file-cases"))
+   (:file "spec/engine" :depends-on ("spec/rule" "spec/file-cases"))))
