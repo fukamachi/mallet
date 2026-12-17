@@ -1,0 +1,12 @@
+  (progn (locally (locally (list :inside))) (list :sibling))
+;;                         ^^^^^^^^^^^^^^ CONFINED info: Inside
+  (progn #+feature (other) (print :unknown))
+  (progn (print :suppressed))
+  (print :outside)
+;;^^^^^^^^^^^^^^^^ OUTSIDE warning: Outside
+  (progn (coalton:coalton (coalton:lisp t () (cl:eval x))))
+;;                                           ^^^^^^^^^^^ CROSS error: Across
+;;                                           ^^^^^^^^^^^ CROSS-REFERENCE warning: Head reference
+;;                                           ^^^^^^^^^^^ REFERENCES-IGNORE-DIALECT warning: Common Lisp reference
+  (coalton:coalton (cl:eval y))
+;;                 ^^^^^^^^^^^ COALTON-ONLY warning: Coalton

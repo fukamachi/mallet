@@ -215,7 +215,9 @@
    (:file "core/analysis/region" :depends-on ("core/analysis/cl-shapes"))
    (:file "core/analysis/function-reference" :depends-on ("core/analysis/region"))
    (:file "core/rule/pattern" :depends-on ("core/syntax/reader" "core/analysis/symbol-resolve"))
-   (:file "core/rule/match" :depends-on ("core/rule/pattern" "core/analysis/region"))))
+   (:file "core/rule/match" :depends-on ("core/rule/pattern" "core/analysis/region"))
+   (:file "core/rule/rule" :depends-on ("core/rule/match" "core/analysis/function-reference"
+                                      "core/analysis/region" "core/syntax/reader"))))
 
 (defsystem "mallet/spec"
   :depends-on ("mallet/core" "rove")
@@ -227,4 +229,5 @@
    (:file "spec/resolve" :depends-on ("spec/file-cases"))
    (:file "spec/region" :depends-on ("spec/file-cases"))
    (:file "spec/reference" :depends-on ("spec/file-cases"))
-   (:file "spec/pattern" :depends-on ("spec/file-cases"))))
+   (:file "spec/pattern" :depends-on ("spec/file-cases"))
+   (:file "spec/rule" :depends-on ("spec/file-cases"))))

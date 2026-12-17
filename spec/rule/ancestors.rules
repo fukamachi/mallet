@@ -1,0 +1,42 @@
+(define-rule CONFINED
+  (:match (cl:list . _))
+  (:inside (cl:progn ?inside _))
+  (:message "Inside")
+  (:severity :info))
+(define-rule OUTSIDE
+  (:match (cl:print _))
+  (:not-inside (cl:progn . _))
+  (:message "Outside")
+  (:severity :warning))
+(define-rule CROSS
+  (:match (cl:eval _))
+  (:inside (cl:progn . _))
+  (:dialect :common-lisp)
+  (:message "Across")
+  (:severity :error))
+(define-rule GATED
+  (:match (cl:evaL _))
+  (:inside (coalton:lisp . _))
+  (:dialect :common-lisp)
+  (:message "Wrong dialect")
+  (:severity :error))
+(define-rule PROPER
+  (:match (cl:print _))
+  (:inside (cl:print _))
+  (:message "Proper")
+  (:severity :info))
+(define-rule COALTON-ONLY
+  (:match (cl:eval _))
+  (:dialect :coalton)
+  (:message "Coalton")
+  (:severity :warning))
+(define-rule CROSS-REFERENCE
+  (:function-reference cl:eval)
+  (:inside (cl:eval . _))
+  (:message "Head reference")
+  (:severity :warning))
+(define-rule REFERENCES-IGNORE-DIALECT
+  (:function-reference cl:eval)
+  (:dialect :coalton)
+  (:message "Common Lisp reference")
+  (:severity :warning))

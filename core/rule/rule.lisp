@@ -1,0 +1,352 @@
+(defpackage #:mallet/core/rule/rule
+  (:use #:cl)
+  (:local-nicknames (#:node #:mallet/core/syntax/node)
+                    (#:reader #:mallet/core/syntax/reader)
+                    (#:pat #:mallet/core/rule/pattern)
+                    (#:matcher #:mallet/core/rule/match)
+                    (#:reference #:mallet/core/analysis/function-reference))
+  (:export #:make-rule #:rule #:rule-name #:rule-match #:rule-message #:rule-help
+           #:rule-severity #:rule-dialect #:rule-files #:rule-inside #:rule-not-inside #:rule-at
+           #:function-reference #:function-reference-name #:function-reference-packages
+           #:any-of #:any-of-matchers
+           #:diagnostic #:diagnostic-rule-name #:diagnostic-severity #:diagnostic-message
+           #:diagnostic-help #:diagnostic-start #:diagnostic-end #:diagnostic-edits
+           #:edit #:make-edit #:edit-start #:edit-end #:edit-replacement
+           #:run-rule #:rule-error #:read-rules))
+(in-package #:mallet/core/rule/rule)
+
+(define-condition rule-error (error)
+  ((detail :initarg :detail :reader rule-error-detail))
+  (:report (lambda (condition stream)
+             (write-string (rule-error-detail condition) stream))))
+
+(defun invalid-rule (control &rest arguments)
+  (error 'rule-error :detail (apply #'format nil control arguments)))
+
+(defstruct (function-reference (:constructor make-function-reference (packages name)))
+  (packages nil :type list :read-only t)
+  (name "" :type string :read-only t))
+
+(defun function-reference (input)
+  (check-type input (or symbol string))
+  (let ((pattern (handler-case (pat:pattern input)
+                   (pat:pattern-error ()
+                     (invalid-rule "Expected a qualified function name, got ~S" input)))))
+    (unless (eq :symbol (pat:pattern-kind pattern))
+      (invalid-rule "Expected a qualified function name, got ~S" input))
+    (make-function-reference (pat:pattern-packages pattern) (pat:pattern-value pattern))))
+
+(deftype rule-matcher ()
+  '(or pat:pattern function-reference))
+
+(defstruct (any-of (:constructor make-any-of (matchers)))
+  (matchers nil :type list :read-only t))
+
+(defun any-of (&rest matchers)
+  (unless (and matchers (every (lambda (matcher) (typep matcher 'rule-matcher)) matchers))
+    (invalid-rule "Expected one or more patterns or function-reference matchers"))
+  (make-any-of matchers))
+
+(defstruct (rule (:constructor %make-rule)
+                 (:copier nil))
+  (name "" :type string :read-only t)
+  (match nil :type (or null rule-matcher any-of) :read-only t)
+  (message "" :type string :read-only t)
+  (help nil :type (or string null) :read-only t)
+  (severity :info :type (member :error :warning :info) :read-only t)
+  (dialect '(:common-lisp) :type list :read-only t)
+  (files nil :type list :read-only t)
+  (inside nil :type (or null pat:pattern) :read-only t)
+  (not-inside nil :type (or null pat:pattern) :read-only t)
+  (at nil :type (or null string) :read-only t))
+
+(defstruct diagnostic
+  (rule-name "" :type string :read-only t)
+  (severity :info :type (member :error :warning :info) :read-only t)
+  (message "" :type string :read-only t)
+  (help nil :type (or string null) :read-only t)
+  (start 0 :type (integer 0) :read-only t)
+  (end 0 :type (integer 0) :read-only t)
+  (edits nil :type list :read-only t))
+
+(defstruct edit
+  (start 0 :type (integer 0) :read-only t)
+  (end 0 :type (integer 0) :read-only t)
+  (replacement "" :type string :read-only t))
+
+(defun capture-character-p (char)
+  (or (alpha-char-p char) (digit-char-p char) (char= char #\-)))
+
+(defun map-template (template write-text write-capture)
+  (loop with start = 0
+        for question = (position #\? template :start start)
+        for end = (when question (or (position-if-not #'capture-character-p template :start (1+ question))
+                                    (length template)))
+        while question
+        do (cond
+             ((< (1+ question) end)
+              (funcall write-text template start question)
+              (funcall write-capture (subseq template question end)))
+             (t (funcall write-text template start end)))
+           (setf start end)
+        finally (funcall write-text template start (length template))))
+
+(defun pattern-binds-p (pattern name)
+  (let ((parts (pat:pattern-parts pattern))
+        (tail (pat:pattern-tail pattern)))
+    (case (pat:pattern-kind pattern)
+      (:capture (string-equal name (pat:pattern-value pattern)))
+      ((:not :none) nil)
+      (:or (every (lambda (part) (pattern-binds-p part name)) parts))
+      (otherwise (or (and tail (pattern-binds-p tail name))
+                     (some (lambda (part) (pattern-binds-p part name)) parts))))))
+
+(defun alternatives (match)
+  (if (typep match 'any-of) (any-of-matchers match) (list match)))
+
+(defun require-capture (match name)
+  (dolist (alternative (alternatives match))
+    (unless (etypecase alternative
+              (pat:pattern (pattern-binds-p alternative name))
+              (function-reference (string-equal name "?reference")))
+      (invalid-rule "A match alternative does not bind ~A" name))))
+
+(defun make-rule (&key name match message help severity (dialect '(:common-lisp))
+                       files inside not-inside at)
+  (check-type name string)
+  (check-type match (or rule-matcher any-of))
+  (check-type message string)
+  (check-type help (or null string))
+  (check-type severity (member :error :warning :info))
+  (check-type dialect list)
+  (check-type files list)
+  (check-type inside (or null pat:pattern))
+  (check-type not-inside (or null pat:pattern))
+  (check-type at (or string symbol))
+  (let ((at (when at (string at))))
+    (flet ((check-capture (name) (require-capture match name))
+           (skip-text (string start end) (declare (ignore string start end))))
+      (map-template message #'skip-text #'check-capture)
+      (when help (map-template help #'skip-text #'check-capture))
+      (when at (check-capture at)))
+    (%make-rule :name name :match match :message message :help help :severity severity
+                :dialect dialect :files files :inside inside :not-inside not-inside :at at)))
+
+(defun captured-node (value)
+  (if (listp value) (first value) value))
+
+(defun capture-text (value source)
+  (cond
+    ((null value) "")
+    ((listp value)
+     (subseq source (node:node-start (first value)) (node:node-end (first (last value)))))
+    (t (node:node-text value))))
+
+(defun render-template (template captures source)
+  (when template
+    (with-output-to-string (stream)
+      (map-template template
+                    (lambda (string start end) (write-string string stream :start start :end end))
+                    (lambda (name)
+                      (write-string (capture-text (cdr (assoc name captures :test #'string-equal))
+                                                  source)
+                                    stream))))))
+
+(defun within-node-p (node container)
+  (loop for current = node then (node:node-parent current)
+        while current
+        thereis (eq current container)))
+
+(defun matching-ancestor-p (pattern node resolver analysis dialects)
+  (loop for ancestor = (node:node-parent node) then (node:node-parent ancestor)
+        while ancestor
+        for match = (matcher:match pattern ancestor resolver analysis dialects)
+        for binding = (when match (assoc "?inside" (matcher:match-captures match) :test #'string-equal))
+        thereis (and match (or (null binding) (within-node-p node (cdr binding))))))
+
+(defun clear-ancestors-p (pattern node resolver analysis dialects)
+  (loop for ancestor = (node:node-parent node) then (node:node-parent ancestor)
+        while ancestor
+        always (eq :no (matcher:match-status pattern ancestor resolver analysis dialects))))
+
+(defun eligible-node-p (rule node resolver analysis)
+  (let ((inside (rule-inside rule))
+        (not-inside (rule-not-inside rule))
+        (dialects (rule-dialect rule)))
+    (and (or (null inside) (matching-ancestor-p inside node resolver analysis dialects))
+         (or (null not-inside) (clear-ancestors-p not-inside node resolver analysis dialects)))))
+
+(defun glob-matches-p (glob name)
+  (let ((pattern 0)
+        (start nil)
+        (retry 0))
+    (loop with index = 0
+          while (< index (length name))
+          for char = (when (< pattern (length glob)) (char glob pattern))
+          do (cond
+               ((eql char #\*) (setf start (incf pattern) retry index))
+               ((or (eql char #\?) (eql char (char name index)))
+                (incf pattern)
+                (incf index))
+               (start (setf pattern start index (incf retry)))
+               (t (return-from glob-matches-p nil))))
+    (every (lambda (char) (char= char #\*)) (subseq glob pattern))))
+
+(defun eligible-file-p (rule path)
+  (let ((files (rule-files rule))
+        (name (subseq path (1+ (or (position #\/ path :from-end t) -1)))))
+    (or (null files) (some (lambda (glob) (glob-matches-p glob name)) files))))
+
+(defun prepare-matcher (alternative tree resolver analysis)
+  (etypecase alternative
+    (pat:pattern alternative)
+    (function-reference
+     (let ((references (make-hash-table :test #'eq)))
+       (dolist (pair (reference:find-function-references tree resolver analysis
+                                                         (function-reference-packages alternative)
+                                                         (function-reference-name alternative)))
+         (setf (gethash (car pair) references) (cdr pair)))
+       references))))
+
+(defun match-at-node (prepared node resolver analysis dialects)
+  (etypecase prepared
+    (pat:pattern
+     (let ((match (matcher:match prepared node resolver analysis dialects)))
+       (when match (values node (matcher:match-captures match)))))
+    (hash-table
+     (let ((diagnostic (gethash node prepared)))
+       (when diagnostic (values diagnostic (list (cons "?reference" node))))))))
+
+(defun diagnostic-before-p (left right)
+  (let ((left-start (diagnostic-start left))
+        (right-start (diagnostic-start right)))
+    (if (= left-start right-start)
+        (< (diagnostic-end left) (diagnostic-end right))
+        (< left-start right-start))))
+
+(defun record-match (diagnostics rule target captures priority source)
+  (let* ((at (rule-at rule))
+         (point (if at (captured-node (cdr (assoc at captures :test #'string-equal))) target))
+         (start (node:node-start point))
+         (end (node:node-end point))
+         (span (cons start end))
+         (previous (gethash span diagnostics)))
+    (when (or (null previous) (< priority (car previous)))
+      (setf (gethash span diagnostics)
+            (cons priority (make-diagnostic
+                            :rule-name (rule-name rule) :severity (rule-severity rule)
+                            :message (render-template (rule-message rule) captures source)
+                            :help (render-template (rule-help rule) captures source)
+                            :start start :end end))))))
+
+(defun run-rule (rule tree resolver analysis path)
+  (check-type rule rule)
+  (check-type tree node:node)
+  (check-type analysis hash-table)
+  (check-type path (or string pathname))
+  (when (eligible-file-p rule (if (pathnamep path) (namestring path) path))
+    (let ((diagnostics (make-hash-table :test #'equal))
+          (source (node:node-text tree))
+          (prepared (mapcar (lambda (alternative) (prepare-matcher alternative tree resolver analysis))
+                            (alternatives (rule-match rule)))))
+      (labels ((check-node (node)
+                 (loop for alternative in prepared
+                       for priority from 0
+                       do (multiple-value-bind (target captures)
+                              (match-at-node alternative node resolver analysis (rule-dialect rule))
+                            (when target
+                              (when (eligible-node-p rule node resolver analysis)
+                                (record-match diagnostics rule target captures priority source))
+                              (return)))))
+               (visit (node)
+                 (check-node node)
+                 (dolist (child (node:node-children node))
+                   (visit child))))
+        (visit tree)
+        (mapc #'check-node (node:tree-comments tree)))
+      (sort (loop for entry being the hash-values of diagnostics collect (cdr entry))
+            #'diagnostic-before-p))))
+
+(defun data-keyword (node choices)
+  (when (and node (eq :symbol (node:node-kind node))
+             (eq :keyword (node:node-marker node)))
+    (find (node:node-name node) choices :key #'symbol-name :test #'string=)))
+
+(defun data-value (node kind)
+  (unless (eq kind (node:node-kind node))
+    (invalid-rule "Expected ~A, got ~A" kind (node:node-text node)))
+  (if (eq kind :string) (node:node-value node) (node:node-name node)))
+
+(defun data-capture (node)
+  (let ((name (data-value node :symbol)))
+    (unless (and (< 1 (length name)) (char= (char name 0) #\?)
+                 (not (eq :uninterned (node:node-marker node))))
+      (invalid-rule "Expected a capture name, got ~A" (node:node-text node)))
+    name))
+
+(defun data-choice (node choices)
+  (or (data-keyword node choices)
+      (invalid-rule "Unexpected keyword ~A" (node:node-text node))))
+
+(defun data-pattern (node)
+  (pat:pattern (node:node-text node)))
+
+(defun data-reference (node)
+  (function-reference
+   (case (node:node-kind node)
+     (:symbol (node:node-text node))
+     (:string (node:node-value node))
+     (otherwise (invalid-rule "Expected a function name, got ~A" (node:node-text node))))))
+
+(defun data-clause-key (clause)
+  (let ((key (when (eq :list (node:node-kind clause))
+               (data-keyword (first (node:node-children clause))
+                             '(:match :function-reference :message :help :severity :dialect
+                               :files :inside :not-inside :at)))))
+    (or key (invalid-rule "Unknown rule clause ~A" (node:node-text clause)))))
+
+(defun data-clause-value (key clause)
+  (let ((arguments (rest (node:node-children clause))))
+    (unless (or (member key '(:dialect :files))
+                (and arguments (or (member key '(:match :function-reference))
+                                   (null (rest arguments)))))
+      (invalid-rule "Wrong number of arguments in ~A" (node:node-text clause)))
+    (case key
+      (:match (mapcar #'data-pattern arguments))
+      (:function-reference (mapcar #'data-reference arguments))
+      ((:message :help) (data-value (first arguments) :string))
+      (:severity (data-choice (first arguments) '(:error :warning :info)))
+      (:dialect (mapcar (lambda (argument) (data-choice argument '(:common-lisp :coalton))) arguments))
+      (:files (mapcar (lambda (argument) (data-value argument :string)) arguments))
+      ((:inside :not-inside) (data-pattern (first arguments)))
+      (:at (data-capture (first arguments))))))
+
+(defun data-rule-options (clauses)
+  (let ((options nil))
+    (dolist (clause clauses)
+      (let ((key (data-clause-key clause)))
+        (when (get-properties options (list key))
+          (invalid-rule "Repeated rule clause ~A" key))
+        (setf (getf options key) (data-clause-value key clause))))
+    options))
+
+(defun data-rule (form)
+  (destructuring-bind (&optional head name &rest clauses) (node:node-children form)
+    (unless (and (eq :list (node:node-kind form)) head name
+                 (eq :symbol (node:node-kind head)) (eq :none (node:node-marker head))
+                 (equal "DEFINE-RULE" (node:node-name head)))
+      (invalid-rule "Expected a define-rule form, got ~A" (node:node-text form)))
+    (let* ((options (data-rule-options clauses))
+           (matchers (append (getf options :match) (getf options :function-reference))))
+      (unless (and matchers (getf options :message) (getf options :severity))
+        (invalid-rule "Expected matchers, a message and a severity in ~A" (node:node-text form)))
+      (remf options :function-reference)
+      (setf (getf options :match) (apply #'any-of matchers))
+      (apply #'make-rule :name (data-value name :symbol) options))))
+
+(defun read-rules (text)
+  (check-type text string)
+  (multiple-value-bind (tree problems) (reader:read-source text)
+    (when problems
+      (invalid-rule "Unreadable rule text at offset ~D" (reader:read-problem-start (first problems))))
+    (mapcar #'data-rule (node:node-children tree))))
