@@ -1,6 +1,6 @@
 (defpackage #:mallet/spec/reference
   (:use #:cl #:rove)
-  (:import-from #:mallet/spec/file-cases #:do-file-cases #:source-marks)
+  (:import-from #:mallet/spec/file-cases #:call-timed #:do-file-cases #:source-marks)
   (:local-nicknames (#:node #:mallet/core/syntax/node)
                     (#:reader #:mallet/core/syntax/reader)
                     (#:resolve #:mallet/core/analysis/symbol-resolve)
@@ -36,10 +36,12 @@
       (check-source (uiop:read-file-string file)))))
 
 (deftest print-reference-pair
-  (let* ((tree (reader:read-source "`#'eval"))
-         (resolver (resolve:make-resolver tree "CL-USER"))
-         (analysis (region:analyze-regions tree resolver :common-lisp))
-         (references (reference:find-function-references tree resolver analysis
-                                                         '("COMMON-LISP") "EVAL")))
-    (ok (= 1 (length references)))
-    (ok (< (length (format nil "~S" references)) 128))))
+  (call-timed "print-reference-pair"
+    (lambda ()
+      (let* ((tree (reader:read-source "`#'eval"))
+             (resolver (resolve:make-resolver tree "CL-USER"))
+             (analysis (region:analyze-regions tree resolver :common-lisp))
+             (references (reference:find-function-references tree resolver analysis
+                                                             '("COMMON-LISP") "EVAL")))
+        (ok (= 1 (length references)))
+        (ok (< (length (format nil "~S" references)) 128))))))

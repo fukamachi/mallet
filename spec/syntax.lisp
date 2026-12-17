@@ -1,6 +1,6 @@
 (defpackage #:mallet/spec/syntax
   (:use #:cl #:rove)
-  (:import-from #:mallet/spec/file-cases #:do-file-cases)
+  (:import-from #:mallet/spec/file-cases #:call-timed #:do-file-cases)
   (:local-nicknames (#:node #:mallet/core/syntax/node)
                     (#:reader #:mallet/core/syntax/reader)
                     (#:verify #:mallet/core/syntax/verify)))
@@ -139,33 +139,41 @@
           (ok (equal expected (print-rows rows))))))))
 
 (deftest syntax-feature-condition-side-effects
-  (let* ((name (symbol-name (gensym "MALLET-FEATURE-")))
-         (tree (reader:read-source (format nil "#+~A a" name)))
-         (operand (second (node:node-children (first (node:node-children tree))))))
-    (ok (null (find-symbol name "KEYWORD")))
-    (ok (equal (list :feature "KEYWORD" name) (node:node-feature-condition operand)))
-    (ok (null (find-symbol name "KEYWORD")))))
+  (call-timed "syntax-feature-condition-side-effects"
+    (lambda ()
+      (let* ((name (symbol-name (gensym "MALLET-FEATURE-")))
+             (tree (reader:read-source (format nil "#+~A a" name)))
+             (operand (second (node:node-children (first (node:node-children tree))))))
+        (ok (null (find-symbol name "KEYWORD")))
+        (ok (equal (list :feature "KEYWORD" name) (node:node-feature-condition operand)))
+        (ok (null (find-symbol name "KEYWORD")))))))
 
 (deftest syntax-depth-limits
-  (dolist (char '(#\( #\' #\`))
-    (testing (format nil "depth limit for ~S" char)
-      (let* ((count 100000)
-             (end (+ count 2))
-             (expected (format nil "(:ROOT 0 ~D (:SYMBOL 0 1 NIL :NONE ~S) (:OPAQUE 2 ~D))~%(2)~%"
-                               end "A" end))
-             (actual (observed-tree (concatenate 'string "a " (make-string count :initial-element char)))))
-        (ok (equal expected actual))))))
+  (call-timed "syntax-depth-limits"
+    (lambda ()
+      (dolist (char '(#\( #\' #\`))
+        (testing (format nil "depth limit for ~S" char)
+          (let* ((count 100000)
+                 (end (+ count 2))
+                 (expected (format nil "(:ROOT 0 ~D (:SYMBOL 0 1 NIL :NONE ~S) (:OPAQUE 2 ~D))~%(2)~%"
+                                   end "A" end))
+                 (actual (observed-tree (concatenate 'string "a " (make-string count :initial-element char)))))
+            (ok (equal expected actual))))))))
 
 (deftest syntax-reader-side-effects
-  (let ((expected '(7 nil nil nil nil))
-        (actual (observe-reader-effects)))
-    (ok (equal expected actual))))
+  (call-timed "syntax-reader-side-effects"
+    (lambda ()
+      (let ((expected '(7 nil nil nil nil))
+            (actual (observe-reader-effects)))
+        (ok (equal expected actual))))))
 
 (deftest syntax-repository-invariants
-  (let* ((root (asdf:system-source-directory "mallet/spec"))
-         (files (append (source-files (merge-pathnames "src/" root))
-                        (source-files (merge-pathnames "tests/" root))))
-         (n (length files)))
-    (format t "~&Checked ~D repository files~%" n)
-    (ok (plusp n))
-    (ok (null (repository-problems files)))))
+  (call-timed "syntax-repository-invariants"
+    (lambda ()
+      (let* ((root (asdf:system-source-directory "mallet/spec"))
+             (files (append (source-files (merge-pathnames "src/" root))
+                            (source-files (merge-pathnames "tests/" root))))
+             (n (length files)))
+        (format t "~&Checked ~D repository files~%" n)
+        (ok (plusp n))
+        (ok (null (repository-problems files)))))))

@@ -263,3 +263,8 @@
   :depends-on ("mallet" "mallet/core")
   :components
   ((:file "tools/corpus-diff")))
+
+(defsystem "mallet/core-bench"
+  :depends-on ("mallet/core")
+  :components
+  ((:file "tools/bench")))

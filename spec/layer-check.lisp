@@ -169,108 +169,112 @@
           (mapcan #'core-files (uiop:subdirectories directory))))
 
 (deftest core-layer-rules
-  (let* ((root (asdf:system-source-directory "mallet/spec"))
-         (files (core-files (merge-pathnames "core/" root))))
-    (ok files "core/ contains files to check")
-    (dolist (file files)
-      (let ((path (enough-namestring file root)))
-        (testing path
-          (let ((problems (handler-case (layer-problems path (uiop:read-file-string file))
-                            ((or file-error stream-error) (error) (list (list :file-read-error error))))))
-            (ok (null problems))))))))
+  (uiop:symbol-call :mallet/spec/file-cases :call-timed "core-layer-rules"
+    (lambda ()
+      (let* ((root (asdf:system-source-directory "mallet/spec"))
+             (files (core-files (merge-pathnames "core/" root))))
+        (ok files "core/ contains files to check")
+        (dolist (file files)
+          (let ((path (enough-namestring file root)))
+            (testing path
+              (let ((problems (handler-case (layer-problems path (uiop:read-file-string file))
+                                ((or file-error stream-error) (error) (list (list :file-read-error error))))))
+                (ok (null problems))))))))))
 
 (deftest layer-check-cases
-  (dolist (row '(("core/other/a.lisp" "" (:unknown-layer))
-                 ("core/source/a.lisp" "(defpackage #:a (:use \"MALLET/CORE/SYNTAX/NODE\"))"
-                  (:higher-layer))
-                 ("core/source/a.lisp" "(defpackage #:a #+x (:use #-y #:mallet/core/syntax/node))"
-                  (:higher-layer))
-                 ("core/source/a.lisp" "(defpackage #:a (:import-from :mallet/core/syntax/node))"
-                  (:higher-layer))
-                 ("core/source/a.lisp"
-                  "(defpackage #:a (:shadowing-import-from #:mallet/core/syntax/node #:make-node))"
-                  (:higher-layer))
-                 ("core/source/a.lisp" "(defpackage #:a (:local-nicknames (#:n #:mallet/core/syntax/node)))"
-                  (:higher-layer))
-                 ("core/source/a.lisp" "|Mallet/Core/Syntax/Node|:make-node" (:higher-layer))
-                 ("core/source/a.lisp" "mallet/rule:make-rule" (:higher-layer))
-                 ("core/syntax/a.lisp" "(defpackage #:a (:import-from #:mallet/rule #:pattern))"
-                  (:higher-layer))
-                 ("core/analysis/a.lisp" "(defpackage #:a (:local-nicknames (#:r #:mallet/rule)))"
-                  (:higher-layer))
-                 ("core/rules/a.lisp" "mallet/core/rule/rule:make-rule" (:non-public-rule-package))
-                 ("core/rules/a.lisp" "mallet/core/rules/other:rules" nil)
-                 ("core/rules/dependency.lisp" "mallet/core/engine/lint:lint" (:non-public-rule-package))
-                 ("core/rules/a.lisp" "(defpackage #:a (:use #:cl #:mallet/rule))" nil)
-                 ("core/rule/api.lisp" "(defpackage #:mallet/rule (:use #:cl))
-                   (in-package #:mallet/rule)" nil)
-                 ("core/syntax/node.lisp" "Eclector.Reader:interpret-symbol" (:eclector))
-                 ("core/syntax/node.lisp"
-                  "(defpackage #:a (:shadowing-import-from #:eclector.reader #:interpret-symbol))"
-                  (:eclector))
-                 ("core/syntax/node.lisp"
-                  "(uiop:define-package #:a (:import-from #:eclector.reader #:x))"
-                  (:eclector))
-                 ("core/source/a.lisp"
-                  "(uiop:define-package #:a (:use-reexport #:mallet/core/syntax/node))"
-                  (:higher-layer))
-                 ("core/source/a.lisp"
-                  "(uiop:define-package #:a (:mix #:mallet/core/syntax/node))"
-                  (:higher-layer))
-                 ("core/source/a.lisp"
-                  "(uiop:define-package #:a (:mix-reexport #:mallet/core/syntax/node))"
-                  (:higher-layer))
-                 ("core/source/a.lisp"
-                  "(uiop:define-package #:a (:reexport #:mallet/core/syntax/node))"
-                  (:higher-layer))
-                 ("core/syntax/node.lisp" "(in-package #:eclector.reader)" (:eclector))
-                 ("core/source/a.lisp" "(in-package \"MALLET/CORE/SYNTAX/NODE\")" (:higher-layer))
-                 ("core/source/a.lisp"
-                  "(uiop:define-package #:mallet/core/source/a (:use #:cl))
-                   (in-package :mallet/core/source/a)" nil)
-                 ("core/syntax/reader.lisp"
-                  "(uiop:define-package #:a (:mix #:eclector.reader))
-                   (defmethod interpret-symbol (x) x)" nil)
-                 ("core/syntax/node.lisp" "(eval-when (:load-toplevel) (defgeneric probe (x)))"
-                  (:defgeneric))
-                 ("core/syntax/node.lisp" "#+future (progn (let () (defmethod probe (x) x)))"
-                  (:defmethod))
-                 ("core/syntax/reader.lisp"
-                  "(defpackage #:a (:local-nicknames (#:reader #:eclector.reader)))
-                   (defmethod reader:interpret-symbol (x) x)" nil)
-                 ("core/syntax/node.lisp"
-                  "(defpackage #:a (:local-nicknames (#:reader #:eclector.reader)))
-                   (defmethod reader:interpret-symbol (x) x)" (:eclector :defmethod))
-                 ("core/syntax/reader.lisp"
-                  "(defpackage #:a (:import-from #:eclector.reader #:interpret-symbol))
-                   (defmethod interpret-symbol (x) x)" nil)
-                 ("core/syntax/x.lisp"
-                  "(defpackage #:a (:local-nicknames (#:lisp #:cl))) (lisp:defgeneric probe (x))"
-                  (:defgeneric))
-                 ("core/syntax/x.lisp"
-                  "(defpackage #:a (:local-nicknames (#:lisp #:cl))) (lisp:defmethod probe (x) x)"
-                  (:defmethod))
-                 ("core/syntax/reader.lisp"
-                  "(defpackage #:a (:use #:eclector.reader)) (cl:defmethod interpret-symbol (x) x)"
-                  nil)
-                 ("core/syntax/reader.lisp"
-                  "(defpackage #:a (:use #:eclector.reader) (:shadow #:interpret-symbol))
-                   (cl:defmethod interpret-symbol (x) x)" (:defmethod))
-                 ("core/syntax/reader.lisp"
-                  "(defpackage #:a (:shadowing-import-from #:eclector.reader #:interpret-symbol))
-                   (cl:defmethod interpret-symbol (x) x)" nil)
-                 ("core/syntax/reader.lisp"
-                  "(defpackage #:a (:use #:eclector.reader)
-                                  (:shadowing-import-from #:other #:interpret-symbol))
-                   (cl:defmethod interpret-symbol (x) x)" (:defmethod))
-                 ("core/syntax/reader.lisp"
-                  "(defpackage #:a (:use #:eclector.reader)) (cl:defmethod probe (x) x)"
-                  (:defmethod))
-                 ("core/syntax/reader.lisp" "(defmethod probe (x) x)" (:defmethod))
-                 ("core/app/a.lisp" "(defgeneric probe (x)) (defmethod probe (x) x)" nil)
-                 ("core/syntax/node.lisp" "(" (:read-problem))
-                 ("core/syntax/node.lisp" "(defun probe () mallet/core/source/text:source-text)" nil)))
-    (destructuring-bind (path source expected) row
-      (testing (format nil "~A ~S" path source)
-        (ok (equal expected (remove-duplicates (mapcar #'first (layer-problems path source))
-                                               :from-end t)))))))
+  (uiop:symbol-call :mallet/spec/file-cases :call-timed "layer-check-cases"
+    (lambda ()
+      (dolist (row '(("core/other/a.lisp" "" (:unknown-layer))
+                     ("core/source/a.lisp" "(defpackage #:a (:use \"MALLET/CORE/SYNTAX/NODE\"))"
+                      (:higher-layer))
+                     ("core/source/a.lisp" "(defpackage #:a #+x (:use #-y #:mallet/core/syntax/node))"
+                      (:higher-layer))
+                     ("core/source/a.lisp" "(defpackage #:a (:import-from :mallet/core/syntax/node))"
+                      (:higher-layer))
+                     ("core/source/a.lisp"
+                      "(defpackage #:a (:shadowing-import-from #:mallet/core/syntax/node #:make-node))"
+                      (:higher-layer))
+                     ("core/source/a.lisp" "(defpackage #:a (:local-nicknames (#:n #:mallet/core/syntax/node)))"
+                      (:higher-layer))
+                     ("core/source/a.lisp" "|Mallet/Core/Syntax/Node|:make-node" (:higher-layer))
+                     ("core/source/a.lisp" "mallet/rule:make-rule" (:higher-layer))
+                     ("core/syntax/a.lisp" "(defpackage #:a (:import-from #:mallet/rule #:pattern))"
+                      (:higher-layer))
+                     ("core/analysis/a.lisp" "(defpackage #:a (:local-nicknames (#:r #:mallet/rule)))"
+                      (:higher-layer))
+                     ("core/rules/a.lisp" "mallet/core/rule/rule:make-rule" (:non-public-rule-package))
+                     ("core/rules/a.lisp" "mallet/core/rules/other:rules" nil)
+                     ("core/rules/dependency.lisp" "mallet/core/engine/lint:lint" (:non-public-rule-package))
+                     ("core/rules/a.lisp" "(defpackage #:a (:use #:cl #:mallet/rule))" nil)
+                     ("core/rule/api.lisp" "(defpackage #:mallet/rule (:use #:cl))
+                       (in-package #:mallet/rule)" nil)
+                     ("core/syntax/node.lisp" "Eclector.Reader:interpret-symbol" (:eclector))
+                     ("core/syntax/node.lisp"
+                      "(defpackage #:a (:shadowing-import-from #:eclector.reader #:interpret-symbol))"
+                      (:eclector))
+                     ("core/syntax/node.lisp"
+                      "(uiop:define-package #:a (:import-from #:eclector.reader #:x))"
+                      (:eclector))
+                     ("core/source/a.lisp"
+                      "(uiop:define-package #:a (:use-reexport #:mallet/core/syntax/node))"
+                      (:higher-layer))
+                     ("core/source/a.lisp"
+                      "(uiop:define-package #:a (:mix #:mallet/core/syntax/node))"
+                      (:higher-layer))
+                     ("core/source/a.lisp"
+                      "(uiop:define-package #:a (:mix-reexport #:mallet/core/syntax/node))"
+                      (:higher-layer))
+                     ("core/source/a.lisp"
+                      "(uiop:define-package #:a (:reexport #:mallet/core/syntax/node))"
+                      (:higher-layer))
+                     ("core/syntax/node.lisp" "(in-package #:eclector.reader)" (:eclector))
+                     ("core/source/a.lisp" "(in-package \"MALLET/CORE/SYNTAX/NODE\")" (:higher-layer))
+                     ("core/source/a.lisp"
+                      "(uiop:define-package #:mallet/core/source/a (:use #:cl))
+                       (in-package :mallet/core/source/a)" nil)
+                     ("core/syntax/reader.lisp"
+                      "(uiop:define-package #:a (:mix #:eclector.reader))
+                       (defmethod interpret-symbol (x) x)" nil)
+                     ("core/syntax/node.lisp" "(eval-when (:load-toplevel) (defgeneric probe (x)))"
+                      (:defgeneric))
+                     ("core/syntax/node.lisp" "#+future (progn (let () (defmethod probe (x) x)))"
+                      (:defmethod))
+                     ("core/syntax/reader.lisp"
+                      "(defpackage #:a (:local-nicknames (#:reader #:eclector.reader)))
+                       (defmethod reader:interpret-symbol (x) x)" nil)
+                     ("core/syntax/node.lisp"
+                      "(defpackage #:a (:local-nicknames (#:reader #:eclector.reader)))
+                       (defmethod reader:interpret-symbol (x) x)" (:eclector :defmethod))
+                     ("core/syntax/reader.lisp"
+                      "(defpackage #:a (:import-from #:eclector.reader #:interpret-symbol))
+                       (defmethod interpret-symbol (x) x)" nil)
+                     ("core/syntax/x.lisp"
+                      "(defpackage #:a (:local-nicknames (#:lisp #:cl))) (lisp:defgeneric probe (x))"
+                      (:defgeneric))
+                     ("core/syntax/x.lisp"
+                      "(defpackage #:a (:local-nicknames (#:lisp #:cl))) (lisp:defmethod probe (x) x)"
+                      (:defmethod))
+                     ("core/syntax/reader.lisp"
+                      "(defpackage #:a (:use #:eclector.reader)) (cl:defmethod interpret-symbol (x) x)"
+                      nil)
+                     ("core/syntax/reader.lisp"
+                      "(defpackage #:a (:use #:eclector.reader) (:shadow #:interpret-symbol))
+                       (cl:defmethod interpret-symbol (x) x)" (:defmethod))
+                     ("core/syntax/reader.lisp"
+                      "(defpackage #:a (:shadowing-import-from #:eclector.reader #:interpret-symbol))
+                       (cl:defmethod interpret-symbol (x) x)" nil)
+                     ("core/syntax/reader.lisp"
+                      "(defpackage #:a (:use #:eclector.reader)
+                                      (:shadowing-import-from #:other #:interpret-symbol))
+                       (cl:defmethod interpret-symbol (x) x)" (:defmethod))
+                     ("core/syntax/reader.lisp"
+                      "(defpackage #:a (:use #:eclector.reader)) (cl:defmethod probe (x) x)"
+                      (:defmethod))
+                     ("core/syntax/reader.lisp" "(defmethod probe (x) x)" (:defmethod))
+                     ("core/app/a.lisp" "(defgeneric probe (x)) (defmethod probe (x) x)" nil)
+                     ("core/syntax/node.lisp" "(" (:read-problem))
+                     ("core/syntax/node.lisp" "(defun probe () mallet/core/source/text:source-text)" nil)))
+        (destructuring-bind (path source expected) row
+          (testing (format nil "~A ~S" path source)
+            (ok (equal expected (remove-duplicates (mapcar #'first (layer-problems path source))
+                                                   :from-end t)))))))))

@@ -97,32 +97,36 @@
       differences)))
 
 (deftest expected-fixture-differences
-  (let* ((root (asdf:system-source-directory "mallet/spec"))
-         (directory (merge-pathnames "tests/fixtures/violations/" root))
-         (differences (fixture-differences directory (preset:built-in-rules) *standard-output*))
-         (entries (data-lines (merge-pathnames "spec/expected-differences" root)))
-         (classes (read-difference-classes (merge-pathnames "spec/difference-classes" root))))
-    (ok (report-differences differences entries classes *standard-output*))))
+  (uiop:symbol-call :mallet/spec/file-cases :call-timed "expected-fixture-differences"
+    (lambda ()
+      (let* ((root (asdf:system-source-directory "mallet/spec"))
+             (directory (merge-pathnames "tests/fixtures/violations/" root))
+             (differences (fixture-differences directory (preset:built-in-rules) *standard-output*))
+             (entries (data-lines (merge-pathnames "spec/expected-differences" root)))
+             (classes (read-difference-classes (merge-pathnames "spec/difference-classes" root))))
+        (ok (report-differences differences entries classes *standard-output*))))))
 
 (deftest rejected-differences
-  (let ((difference "example.lisp 2:0 missing-else warning new")
-        (entry "example.lisp 2:0 missing-else warning new known")
-        (unknown "example.lisp 2:0 missing-else warning new absent")
-        (classes '(("known" . "The new core reports this diagnostic."))))
-    (testing "Unaccepted difference"
-      (let ((output (make-string-output-stream)))
-        (ok (not (report-differences (list difference) nil classes output)))
-        (ok (search difference (get-output-stream-string output)))))
-    (testing "Stale entry"
-      (let ((output (make-string-output-stream)))
-        (ok (not (report-differences nil (list entry) classes output)))
-        (ok (search entry (get-output-stream-string output)))))
-    (testing "Unknown class"
-      (let ((output (make-string-output-stream)))
-        (ok (not (report-differences (list difference) (list unknown) classes output)))
-        (ok (search unknown (get-output-stream-string output)))))
-    (testing "Repeated entry for a single difference"
-      (let ((output (make-string-output-stream)))
-        (ok (not (report-differences (list difference) (list entry entry) classes output)))
-        (ok (search (concatenate 'string "Stale entry: " entry)
-                    (get-output-stream-string output)))))))
+  (uiop:symbol-call :mallet/spec/file-cases :call-timed "rejected-differences"
+    (lambda ()
+      (let ((difference "example.lisp 2:0 missing-else warning new")
+            (entry "example.lisp 2:0 missing-else warning new known")
+            (unknown "example.lisp 2:0 missing-else warning new absent")
+            (classes '(("known" . "The new core reports this diagnostic."))))
+        (testing "Unaccepted difference"
+          (let ((output (make-string-output-stream)))
+            (ok (not (report-differences (list difference) nil classes output)))
+            (ok (search difference (get-output-stream-string output)))))
+        (testing "Stale entry"
+          (let ((output (make-string-output-stream)))
+            (ok (not (report-differences nil (list entry) classes output)))
+            (ok (search entry (get-output-stream-string output)))))
+        (testing "Unknown class"
+          (let ((output (make-string-output-stream)))
+            (ok (not (report-differences (list difference) (list unknown) classes output)))
+            (ok (search unknown (get-output-stream-string output)))))
+        (testing "Repeated entry for a single difference"
+          (let ((output (make-string-output-stream)))
+            (ok (not (report-differences (list difference) (list entry entry) classes output)))
+            (ok (search (concatenate 'string "Stale entry: " entry)
+                        (get-output-stream-string output)))))))))

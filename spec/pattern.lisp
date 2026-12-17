@@ -1,6 +1,6 @@
 (defpackage #:mallet/spec/pattern
   (:use #:cl #:rove)
-  (:import-from #:mallet/spec/file-cases #:do-file-cases #:source-marks)
+  (:import-from #:mallet/spec/file-cases #:call-timed #:do-file-cases #:source-marks)
   (:local-nicknames (#:node #:mallet/core/syntax/node)
                     (#:reader #:mallet/core/syntax/reader)
                     (#:resolve #:mallet/core/analysis/symbol-resolve)
@@ -94,37 +94,47 @@
       (check-source (uiop:read-file-string file)))))
 
 (deftest invalid-patterns
-  (with-open-file (stream (merge-pathnames "invalid-patterns" (pattern-directory)))
-    (loop for text = (read-line stream nil)
-          for line from 1
-          while text
-          do (ok (handler-case (progn (pat:pattern text) nil)
-                   (pat:pattern-error () t))
-                 (format nil "invalid-patterns line ~D: ~A" line text)))))
+  (call-timed "invalid-patterns"
+    (lambda ()
+      (with-open-file (stream (merge-pathnames "invalid-patterns" (pattern-directory)))
+        (loop for text = (read-line stream nil)
+              for line from 1
+              while text
+              do (ok (handler-case (progn (pat:pattern text) nil)
+                       (pat:pattern-error () t))
+                     (format nil "invalid-patterns line ~D: ~A" line text)))))))
 
 (deftest package-families
-  (dolist (package (list-all-packages))
-    (let* ((name (package-name package))
-           (family (cond ((uiop:string-prefix-p "ASDF/" name) "ASDF")
-                         ((uiop:string-prefix-p "UIOP/" name) "UIOP"))))
-      (when family
-        (ok (member name (pat:package-family family) :test #'equal) name)))))
+  (call-timed "package-families"
+    (lambda ()
+      (dolist (package (list-all-packages))
+        (let* ((name (package-name package))
+               (family (cond ((uiop:string-prefix-p "ASDF/" name) "ASDF")
+                             ((uiop:string-prefix-p "UIOP/" name) "UIOP"))))
+          (when family
+            (ok (member name (pat:package-family family) :test #'equal) name)))))))
 
 (deftest string-construction-keeps-packages-unchanged
-  (let ((packages (list-all-packages))
-        (name "MALLET-PATTERN-SPEC-UNINTERNED-PROBE"))
-    (pat:pattern (format nil "(cl-user::~A :~A mallet-missing-pattern-package:~A)" name name name))
-    (ok (null (find-symbol name "CL-USER")))
-    (ok (null (find-symbol name "KEYWORD")))
-    (ok (null (set-exclusive-or packages (list-all-packages))))))
+  (call-timed "string-construction-keeps-packages-unchanged"
+    (lambda ()
+      (let ((packages (list-all-packages))
+            (name "MALLET-PATTERN-SPEC-UNINTERNED-PROBE"))
+        (pat:pattern (format nil "(cl-user::~A :~A mallet-missing-pattern-package:~A)" name name name))
+        (ok (null (find-symbol name "CL-USER")))
+        (ok (null (find-symbol name "KEYWORD")))
+        (ok (null (set-exclusive-or packages (list-all-packages))))))))
 
 (deftest canonical-package-names
-  (ok (equal (prin1-to-string (pat:pattern "cl:if"))
-             (prin1-to-string (pat:pattern "common-lisp:if"))))
-  (ok (equal (prin1-to-string (pat:pattern "uiop:intern*"))
-             (prin1-to-string (pat:pattern 'uiop:intern*)))))
+  (call-timed "canonical-package-names"
+    (lambda ()
+      (ok (equal (prin1-to-string (pat:pattern "cl:if"))
+                 (prin1-to-string (pat:pattern "common-lisp:if"))))
+      (ok (equal (prin1-to-string (pat:pattern "uiop:intern*"))
+                 (prin1-to-string (pat:pattern 'uiop:intern*)))))))
 
 (deftest invalid-quoted-patterns
-  (dolist (form (list (make-symbol "ORDINARY") '(?x . ?x) '((:none :bad) . ?rest)))
-    (ok (handler-case (progn (pat:pattern form) nil)
-          (pat:pattern-error () t)))))
+  (call-timed "invalid-quoted-patterns"
+    (lambda ()
+      (dolist (form (list (make-symbol "ORDINARY") '(?x . ?x) '((:none :bad) . ?rest)))
+        (ok (handler-case (progn (pat:pattern form) nil)
+              (pat:pattern-error () t)))))))

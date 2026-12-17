@@ -1,6 +1,6 @@
 (defpackage #:mallet/spec/rule
   (:use #:cl #:rove)
-  (:import-from #:mallet/spec/file-cases #:do-file-cases #:source-marks)
+  (:import-from #:mallet/spec/file-cases #:call-timed #:do-file-cases #:source-marks)
   (:local-nicknames (#:reader #:mallet/core/syntax/reader)
                     (#:resolve #:mallet/core/analysis/symbol-resolve)
                     (#:region #:mallet/core/analysis/region)
@@ -64,14 +64,16 @@
                            rules (pathname-name file))))))
 
 (deftest invalid-rules
-  (with-open-file (stream (merge-pathnames "invalid-rules" (rule-directory)))
-    (loop for text = (read-line stream nil)
-          for line from 1
-          while text
-          do (ok (handler-case (progn (rule:read-rules text) nil)
-                   (pat:pattern-error () t)
-                   (rule:rule-error () t))
-                 (format nil "invalid-rules line ~D ~A" line text)))))
+  (call-timed "invalid-rules"
+    (lambda ()
+      (with-open-file (stream (merge-pathnames "invalid-rules" (rule-directory)))
+        (loop for text = (read-line stream nil)
+              for line from 1
+              while text
+              do (ok (handler-case (progn (rule:read-rules text) nil)
+                       (pat:pattern-error () t)
+                       (rule:rule-error () t))
+                     (format nil "invalid-rules line ~D ~A" line text)))))))
 
 (defun evaluate-rule-file (file &key check-expansion)
   (let ((*package* (make-package (symbol-name (gensym "RULE-SPEC-"))
