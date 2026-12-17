@@ -2,7 +2,7 @@
   (:use #:cl)
   (:local-nicknames (#:node #:mallet/core/syntax/node))
   (:export #:make-resolver #:names-symbol-p #:common-lisp-external-names #:symbol-prefix
-           #:coalton-common-lisp-export-p))
+           #:coalton-common-lisp-export-p #:canonical-package-name))
 (in-package #:mallet/core/analysis/symbol-resolve)
 
 (defparameter *common-lisp-externals*
@@ -38,6 +38,14 @@
 
 (defun common-lisp-p (name)
   (member name '("COMMON-LISP" "CL") :test #'equal))
+
+(defun canonical-package-name (name)
+  (check-type name string)
+  (cond
+    ((common-lisp-p name) "COMMON-LISP")
+    ((uiop:string-prefix-p "ASDF/" name) "ASDF")
+    ((uiop:string-prefix-p "UIOP/" name) "UIOP")
+    (t name)))
 
 (defun normalize-prefix (prefix)
   (with-output-to-string (output)
@@ -120,8 +128,8 @@
 
 (defun target-package-p (package targets)
   (and package
-       (or (member package targets :test #'equal)
-           (and (common-lisp-p package) (some #'common-lisp-p targets)))))
+       (member (canonical-package-name package) targets
+               :key #'canonical-package-name :test #'equal)))
 
 (defun local-prefix-package (prefix definition)
   (let ((matches nil))

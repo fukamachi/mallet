@@ -104,16 +104,6 @@
                        (pat:pattern-error () t))
                      (format nil "invalid-patterns line ~D: ~A" line text)))))))
 
-(deftest package-families
-  (call-timed "package-families"
-    (lambda ()
-      (dolist (package (list-all-packages))
-        (let* ((name (package-name package))
-               (family (cond ((uiop:string-prefix-p "ASDF/" name) "ASDF")
-                             ((uiop:string-prefix-p "UIOP/" name) "UIOP"))))
-          (when family
-            (ok (member name (pat:package-family family) :test #'equal) name)))))))
-
 (deftest string-construction-keeps-packages-unchanged
   (call-timed "string-construction-keeps-packages-unchanged"
     (lambda ()

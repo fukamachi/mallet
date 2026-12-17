@@ -1,0 +1,23 @@
+  (asdf/no-such-module:load-system x)
+;;^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ asdf-pattern warning: ASDF pattern
+;;^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ asdf-reference warning: ASDF reference
+  (asdf/:load-system x)
+;;^^^^^^^^^^^^^^^^^^^^^ asdf-pattern warning: ASDF pattern
+;;^^^^^^^^^^^^^^^^^^^^^ asdf-reference warning: ASDF reference
+  (asdf:load-system x)
+;;^^^^^^^^^^^^^^^^^^^^ asdf-pattern warning: ASDF pattern
+;;^^^^^^^^^^^^^^^^^^^^ asdf-reference warning: ASDF reference
+  (uiop/no-such-module:getenv x)
+;;^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ uiop-pattern warning: UIOP pattern
+;;^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ uiop-reference warning: UIOP reference
+  (uiop/:getenv x)
+;;^^^^^^^^^^^^^^^^ uiop-pattern warning: UIOP pattern
+;;^^^^^^^^^^^^^^^^ uiop-reference warning: UIOP reference
+  (uiop:getenv x)
+;;^^^^^^^^^^^^^^^ uiop-pattern warning: UIOP pattern
+;;^^^^^^^^^^^^^^^ uiop-reference warning: UIOP reference
+  (asdf-user:load-system x)
+  (asdfx/operate:load-system x)
+  (uiopx/os:getenv x)
+  (uiop/no-such-module:load-system x)
+  (asdf/no-such-module:getenv x)

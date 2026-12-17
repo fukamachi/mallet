@@ -1,0 +1,16 @@
+(define-rule asdf-pattern
+  (:match (asdf:load-system . _))
+  (:message "ASDF pattern")
+  (:severity :warning))
+(define-rule asdf-reference
+  (:function-reference asdf/no-such-module:load-system)
+  (:message "ASDF reference")
+  (:severity :warning))
+(define-rule uiop-pattern
+  (:match (uiop/no-such-module:getenv . _))
+  (:message "UIOP pattern")
+  (:severity :warning))
+(define-rule uiop-reference
+  (:function-reference uiop:getenv)
+  (:message "UIOP reference")
+  (:severity :warning))
