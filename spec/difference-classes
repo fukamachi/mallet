@@ -1,5 +1,5 @@
 suppression: The new core does not yet honor suppression comments or mallet:suppress-next declarations that the old engine honors.
-unqualified-unintern: The new runtime-intern rule recognizes an unqualified call to COMMON-LISP:UNINTERN, a spelling the old runtime-intern rule missed.
+runtime-intern-unintern: The old runtime-intern rule also reports calls to COMMON-LISP:UNINTERN. The new core reports them through runtime-unintern alone.
 eval-variable-designator: The old no-eval rule treats the bare variable EVAL in FUNCALL or APPLY as a reference to COMMON-LISP:EVAL.
 eval-function-reference: The new no-eval rule recognizes a function designator for COMMON-LISP:EVAL in a known designator position outside FUNCALL and APPLY.
 backquote-template-form: The new region analysis checks lists in backquoted templates as forms, including generated IF and PROGN forms the old rules missed.

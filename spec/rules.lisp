@@ -30,3 +30,16 @@
 
 (deftest built-in-rule-cases
   (check-built-in-cases (preset:built-in-rules)))
+
+(deftest runtime-intern-excludes-unintern
+  (call-timed "runtime-intern-excludes-unintern"
+    (lambda ()
+      (let ((rules (remove "runtime-intern" (preset:built-in-rules)
+                           :key #'rule-name :test-not #'string=)))
+        (check-built-in-source
+         "(defun remove-symbols (s p args)
+            (unintern s)
+            (cl:unintern s p)
+            (funcall #'cl:unintern s p)
+            (apply #'cl:unintern args))"
+         "runtime-intern-only" rules)))))

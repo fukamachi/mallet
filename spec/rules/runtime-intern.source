@@ -13,11 +13,11 @@
   (alexandria:make-keyword s)
 ; ^^^^^^^^^^^^^^^^^^^^^^^^^^^ runtime-intern warning: Avoid using alexandria:make-keyword at runtime
   (funcall #'intern s)
-; ^^^^^^^^^^^^^^^^^^^^ runtime-intern warning: Avoid using cl:intern at runtime
+; ^^^^^^^^^^^^^^^^^^^^ runtime-intern warning: Avoid using cl:intern via funcall at runtime
   (funcall 'uiop:intern* s)
-; ^^^^^^^^^^^^^^^^^^^^^^^^^ runtime-intern warning: Avoid using uiop:intern* at runtime
+; ^^^^^^^^^^^^^^^^^^^^^^^^^ runtime-intern warning: Avoid using uiop:intern* via funcall at runtime
   (apply #'alexandria:symbolicate args)
-; ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ runtime-intern warning: Avoid using alexandria:symbolicate at runtime
+; ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ runtime-intern warning: Avoid using alexandria:symbolicate via apply at runtime
   (eval-when (:execute) (intern s))
 ;                       ^^^^^^^^^^ runtime-intern warning: Avoid using cl:intern at runtime
   (eval-when (:compile-toplevel :execute) (intern s))

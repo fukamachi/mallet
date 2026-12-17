@@ -10,9 +10,9 @@
            "~{(define-rule runtime-intern
                 (:function-reference ~A)
                 (:severity :warning)
-                (:message \"Avoid using ~A at runtime\")
+                (:message \"Avoid using ~A?via at runtime\")
                 (:not-inside (:or (cl:defmacro . _) (cl:eval-when ((:none :execute)) . _))))
              ~}"
-           (loop for name in '("cl:intern" "cl:unintern" "uiop:intern*" "alexandria:symbolicate"
+           (loop for name in '("cl:intern" "uiop:intern*" "alexandria:symbolicate"
                                "alexandria:format-symbol" "alexandria:make-keyword")
                  append (list name name)))))

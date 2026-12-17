@@ -91,13 +91,14 @@
 (defun alternatives (match)
   (if (typep match 'any-of) (any-of-matchers match) (list match)))
 
-(defun alternative-binds-p (alternative name test)
+(defun alternative-binds-p (alternative name test &optional template-p)
   (etypecase alternative
     (pat:pattern (pattern-binds-p alternative name test))
-    (function-reference (funcall test name "?REFERENCE"))))
+    (function-reference (or (funcall test name "?REFERENCE")
+                            (and template-p (funcall test name "?VIA"))))))
 
-(defun require-capture (match name)
-  (unless (every (lambda (alternative) (alternative-binds-p alternative name #'string-equal))
+(defun require-capture (match name &key template-p)
+  (unless (every (lambda (alternative) (alternative-binds-p alternative name #'string-equal template-p))
                  (alternatives match))
     (invalid-rule "A match alternative does not bind ~A" name)))
 
@@ -116,15 +117,15 @@
   (check-type fix (or null fix:fix-template))
   (check-type when (or null function))
   (let ((at (when at (string at))))
-    (flet ((check-capture (name) (require-capture match name))
+    (flet ((check-template-capture (name) (require-capture match name :template-p t))
            (skip-text (string start end) (declare (ignore string start end))))
-      (map-template message #'skip-text #'check-capture)
-      (when help (map-template help #'skip-text #'check-capture))
-      (when at (check-capture at))
+      (map-template message #'skip-text #'check-template-capture)
+      (when help (map-template help #'skip-text #'check-template-capture))
+      (when at (require-capture match at))
       (when fix
         (dolist (part (fix:fix-template-parts fix))
           (when (typep part 'fix:template-capture)
-            (check-capture (fix:template-capture-name part))))))
+            (require-capture match (fix:template-capture-name part))))))
     (%make-rule :name name :match match :message message :help help :severity severity
                 :dialect dialect :files files :inside inside :not-inside not-inside :at at :fix fix :when when)))
 
@@ -138,15 +139,18 @@
      (subseq source (node:node-start (first value)) (node:node-end (first (last value)))))
     (t (node:node-text value))))
 
-(defun render-template (template captures source)
+(defun render-template (template captures source via)
   (when template
     (with-output-to-string (stream)
       (map-template template
                     (lambda (string start end) (write-string string stream :start start :end end))
                     (lambda (name)
-                      (write-string (capture-text (cdr (assoc name captures :test #'string-equal))
-                                                  source)
-                                    stream))))))
+                      (let ((binding (assoc name captures :test #'string-equal)))
+                        (cond
+                          (binding (write-string (capture-text (cdr binding) source) stream))
+                          ((and via (string-equal name "?VIA"))
+                           (write-string " via " stream)
+                           (write-string (string-downcase via) stream)))))))))
 
 (defun render-fix (fix captures source)
   (with-output-to-string (stream)
@@ -209,10 +213,10 @@
     (pat:pattern alternative)
     (function-reference
      (let ((references (make-hash-table :test #'eq)))
-       (dolist (pair (reference:find-function-references tree resolver analysis
-                                                         (function-reference-packages alternative)
-                                                         (function-reference-name alternative)))
-         (setf (gethash (car pair) references) (cdr pair)))
+       (loop for entry in (reference:find-function-references
+                           tree resolver analysis (function-reference-packages alternative)
+                           (function-reference-name alternative))
+             do (setf (gethash (first entry) references) (rest entry)))
        references))))
 
 (defun match-at-node (prepared node resolver analysis dialects)
@@ -221,9 +225,9 @@
      (let ((match (matcher:match prepared node resolver analysis dialects)))
        (when match (values node match))))
     (hash-table
-     (let ((diagnostic (gethash node prepared)))
+     (destructuring-bind (&optional diagnostic via) (gethash node prepared)
        (when diagnostic
-         (values diagnostic (make-match (list (cons "?REFERENCE" node)))))))))
+         (values diagnostic (make-match (list (cons "?REFERENCE" node))) via))))))
 
 (defun diagnostic-before-p (left right)
   (cond
@@ -235,7 +239,7 @@
      (string< (diagnostic-rule-name left) (diagnostic-rule-name right)))
     (t (string< (diagnostic-message left) (diagnostic-message right)))))
 
-(defun record-match (diagnostics rule target captures priority source)
+(defun record-match (diagnostics rule target captures priority source via)
   (let* ((at (rule-at rule))
          (point (if at (captured-node (cdr (assoc at captures :test #'string-equal))) target))
          (start (node:node-start point))
@@ -246,8 +250,8 @@
       (setf (gethash span diagnostics)
             (cons priority (make-diagnostic
                             :rule-name (rule-name rule) :severity (rule-severity rule)
-                            :message (render-template (rule-message rule) captures source)
-                            :help (render-template (rule-help rule) captures source)
+                            :message (render-template (rule-message rule) captures source via)
+                            :help (render-template (rule-help rule) captures source via)
                             :start start :end end
                             :edits (when (rule-fix rule)
                                      (list (make-edit :start start :end end
@@ -255,12 +259,12 @@
                                                                                captures source))))))))))
 
 (defun try-alternative (prepared rule node resolver analysis diagnostics priority source)
-  (multiple-value-bind (target match)
+  (multiple-value-bind (target match via)
       (match-at-node prepared node resolver analysis (rule-dialect rule))
     (when target
       (when (and (eligible-node-p rule node resolver analysis)
                  (or (not (rule-code-p rule)) (funcall (rule-when rule) match)))
-        (record-match diagnostics rule target (matcher:match-captures match) priority source))
+        (record-match diagnostics rule target (matcher:match-captures match) priority source via))
       t)))
 
 (defun collected-diagnostics (table)

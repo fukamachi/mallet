@@ -103,7 +103,6 @@ eclector-20260101-git/test/reader/labeled-objects.lisp 45:14 missing-otherwise w
 eclector-20260101-git/test/reader/quasiquote-macro.lisp 83:30 no-eval warning old reader-conditional-ambiguity
 eclector-20260101-git/test/reader/quasiquote-macro.lisp 84:39 no-eval warning old reader-conditional-ambiguity
 eclector-20260101-git/test/reader/quasiquote-macro.lisp 85:8 missing-otherwise warning old reader-conditional-ambiguity
-eclector-20260101-git/test/reader/recover.lisp 328:6 runtime-intern warning new unqualified-unintern
 eclector-20260101-git/test/reader/tokens.lisp 33:58 runtime-intern warning new unqualified-intern
 eclector-20260101-git/test/reader/tokens.lisp 34:58 runtime-intern warning new unqualified-intern
 eclector-20260101-git/test/reader/tokens.lisp 74:58 runtime-intern warning new unqualified-intern
@@ -186,11 +185,6 @@ mgl-pax-20260101-git/dref/src/full/util.lisp 79:12 no-ignore-errors warning old 
 mgl-pax-20260101-git/dref/src/full/util.lisp 9:2 no-ignore-errors warning old reader-conditional-ambiguity
 mgl-pax-20260101-git/src/base/pax.lisp 626:16 redundant-progn warning old reader-conditional-ambiguity
 mgl-pax-20260101-git/src/document/document.lisp 2269:31 no-ignore-errors warning old reader-conditional-ambiguity
-mgl-pax-20260101-git/src/document/document.lisp 3423:8 runtime-intern warning new unqualified-unintern
 mgl-pax-20260101-git/src/document/util.lisp 128:2 missing-otherwise warning new old-read-eval-recovery
 mgl-pax-20260101-git/src/navigate/hyperspec.lisp 976:4 missing-otherwise warning old quoted-data
 mgl-pax-20260101-git/src/navigate/hyperspec.lisp 983:4 runtime-unintern warning old quoted-data
-mgl-pax-20260101-git/test/test-document.lisp 234:4 runtime-intern warning new unqualified-unintern
-mgl-pax-20260101-git/test/test-document.lisp 235:4 runtime-intern warning new unqualified-unintern
-mgl-pax-20260101-git/test/test-navigate.lisp 51:4 runtime-intern warning new unqualified-unintern
-mgl-pax-20260101-git/test/test-navigate.lisp 52:4 runtime-intern warning new unqualified-unintern

@@ -5,11 +5,13 @@
   (common-lisp:eval x)
 ; ^^^^^^^^^^^^^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
   (funcall #'eval x)
-; ^^^^^^^^^^^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+; ^^^^^^^^^^^^^^^^^^ no-eval warning: Avoid using cl:eval via funcall at runtime for safety
   (funcall 'eval x)
-; ^^^^^^^^^^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+; ^^^^^^^^^^^^^^^^^ no-eval warning: Avoid using cl:eval via funcall at runtime for safety
   (apply #'eval args)
-; ^^^^^^^^^^^^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+; ^^^^^^^^^^^^^^^^^^^ no-eval warning: Avoid using cl:eval via apply at runtime for safety
+  (apply 'eval args)
+; ^^^^^^^^^^^^^^^^^^ no-eval warning: Avoid using cl:eval via apply at runtime for safety
   (mapcar #'eval forms)
 ;         ^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
   (mapcar 'eval forms)
