@@ -1,0 +1,43 @@
+(defpackage #:home (:use #:cl)
+  (:local-nicknames (#:l #:cl) (#:u #:uiop) (#:short #:isolated)))
+(in-package #:home)
+(l:defpackage #:isolated (:use))
+(u:define-package #:also-isolated (:use))
+(cl:in-package #:short)
+ eval
+;^^^^ CL:EVAL no
+(cl:in-package #:also-isolated)
+ eval
+;^^^^ CL:EVAL no
+(cl:in-package #:isolated)
+ eval
+;^^^^ CL:EVAL no
+(defpackage #:shadow-switch (:use #:cl) (:shadow #:in-package #:eval #:defpackage))
+(cl:in-package #:shadow-switch)
+(in-package #:cl-user)
+ eval
+;^^^^ CL:EVAL no
+(defpackage #:ignored (:use))
+(cl:in-package #:ignored)
+ eval
+;^^^^ CL:EVAL yes
+(cl:defpackage #:wrappers (:use #:cl) (:local-nicknames (#:l #:cl)))
+(cl:in-package #:wrappers)
+(l:progn
+  (l:eval-when (:compile-toplevel)
+    (l:defpackage #:wrapped (:use))))
+(l:in-package #:wrapped)
+ eval
+;^^^^ CL:EVAL no
+(cl:in-package #:wrappers)
+(cl:defpackage #:no-mutation (:use #:cl) (:shadow #:shadow #:progn #:eval-when))
+(cl:in-package #:no-mutation)
+(shadow 'eval)
+(progn (in-package #:wrapped))
+(eval-when (:compile-toplevel) (in-package #:wrapped))
+ eval
+;^^^^ CL:EVAL yes
+(cl:in-package #:wrappers)
+(l:shadow 'eval)
+ eval
+;^^^^ CL:EVAL unknown

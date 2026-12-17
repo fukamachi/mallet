@@ -1,0 +1,30 @@
+ cl:eval
+;^^^^^^^ CL,COMMON-LISP:EVAL yes
+ CL:EVAL
+;^^^^^^^ CL,COMMON-LISP:EVAL yes
+ |COMMON-LISP|:eval
+;^^^^^^^^^^^^^^^^^^ CL,COMMON-LISP:EVAL yes
+ common-lisp::eval
+;^^^^^^^^^^^^^^^^^ CL,COMMON-LISP:EVAL yes
+ eval
+;^^^^ CL,COMMON-LISP:EVAL yes
+ :eval
+;^^^^^ CL,COMMON-LISP:EVAL no
+ keyword:eval
+;^^^^^^^^^^^^ CL,COMMON-LISP:EVAL no
+ #:eval
+;^^^^^^ CL,COMMON-LISP:EVAL no
+ cl:|eval|
+;^^^^^^^^^ CL,COMMON-LISP:EVAL no
+ \eval
+;^^^^^ CL,COMMON-LISP:EVAL no
+ other
+;^^^^^ CL,COMMON-LISP:EVAL no
+ foo:eval
+;^^^^^^^^ CL,COMMON-LISP:EVAL unknown
+ |cl|:eval
+;^^^^^^^^^ CL,COMMON-LISP:EVAL unknown
+ \cL:eval
+;^^^^^^^^ CL,COMMON-LISP:EVAL unknown
+ ||:eval
+;^^^^^^^ CL,COMMON-LISP:EVAL unknown

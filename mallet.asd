@@ -208,11 +208,13 @@
    (:file "core/syntax/node" :depends-on ("core/syntax/trivia"))
    (:file "core/syntax/feature")
    (:file "core/syntax/reader" :depends-on ("core/syntax/node" "core/syntax/trivia" "core/syntax/feature"))
-   (:file "core/syntax/verify" :depends-on ("core/syntax/node" "core/syntax/trivia"))))
+   (:file "core/syntax/verify" :depends-on ("core/syntax/node" "core/syntax/trivia"))
+   (:file "core/analysis/symbol-resolve" :depends-on ("core/syntax/node"))))
 
 (defsystem "mallet/spec"
   :depends-on ("mallet/core" "rove")
   :components
   ((:file "spec/source")
    (:file "spec/syntax")
-   (:file "spec/layer-check")))
+   (:file "spec/layer-check")
+   (:file "spec/resolve")))

@@ -1,0 +1,3 @@
+(defpackage #:cl-user (:use))
+ eval
+;^^^^ CL,COMMON-LISP:EVAL no
