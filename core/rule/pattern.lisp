@@ -4,28 +4,9 @@
                     (#:reader #:mallet/core/syntax/reader)
                     (#:resolve #:mallet/core/analysis/symbol-resolve))
   (:export #:pattern #:pattern-kind #:pattern-value #:pattern-parts #:pattern-tail
-           #:pattern-packages #:pattern-error #:pattern-error-form #:package-family
+           #:pattern-packages #:pattern-error #:pattern-error-form
            #:dotted-list-dot #:tree-comment-ends))
 (in-package #:mallet/core/rule/pattern)
-
-(defparameter *package-families*
-  '(("COMMON-LISP" "CL")
-    ("ASDF" "ASDF/ACTION" "ASDF/BACKWARD-INTERFACE" "ASDF/BACKWARD-INTERNALS"
-     "ASDF/BUNDLE" "ASDF/COMPONENT" "ASDF/CONCATENATE-SOURCE" "ASDF/FIND-COMPONENT"
-     "ASDF/FIND-SYSTEM" "ASDF/FOOTER" "ASDF/FORCING" "ASDF/INTERFACE" "ASDF/LISP-ACTION"
-     "ASDF/OPERATE" "ASDF/OPERATION" "ASDF/OUTPUT-TRANSLATIONS" "ASDF/PACKAGE-INFERRED-SYSTEM"
-     "ASDF/PARSE-DEFSYSTEM" "ASDF/PLAN" "ASDF/SESSION" "ASDF/SOURCE-REGISTRY" "ASDF/SYSTEM"
-     "ASDF/SYSTEM-REGISTRY" "ASDF/UPGRADE" "ASDF/USER")
-    ("UIOP" "UIOP/BACKWARD-DRIVER" "UIOP/COMMON-LISP" "UIOP/CONFIGURATION" "UIOP/DRIVER"
-     "UIOP/FILESYSTEM" "UIOP/IMAGE" "UIOP/LAUNCH-PROGRAM" "UIOP/LISP-BUILD" "UIOP/OS"
-     "UIOP/PACKAGE" "UIOP/PACKAGE*" "UIOP/PACKAGE-LOCAL-NICKNAMES" "UIOP/PATHNAME" "UIOP/RUN-PROGRAM" "UIOP/STREAM" "UIOP/UTILITY"
-     "UIOP/VERSION")))
-
-(defun package-family (name)
-  (check-type name string)
-  (let ((family (find-if (lambda (members) (member name members :test #'string=))
-                         *package-families*)))
-    (if family (copy-list family) (list name))))
 
 (defparameter *node-kinds*
   '(:root :list :symbol :string :number :character :quote :function :backquote :unquote
@@ -193,8 +174,9 @@
        (make-pattern :capture :value name))
       (:wildcard (make-pattern :wildcard))
       (:keyword (make-pattern :keyword :value name))
-      (:symbol (make-pattern :symbol :value name
-                             :packages (package-family (pattern-symbol-package symbol))))
+      (:symbol
+       (make-pattern :symbol :value name
+                     :packages (list (resolve:canonical-package-name (pattern-symbol-package symbol)))))
       (otherwise (invalid-pattern symbol)))))
 
 (defun compile-list (form captures)
