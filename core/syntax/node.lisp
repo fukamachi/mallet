@@ -6,7 +6,7 @@
            #:node-children #:node-text #:node-prefix #:node-marker #:node-name #:node-value
            #:tree-comments #:node-comment-placement #:node-comment-attachment
            #:node-prefix-end #:node-close-start #:node-start-column #:node-text-before
-           #:node-text-before-close))
+           #:node-text-before-close #:node-feature-condition))
 (in-package #:mallet/core/syntax/node)
 
 (defstruct (node (:constructor %make-node))
@@ -14,6 +14,7 @@
   (start 0 :type (integer 0) :read-only t)
   (end 0 :type (integer 0) :read-only t)
   (parent nil :type (or null node))
+  (feature-condition nil)
   (children nil :type list :read-only t)
   (source nil :read-only t)
   (prefix nil :type (or null string) :read-only t)
@@ -36,12 +37,13 @@
      (when (or children (eq kind :vector))
        (1+ (position-if-not #'digit-char-p text :start (1+ start) :end end))))))
 
-(defun make-node (kind source start end &key children prefix marker name value)
+(defun make-node (kind source start end &key children prefix marker name value feature-condition)
   (let* ((text (text:source-text source))
          (opening-end (opening-end kind text start end children))
          (node (%make-node :kind kind :source source :start start :end end
                            :children children :prefix prefix :marker marker
                            :name name :value value :prefix-end opening-end
+                           :feature-condition feature-condition
                            :close-start (when (member kind '(:list :vector)) (1- end))
                            :comment-placement
                            (when (eq kind :comment)
@@ -55,6 +57,7 @@
 
 (defun attach-comment (comment parent previous next)
   (setf (node-parent comment) parent
+        (node-feature-condition comment) (node-feature-condition parent)
         (node-before-start comment) (if previous (node-end previous) (node-prefix-end parent))
         (node-comment-attachment comment)
         (or (case (node-comment-placement comment)

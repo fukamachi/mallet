@@ -42,6 +42,13 @@
 (defun spacing-rows (node)
   (cons (describe-spacing node) (mapcan #'spacing-rows (node:node-children node))))
 
+(defun describe-condition (node)
+  (list (node:node-kind node) (node:node-start node)
+        (node:node-feature-condition node)))
+
+(defun condition-rows (node)
+  (cons (describe-condition node) (mapcan #'condition-rows (node:node-children node))))
+
 (defun written-symbols (node)
   (if (eq (node:node-kind node) :symbol)
       (list (node:node-text node))
@@ -124,6 +131,26 @@
              (actual (print-rows (append (spacing-rows tree)
                                          (mapcar #'describe-spacing (node:tree-comments tree))))))
         (ok (equal expected actual))))))
+
+(deftest syntax-feature-conditions
+  (dolist (file (syntax-cases "conditions"))
+    (testing (file-namestring file)
+      (let ((expected (uiop:read-file-string file))
+            (source (read-case-file file "source")))
+        (dolist (*features* '(nil (:x :y :z :sbcl :foo)))
+          (let* ((tree (reader:read-source source))
+                 (rows (merge 'list (condition-rows tree)
+                              (mapcar #'describe-condition (node:tree-comments tree))
+                              #'< :key #'second)))
+            (ok (equal expected (print-rows rows)))))))))
+
+(deftest syntax-feature-condition-side-effects
+  (let* ((name (symbol-name (gensym "MALLET-FEATURE-")))
+         (tree (reader:read-source (format nil "#+~A a" name)))
+         (operand (second (node:node-children (first (node:node-children tree))))))
+    (ok (null (find-symbol name "KEYWORD")))
+    (ok (equal (list :feature "KEYWORD" name) (node:node-feature-condition operand)))
+    (ok (null (find-symbol name "KEYWORD")))))
 
 (deftest syntax-depth-limits
   (dolist (char '(#\( #\' #\`))

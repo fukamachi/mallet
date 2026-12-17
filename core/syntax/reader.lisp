@@ -1,6 +1,7 @@
 (defpackage #:mallet/core/syntax/reader
   (:use #:cl)
   (:local-nicknames (#:text #:mallet/core/source/text)
+                    (#:feature #:mallet/core/syntax/feature)
                     (#:node #:mallet/core/syntax/node)
                     (#:trivia #:mallet/core/syntax/trivia)
                     (#:reader #:eclector.reader)
@@ -10,12 +11,14 @@
 
 (defstruct client source (comments nil :type list))
 (defstruct read-problem start kind)
-(defstruct symbol-token name)
 (defstruct dispatch-token kind)
 
 (defvar *depth*)
 (defvar *children*)
 (defvar *form-start*)
+(defvar *node-start*)
+(defvar *problems*)
+(defvar *feature-condition*)
 
 (defconstant +max-depth+ 128)
 
@@ -24,8 +27,8 @@
    (comment-start :initarg :comment-start :initform nil :reader syntax-read-error-comment-start)))
 
 (defmethod reader:interpret-symbol ((client client) stream package name internp)
-  (declare (ignore stream package internp))
-  (make-symbol-token :name name))
+  (declare (ignore stream internp))
+  (feature:make-symbol-token package name))
 
 (defun raw-package-marker (text start end)
   (loop with escaped = nil
@@ -50,7 +53,7 @@
                     :internal)
                    (t :external))))
     (node:make-node :symbol source start end :prefix prefix :marker marker
-                    :name (symbol-token-name token))))
+                    :name (feature:symbol-token-name token) :feature-condition *feature-condition*)))
 
 (defun expression-kind (value text start)
   (typecase value
@@ -73,10 +76,10 @@
 
 (defun expression-node (source text start end value children)
   (cond
-    ((symbol-token-p value) (symbol-node source text start end value))
+    ((typep value 'feature:symbol-token) (symbol-node source text start end value))
     ((and (= end (1+ start)) (char= (char text start) #\.)) nil)
     (t (node:make-node (expression-kind value text start) source start end
-                       :children children
+                       :children children :feature-condition *feature-condition*
                        :value (when (typep value '(or string number character)) value)))))
 
 (defmethod reader:read-maybe-nothing :around ((client client) stream eof-error-p eof-value)
@@ -89,7 +92,8 @@
       (file-position stream :end)
       (error 'syntax-read-error :stream stream :kind :depth-limit))
     (multiple-value-bind (value status children)
-        (let ((*depth* (1+ *depth*))
+        (let ((*node-start* start)
+              (*depth* (1+ *depth*))
               (*children* nil))
           (multiple-value-bind (value status) (call-next-method)
             (values value status (nreverse *children*))))
@@ -128,11 +132,24 @@
                                :comment-start start))
     (values)))
 
+(defun record-problem (start kind)
+  (push (make-read-problem :start start :kind kind) *problems*))
+
 (defun read-feature (stream char parameter)
-  (declare (ignore char parameter))
-  (reader:read stream t nil t)
-  (reader:read stream t nil t)
-  (make-dispatch-token :kind :feature))
+  (declare (ignore parameter))
+  (handler-case
+      (let ((condition (feature:expression-condition (reader:read stream t nil t))))
+        (unless condition
+          (record-problem *node-start* :invalid-feature-expression))
+        (let ((*feature-condition* (feature:guard-condition *feature-condition* condition (char= char #\-))))
+          (reader:read stream t nil t))
+        (make-dispatch-token :kind :feature))
+    ;; mallet:suppress double-colon-access -- Eclector signals this private delimiter condition
+    (eclector.reader::end-of-list ()
+      (unread-char #\) stream)
+      (record-problem *node-start* :missing-feature-operand)
+      (setf *children* nil)
+      (make-dispatch-token :kind :opaque))))
 
 (defun read-dispatch-operand (stream char parameter)
   (declare (ignore parameter))
@@ -216,9 +233,9 @@
     (flet ((problem (kind &optional comment-start)
              (when (= *form-start* (file-position stream))
                (read-char stream nil))
-             (values (unreadable-nodes (client-source client) *form-start*
-                                       (file-position stream) (client-comments client))
-                     (make-read-problem :start (or comment-start *form-start*) :kind kind))))
+             (record-problem (or comment-start *form-start*) kind)
+             (unreadable-nodes (client-source client) *form-start*
+                               (file-position stream) (client-comments client))))
       (handler-case
           (progn
             (reader:read-preserving-whitespace stream nil nil)
@@ -242,15 +259,12 @@
          (*read-default-float-format* 'single-float)
          (*read-eval* nil)
          (*read-suppress* nil)
-         (*features* nil)
+         (*feature-condition* nil)
          (nodes nil)
-         (problems nil))
+         (*problems* nil))
     (with-input-from-string (stream text)
-      (loop
-        (multiple-value-bind (next-nodes problem) (read-next stream client)
-          (when problem (push problem problems))
-          (unless (or next-nodes problem) (return))
-          (dolist (node next-nodes)
-            (push node nodes)))))
+      (loop while (< (file-position stream) (length text))
+            do (dolist (node (read-next stream client))
+                 (push node nodes))))
     (values (node:make-tree source (nreverse nodes) (nreverse (client-comments client)))
-            (nreverse problems))))
+            (stable-sort (nreverse *problems*) #'< :key #'read-problem-start))))
