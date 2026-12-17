@@ -18,7 +18,8 @@
                    (let ((rule (index:candidate-rule candidate)))
                      (when (and (not (eq rule matched-rule))
                                 (rule:try-alternative
-                                 (index:candidate-matcher candidate) rule node resolver analysis
+                                 (index:candidate-matcher candidate)
+                                 (index:candidate-prepared candidate) rule node resolver analysis
                                  (gethash rule diagnostics) (index:candidate-priority candidate)
                                  source))
                        (setf matched-rule rule))))))

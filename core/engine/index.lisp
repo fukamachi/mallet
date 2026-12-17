@@ -3,12 +3,14 @@
   (:local-nicknames (#:node #:mallet/core/syntax/node)
                     (#:pat #:mallet/core/rule/pattern)
                     (#:rule #:mallet/core/rule/rule))
-  (:export #:build-index #:candidates #:candidate-rule #:candidate-matcher #:candidate-priority))
+  (:export #:build-index #:candidates #:candidate-rule #:candidate-matcher
+           #:candidate-prepared #:candidate-priority))
 (in-package #:mallet/core/engine/index)
 
-(defstruct (candidate (:constructor make-candidate (rule matcher priority order)))
+(defstruct (candidate (:constructor make-candidate (rule matcher prepared priority order)))
   rule
   matcher
+  prepared
   priority
   order)
 
@@ -53,7 +55,7 @@
     (dolist (rule rules)
       (loop for matcher in (rule:alternatives (rule:rule-match rule))
             for priority from 0
-            for candidate = (make-candidate rule
+            for candidate = (make-candidate rule matcher
                                             (etypecase matcher
                                               (pat:pattern matcher)
                                               (rule:function-reference
@@ -70,7 +72,7 @@
                   (maphash (lambda (node target)
                              (declare (ignore target))
                              (push candidate (gethash node references)))
-                           (candidate-matcher candidate))))))
+                           (candidate-prepared candidate))))))
     (make-rule-index (restore-bucket-order heads) (nreverse fallback)
                      (restore-bucket-order references))))
 

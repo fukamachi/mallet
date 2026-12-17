@@ -9,6 +9,7 @@ fi
 spec_output=$(mktemp)
 trap 'unlink "$spec_output"' EXIT
 spec_status=0
+# structural-guard: built-in-rule-source-structure in spec/rules.lisp keeps rule text editable as Lisp without escaping or format directives.
 qlot exec sbcl --noinform --non-interactive \
     --eval '(let ((package (find-package "QLOT/LOCAL-INIT/SETUP")))
               (when package
