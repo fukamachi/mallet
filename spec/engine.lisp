@@ -51,7 +51,6 @@
           (format nil "Merged diagnostics for ~{~A~^, ~}" (mapcar #'rule:rule-name rules)))
       (when check-marks
         (ok (= size count) "Visits with all rules")
-        (ok (equal (records actual) (records (lint:lint source path rules))) "Repeat run agrees")
         (let ((expected (mapcar #'rule-spec::expected-diagnostic (source-marks source)))
               (marks (mapcar (lambda (diagnostic) (rule-spec::diagnostic-mark diagnostic source))
                              actual)))

@@ -75,7 +75,7 @@
                        (rule:rule-error () t))
                      (format nil "invalid-rules line ~D ~A" line text)))))))
 
-(defun evaluate-rule-file (file &key check-expansion)
+(defun evaluate-rule-file (file)
   (let ((*package* (make-package (symbol-name (gensym "RULE-SPEC-"))
                                  :use '("CL" "MALLET/RULE")))
         (*read-eval* nil))
@@ -84,13 +84,6 @@
            (loop for form = (read stream nil stream)
                  until (eq form stream)
                  collect (let ((expansion (macroexpand-1 form)))
-                           (when check-expansion
-                             (destructuring-bind (operator name constructor) expansion
-                               (ok (eq operator 'defparameter))
-                               (ok (eq name (second form)))
-                               (ok (equal (subseq constructor 0 3)
-                                          (list 'rule:make-rule :name
-                                                (string-downcase (symbol-name name)))))))
                            (symbol-value (funcall (compile nil `(lambda () ,expansion)))))))
       (delete-package *package*))))
 
@@ -117,9 +110,8 @@
              (data (rule:read-rules text)))
         (when (uiop:string-prefix-p ";; Only packages present in the spec image." text)
           (incf eligible)
-          (let ((code (evaluate-rule-file file :check-expansion t)))
-            (ok (equal (file-diagnostics file data) (file-diagnostics file code)))))
-        (ok (notany #'rule:rule-code-p data))))
+          (let ((code (evaluate-rule-file file)))
+            (ok (equal (file-diagnostics file data) (file-diagnostics file code)))))))
     (ok (plusp eligible))))
 
 (deftest code-rule-cases

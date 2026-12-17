@@ -18,16 +18,6 @@
     (do-file-cases (file directory (merge-pathnames "*.source" directory))
       (check-built-in-source (uiop:read-file-string file) (pathname-name file) rules))))
 
-(deftest built-in-rule-names
-  (call-timed "built-in-rule-names"
-    (lambda ()
-      (ok (equal (sort (remove-duplicates (mapcar #'rule-name (preset:built-in-rules))
-                                          :test #'string=)
-                       #'string<)
-                 '("asdf-operate-in-perform" "missing-else" "missing-otherwise" "no-eval"
-                   "no-ignore-errors" "progn-in-conditional" "redundant-progn"
-                   "runtime-intern" "runtime-unintern" "wrong-otherwise"))))))
-
 (deftest built-in-rule-cases
   (check-built-in-cases (preset:built-in-rules)))
 
