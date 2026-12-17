@@ -209,7 +209,10 @@
    (:file "core/syntax/feature")
    (:file "core/syntax/reader" :depends-on ("core/syntax/node" "core/syntax/trivia" "core/syntax/feature"))
    (:file "core/syntax/verify" :depends-on ("core/syntax/node" "core/syntax/trivia"))
-   (:file "core/analysis/symbol-resolve" :depends-on ("core/syntax/node"))))
+   (:file "core/analysis/symbol-resolve" :depends-on ("core/syntax/node"))
+   (:file "core/analysis/shape" :depends-on ("core/syntax/node"))
+   (:file "core/analysis/cl-shapes" :depends-on ("core/analysis/shape" "core/analysis/symbol-resolve"))
+   (:file "core/analysis/region" :depends-on ("core/analysis/cl-shapes"))))
 
 (defsystem "mallet/spec"
   :depends-on ("mallet/core" "rove")
@@ -218,4 +221,5 @@
    (:file "spec/file-cases")
    (:file "spec/syntax" :depends-on ("spec/file-cases"))
    (:file "spec/layer-check")
-   (:file "spec/resolve" :depends-on ("spec/file-cases"))))
+   (:file "spec/resolve" :depends-on ("spec/file-cases"))
+   (:file "spec/region" :depends-on ("spec/file-cases"))))

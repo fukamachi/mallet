@@ -1,0 +1,23 @@
+;; dialect coalton
+    (let ((x 0)) x)
+;;       ^^^^^^^ coalton certain form
+    (lisp T () (cl:let ((y 1)) y))
+;;                     ^^^^^^^ common-lisp certain part
+    (lisp)
+;;  ^^^^^^ coalton certain form
+    (quote (call))
+;;         ^^^^^^ coalton certain form
+    '(call)
+;;   ^^^^^^ coalton certain data
+  (call (before) #+native (fast) (after))
+;;      ^^^^^^^^ coalton certain form
+;;               ^^^^^^^^^^^^^^^ coalton certain unknown
+;;                 ^^^^^^ coalton certain data
+;;                        ^^^^^^ coalton certain unknown
+;;                               ^^^^^^^ coalton certain unknown
+  (cl:defmethod zero nil (identity t))
+;;                   ^^^ coalton certain form
+;;                       ^^^^^^^^^^^^ coalton certain form
+  (cl:defgeneric zero () (:method nil (identity t)))
+;;                                ^^^ coalton certain form
+;;                                    ^^^^^^^^^^^^ coalton certain form

@@ -1,0 +1,256 @@
+;; dialect common-lisp
+    '(let ((x (init))) x)
+;;   ^^^^^^^^^^^^^^^^^^^^ common-lisp certain data
+;;            ^^^^^^ common-lisp certain data
+  (quote (let ((x (init))) x))
+;;       ^^^^^^^^^^^^^^^^^^^^ common-lisp certain data
+;;                ^^^^^^ common-lisp certain data
+  (foo:quote (call))
+;;           ^^^^^^ common-lisp certain form
+    `(let ((x (init))) '(rest ,(let ((y (value))) y) ,@(items)))
+;;        ^^^^^^^^^^^^ common-lisp certain form
+;;                       ^^^^ common-lisp certain data
+;;                            ^^^^^^^^^^^^^^^^^^^^^^ common-lisp certain form
+;;                             ^^^^^^^^^^^^^^^^^^^^^ common-lisp certain form
+;;                                  ^^^^^^^^^^^^^ common-lisp certain part
+;;                                   ^^^^^^^^^^^ common-lisp certain part
+;;                                      ^^^^^^^ common-lisp certain form
+;;                                                   ^^^^^^^^^ common-lisp certain form
+;;                                                     ^^^^^^^ common-lisp certain form
+    `(,@(let ((x (init))) x))
+;;           ^^^^^^^^^^^^ common-lisp certain part
+;;            ^^^^^^^^^^ common-lisp certain part
+;;               ^^^^^^ common-lisp certain form
+    `(a `(b ,(let ((x (init))) ,(let ((y (value))) y))))
+;;          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ common-lisp certain data
+;;                ^^^^^^^^^^^^ common-lisp certain data
+;;                    ^^^^^^ common-lisp certain data
+;;                             ^^^^^^^^^^^^^^^^^^^^^^ common-lisp certain form
+;;                                   ^^^^^^^^^^^^^ common-lisp certain part
+    `(a `(b ,(call) ,@(items)))
+;;          ^^^^^^^ common-lisp certain data
+;;           ^^^^^^ common-lisp certain data
+;;                  ^^^^^^^^^ common-lisp certain data
+;;                    ^^^^^^^ common-lisp certain data
+    `(defmacro m () `(f ,(value x) ,@(items y)))
+;;                      ^^^^^^^^^^ common-lisp certain data
+;;                       ^^^^^^^^^ common-lisp certain data
+;;                                 ^^^^^^^^^^^ common-lisp certain data
+;;                                   ^^^^^^^^^ common-lisp certain data
+    `(a `(b ,,x ,@,y))
+;;          ^^^ common-lisp certain data
+;;           ^^ common-lisp certain form
+;;              ^^^^ common-lisp certain data
+;;                ^^ common-lisp certain form
+    `(a `(b '(rest ,,x)))
+;;            ^^^^ common-lisp certain data
+;;                 ^^^ common-lisp certain data
+;;                  ^^ common-lisp certain form
+    `(,(list `(let ((x (init))) x)))
+;;                 ^^^^^^^^^^^^ common-lisp certain form
+    `(,(quote (call)))
+;;            ^^^^^^ common-lisp certain data
+;; AC 3: Data: everything under ' and under (quote x)
+    '(#+e (yes) #-e (no))
+;;        ^^^^^ common-lisp certain data
+;;                  ^^^^ common-lisp certain data
+;;      ^ common-lisp certain data
+    #((call)) #S(type :slot (call)) #.(call)
+;;  ^^^^^^^^^ common-lisp certain data
+;;            ^^^^^^^^^^^^^^^^^^^^^ common-lisp certain data
+;;                          ^^^^^^ common-lisp certain data
+;;                                  ^^^^^^^^ common-lisp certain data
+;;                                    ^^^^^^ common-lisp certain data
+  (let (#+e (x (first)) #-e (x (second)) (y (third))) (body))
+;;                                                    ^^^^^^ common-lisp certain form
+;;          ^^^^^^^^^^^ common-lisp certain unknown
+;;                          ^^^^^^^^^^^^ common-lisp certain unknown
+;;             ^^^^^^^ common-lisp certain unknown
+;;                             ^^^^^^^^ common-lisp certain unknown
+;;                                       ^^^^^^^^^^^ common-lisp certain unknown
+  (dotimes (#+e i #-e j #+e (up) #-e (down) (result)) (body))
+;;              ^ common-lisp certain unknown
+;;                    ^ common-lisp certain unknown
+;;                          ^^^^ common-lisp certain unknown
+;;                                   ^^^^^^ common-lisp certain unknown
+;;                                          ^^^^^^^^ common-lisp certain unknown
+  (dotimes (#+e i (count) (result)) (body))
+;;              ^ common-lisp certain unknown
+;;                ^^^^^^^ common-lisp certain unknown
+  (dotimes (#-f k #+f l (reverse-count) (reverse-result)) (negative-first))
+;;              ^ common-lisp certain unknown
+;;                    ^ common-lisp certain unknown
+;;                      ^^^^^^^^^^^^^^^ common-lisp certain unknown
+;;                                      ^^^^^^^^^^^^^^^^ common-lisp certain unknown
+  (let #+sbcl ((x (native))) #+(not sbcl) ((x (portable))) (body))
+;;            ^^^^^^^^^^^^^^ common-lisp certain unknown
+;;                                        ^^^^^^^^^^^^^^^^ common-lisp certain unknown
+  (let #-sbcl ((stream (open path))) #+sbcl ((stream (open-native path))) (consume stream))
+;;            ^^^^^^^^^^^^^^^^^^^^^^ common-lisp certain unknown
+;;                                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ common-lisp certain unknown
+;;                                                   ^^^^^^^^^^^^^^^^^^ common-lisp certain unknown
+;;                                                                        ^^^^^^^^^^^^^^^^ common-lisp certain unknown
+  (dotimes (#-a (left) #+a (right) (count) (result)) (body))
+;;              ^^^^^^ common-lisp certain unknown
+;;                         ^^^^^^^ common-lisp certain unknown
+;;                                 ^^^^^^^ common-lisp certain unknown
+;;                                         ^^^^^^^^ common-lisp certain unknown
+  (dotimes (#+a (left) #-a (right) (count) (result)) (body))
+;;              ^^^^^^ common-lisp certain unknown
+;;                         ^^^^^^^ common-lisp certain unknown
+;;                                 ^^^^^^^ common-lisp certain unknown
+;;                                         ^^^^^^^^ common-lisp certain unknown
+  (dotimes (#+a (left) #+b (right) (count) (result)) (body))
+;;              ^^^^^^ common-lisp certain unknown
+;;                         ^^^^^^^ common-lisp certain unknown
+;;                                 ^^^^^^^ common-lisp certain unknown
+;;                                         ^^^^^^^^ common-lisp certain unknown
+  (dotimes (#-a (left) #-b (right) (count) (result)) (body))
+;;              ^^^^^^ common-lisp certain unknown
+;;                         ^^^^^^^ common-lisp certain unknown
+;;                                 ^^^^^^^ common-lisp certain unknown
+;;                                         ^^^^^^^^ common-lisp certain unknown
+  (dotimes (i (count) #-a (fallback) #+a (preferred)))
+;;          ^ common-lisp certain part
+;;            ^^^^^^^ common-lisp certain form
+;;                        ^^^^^^^^^^ common-lisp certain unknown
+;;                                       ^^^^^^^^^^^ common-lisp certain unknown
+  (dotimes (i (count) #-a (last)))
+;;                        ^^^^^^ common-lisp certain unknown
+  (dotimes (#-a (lone) (count) (result)))
+;;              ^^^^^^ common-lisp certain unknown
+;;                     ^^^^^^^ common-lisp certain unknown
+;;                             ^^^^^^^^ common-lisp certain unknown
+  (let #+sbcl ((x (native))) #+(not sbcl) ((x (portable))) body)
+;; ^^^ common-lisp certain form
+;;     ^^^^^^^^^^^^^^^^^^^^^ common-lisp certain unknown
+;;       ^^^^ common-lisp certain data
+;;                ^^^^^^^^ common-lisp certain unknown
+;;                             ^^^^^^^^^^ common-lisp certain data
+;;                                            ^^^^^^^^^^ common-lisp certain unknown
+;;                                                         ^^^^ common-lisp certain unknown
+  (let ((x (init))) (before) #-sbcl `(outer '(inner ,(escape) #+e (nested))) (after))
+;;                                                              ^ common-lisp certain data
+;;     ^^^^^^^^^^^^ common-lisp certain part
+;;                  ^^^^^^^^ common-lisp certain form
+;;                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ common-lisp certain unknown
+;;                                                   ^^^^^^^^ common-lisp certain unknown
+;;                                                            ^^^^^^^^^^^^ common-lisp certain data
+;;                                                                ^^^^^^^^ common-lisp certain data
+;;                                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ common-lisp certain unknown
+;;                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ common-lisp certain data
+;;                                            ^^^^^ common-lisp certain data
+;;                                                  ^^^^^^^^^ common-lisp certain unknown
+;;                                                                           ^^^^^^^ common-lisp certain unknown
+  (#+e head (after-head))
+;; ^^^^^^^^ common-lisp certain unknown
+;;     ^^^^ common-lisp certain unknown
+;;          ^^^^^^^^^^^^ common-lisp certain unknown
+;; AC 3: Data: everything under ' and under (quote x)
+  '(#+e (yes) (later))
+;;  ^^^^^^^^^ common-lisp certain data
+;;      ^^^^^ common-lisp certain data
+;;            ^^^^^^^ common-lisp certain data
+  (quote (#+e (yes) (later)))
+;;        ^^^^^^^^^ common-lisp certain data
+;;            ^^^^^ common-lisp certain data
+;;                  ^^^^^^^ common-lisp certain data
+  (quote #+e (yes) (later))
+;;       ^^^^^^^^^ common-lisp certain data
+;;           ^^^^^ common-lisp certain data
+;;                 ^^^^^^^ common-lisp certain data
+;; AC 3: #(...), #S(...) and #.(...) with their contents, anywhere, also under a backquote and also a #+ or #- operand inside them
+  #(#+sbcl (a) #-sbcl (b) (c))
+;;         ^^^ common-lisp certain data
+;;                    ^^^ common-lisp certain data
+;;                        ^^^ common-lisp certain data
+  #(#+e (yes) (later))
+;;^^^^^^^^^^^^^^^^^^^^ common-lisp certain data
+;;  ^^^^^^^^^ common-lisp certain data
+;;      ^^^^^ common-lisp certain data
+;;            ^^^^^^^ common-lisp certain data
+  `#(#+e (yes) (later))
+;; ^^^^^^^^^^^^^^^^^^^^ common-lisp certain data
+;;   ^^^^^^^^^ common-lisp certain data
+;;       ^^^^^ common-lisp certain data
+;;             ^^^^^^^ common-lisp certain data
+  #S(type :value (#+e (yes) (later)))
+;;^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ common-lisp certain data
+;;                ^^^^^^^^^ common-lisp certain data
+;;                    ^^^^^ common-lisp certain data
+;;                          ^^^^^^^ common-lisp certain data
+  `#S(type :value (#+e (yes) (later)))
+;; ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ common-lisp certain data
+;;                 ^^^^^^^^^ common-lisp certain data
+;;                     ^^^^^ common-lisp certain data
+;;                           ^^^^^^^ common-lisp certain data
+  #.(#+e (yes) (later))
+;;^^^^^^^^^^^^^^^^^^^^^ common-lisp certain data
+;;   ^^^^^^^^^ common-lisp certain data
+;;       ^^^^^ common-lisp certain data
+;;             ^^^^^^^ common-lisp certain data
+  `#.(#+e (yes) (later))
+;; ^^^^^^^^^^^^^^^^^^^^^ common-lisp certain data
+;;    ^^^^^^^^^ common-lisp certain data
+;;        ^^^^^ common-lisp certain data
+;;              ^^^^^^^ common-lisp certain data
+  (list #+e #((yes)) #S(type :value (later)) #.(last))
+;;          ^^^^^^^^ common-lisp certain data
+;;            ^^^^^ common-lisp certain data
+;;                   ^^^^^^^^^^^^^^^^^^^^^^^ common-lisp certain data
+;;                                  ^^^^^^^ common-lisp certain data
+;;                                           ^^^^^^^^ common-lisp certain data
+;;                                             ^^^^^^ common-lisp certain data
+  (list #+sbcl '(guarded-short-quote) (quote (trailing-long-quote)))
+;;             ^^^^^^^^^^^^^^^^^^^^^^ common-lisp certain unknown
+;;              ^^^^^^^^^^^^^^^^^^^^^ common-lisp certain data
+;;                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ common-lisp certain unknown
+;;                                           ^^^^^^^^^^^^^^^^^^^^^ common-lisp certain data
+  (list #-sbcl (quote (guarded-long-quote)) '(trailing-short-quote))
+;;             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ common-lisp certain unknown
+;;                    ^^^^^^^^^^^^^^^^^^^^ common-lisp certain data
+;;                                          ^^^^^^^^^^^^^^^^^^^^^^^ common-lisp certain unknown
+;;                                           ^^^^^^^^^^^^^^^^^^^^^^ common-lisp certain data
+  `#((literal) ,(vector-comma) ,@(vector-splice))
+;;   ^^^^^^^^^ common-lisp certain data
+;;             ^^^^^^^^^^^^^^^ common-lisp certain data
+;;              ^^^^^^^^^^^^^^ common-lisp certain data
+;;                             ^^^^^^^^^^^^^^^^^ common-lisp certain data
+;;                               ^^^^^^^^^^^^^^^ common-lisp certain data
+  `#S(type :value ,(struct-comma))
+;;                ^^^^^^^^^^^^^^^ common-lisp certain data
+;;                 ^^^^^^^^^^^^^^ common-lisp certain data
+  `#.(list ,(eval-comma))
+;;         ^^^^^^^^^^^^^ common-lisp certain data
+;;          ^^^^^^^^^^^^ common-lisp certain data
+  (list #-sbcl () #+sbcl (other) (after-empty))
+;;             ^^ common-lisp certain unknown
+;;                       ^^^^^^^ common-lisp certain unknown
+;;                               ^^^^^^^^^^^^^ common-lisp certain unknown
+  (outer '(literal `(template `(inner ,(quoted-deferred) ,,(quoted-active)))))
+;;                                     ^^^^^^^^^^^^^^^^^ common-lisp certain data
+;;                                      ^^^^^^^^^^^^^^^ common-lisp certain data
+;;                                                       ^^^^^^^^^^^^^^^^^ common-lisp certain data
+;;                                                         ^^^^^^^^^^^^^^^ common-lisp certain data
+;;                                                          ^^^^^^^^^^^^^ common-lisp certain data
+  (outer (quote (literal `(template `(inner ,(quoted-deferred) ,,(quoted-active))))))
+;;                                           ^^^^^^^^^^^^^^^^^ common-lisp certain data
+;;                                            ^^^^^^^^^^^^^^^ common-lisp certain data
+;;                                                             ^^^^^^^^^^^^^^^^^ common-lisp certain data
+;;                                                               ^^^^^^^^^^^^^^^ common-lisp certain data
+;;                                                                ^^^^^^^^^^^^^ common-lisp certain data
+  (outer `(a '(b ,(c))))
+;;            ^^^^^^^^ common-lisp certain data
+;;                ^^^ common-lisp certain form
+  (outer `(literal '(template `(inner ,(quoted-deferred) ,,(quoted-active)))))
+;;                                     ^^^^^^^^^^^^^^^^^ common-lisp certain data
+;;                                      ^^^^^^^^^^^^^^^ common-lisp certain data
+;;                                                       ^^^^^^^^^^^^^^^^^ common-lisp certain data
+;;                                                         ^^^^^^^^^^^^^^^ common-lisp certain form
+;;                                                          ^^^^^^^^^^^^^ common-lisp certain form
+  (outer `(literal (quote (template `(inner ,(quoted-deferred) ,,(quoted-active))))))
+;;                                           ^^^^^^^^^^^^^^^^^ common-lisp certain data
+;;                                            ^^^^^^^^^^^^^^^ common-lisp certain data
+;;                                                             ^^^^^^^^^^^^^^^^^ common-lisp certain data
+;;                                                               ^^^^^^^^^^^^^^^ common-lisp certain form
+;;                                                                ^^^^^^^^^^^^^ common-lisp certain form
