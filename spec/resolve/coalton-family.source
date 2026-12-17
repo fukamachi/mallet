@@ -1,0 +1,18 @@
+(defpackage #:p (:use #:coalton #:coalton-prelude))
+(in-package #:p)
+ if
+;^^ COALTON:IF yes
+ if
+;^^ CL,COMMON-LISP:IF unknown
+ progn
+;^^^^^ COALTON:PROGN yes
+ progn
+;^^^^^ CL,COMMON-LISP:PROGN unknown
+ loop
+;^^^^ COALTON:LOOP yes
+ case
+;^^^^ COALTON:CASE unknown
+(defpackage #:cl-only (:use #:cl))
+(in-package #:cl-only)
+ if
+;^^ COALTON:IF unknown

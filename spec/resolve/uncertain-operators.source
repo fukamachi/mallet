@@ -1,0 +1,46 @@
+(defpackage #:maybe-switch (:use #:cl) (:shadow #+feature #:in-package #:eval))
+(cl:in-package #:maybe-switch)
+(in-package #:cl-user)
+ eval
+;^^^^ CL:EVAL unknown
+(cl:in-package #:cl-user)
+(defpackage #:maybe-home (:use #:cl)
+  (:local-nicknames #+feature (#:l #:cl) #-feature (#:u #:uiop)
+                    (#:short #:cl-user) (#:short #:isolated)))
+(cl:in-package #:maybe-home)
+(l:defpackage #:uncertain-cl (:use))
+(u:define-package #:uncertain-uiop (:use))
+(cl:in-package #:short)
+ eval
+;^^^^ CL:EVAL unknown
+(cl:in-package #:uncertain-cl)
+ eval
+;^^^^ CL:EVAL unknown
+(cl:in-package #:uncertain-uiop)
+ eval
+;^^^^ CL:EVAL unknown
+(cl:in-package #:cl-user)
+(defpackage #:disagree (:use #:cl) (:local-nicknames (#:l #:cl) (#:short #:cl-user)))
+(defpackage #:disagree (:use #:cl) (:shadow #:in-package)
+  (:local-nicknames (#:l #:other) (#:short #:other)))
+(cl:in-package #:disagree)
+(l:defpackage #:maybe-defined (:use))
+(cl:in-package #:short)
+ eval
+;^^^^ CL:EVAL unknown
+(cl:in-package #:disagree)
+(in-package #:cl-user)
+ eval
+;^^^^ CL:EVAL unknown
+(cl:in-package #:maybe-defined)
+ eval
+;^^^^ CL:EVAL unknown
+(cl:in-package #:cl-user)
+(defpackage #:guarded-target (:use #:cl)
+  (:local-nicknames (#:short #+feature #:cl-user) (#:l #:cl)))
+(cl:in-package #:guarded-target)
+(cl:in-package #:short)
+(l:defpackage #:possibly-defined (:use))
+(cl:in-package #:possibly-defined)
+ eval
+;^^^^ CL:EVAL unknown

@@ -1,0 +1,85 @@
+(defpackage #:mallet/rule
+  (:use #:cl)
+  (:local-nicknames (#:rule #:mallet/core/rule/rule))
+  (:import-from #:mallet/core/rule/rule
+                #:make-rule #:function-reference #:any-of #:read-rules #:run-rule #:rule-error
+                #:diagnostic #:make-diagnostic #:diagnostic-rule-name #:diagnostic-severity
+                #:diagnostic-message #:diagnostic-help #:diagnostic-start #:diagnostic-end
+                #:diagnostic-edits #:edit #:make-edit #:edit-start #:edit-end #:edit-replacement)
+  (:import-from #:mallet/core/rule/template #:template)
+  (:import-from #:mallet/core/rule/pattern #:pattern #:pattern-error)
+  (:import-from #:mallet/core/rule/match #:capture)
+  (:import-from #:mallet/core/syntax/node
+                #:node-kind #:node-start #:node-end #:node-text #:node-name #:node-value
+                #:node-children #:node-parent)
+  (:export #:make-rule #:define-rule #:pattern #:function-reference #:any-of #:template
+           #:capture #:read-rules #:run-rule
+           #:node-kind #:node-start #:node-end #:node-text #:node-name #:node-value
+           #:node-children #:node-parent
+           #:diagnostic #:make-diagnostic #:diagnostic-rule-name #:diagnostic-severity
+           #:diagnostic-message #:diagnostic-help #:diagnostic-start #:diagnostic-end
+           #:diagnostic-edits #:edit #:make-edit #:edit-start #:edit-end #:edit-replacement
+           #:rule-error #:pattern-error))
+(in-package #:mallet/rule)
+
+(defun clause-options (clauses)
+  (let ((options nil))
+    (dolist (clause clauses)
+      (destructuring-bind (key &rest arguments) clause
+        (unless (or (eq key :when) (member key rule:*data-clause-keys*))
+          (rule:invalid-rule "Unknown rule clause ~S" key))
+        (unless (rule:clause-arguments-p key arguments)
+          (rule:invalid-rule "Wrong number of arguments in ~S" clause))
+        (when (get-properties options (list key))
+          (rule:invalid-rule "Repeated rule clause ~S" key))
+        (setf (getf options key) arguments)))
+    options))
+
+(defun capture-symbols (form)
+  (typecase form
+    (cons (nconc (capture-symbols (car form)) (capture-symbols (cdr form))))
+    (symbol (let ((name (symbol-name form)))
+              (when (and (symbol-package form) (< 1 (length name))
+                         (char= (char name 0) #\?))
+                (list form))))))
+
+(defun predicate-form (expression name patterns references)
+  (let* ((alternatives (append (mapcar #'pattern patterns)
+                               (mapcar #'function-reference references)))
+         (symbols (append (mapcan #'capture-symbols patterns)
+                          (when references
+                            (list (intern "?REFERENCE" (or (symbol-package name) *package*))))))
+         (match (gensym "MATCH"))
+         (bindings (loop for symbol in (remove-duplicates symbols)
+                         when (every (lambda (alternative)
+                                       (rule:alternative-binds-p alternative (symbol-name symbol) #'string=))
+                                     alternatives)
+                           collect `(,symbol (capture ,match ',symbol)))))
+    `(lambda (,match)
+       (declare (ignorable ,match))
+       (let ,bindings
+         (declare (ignorable ,@(mapcar #'first bindings)))
+         ,expression))))
+
+(defmacro define-rule (name &rest clauses)
+  (check-type name symbol)
+  (let* ((options (clause-options clauses))
+         (patterns (getf options :match))
+         (references (getf options :function-reference))
+         (matchers (append (loop for form in patterns collect `(pattern ',form))
+                           (loop for reference in references collect `(function-reference ',reference)))))
+    (unless (and matchers (getf options :message) (getf options :severity))
+      (rule:invalid-rule "Expected matchers, a message and a severity in ~S" name))
+    `(defparameter ,name
+       (make-rule :name ,(string-downcase (symbol-name name))
+                  :match ,(if (rest matchers) `(any-of ,@matchers) (first matchers))
+                  ,@(loop for (key arguments) on options by #'cddr
+                          unless (member key '(:match :function-reference))
+                            append (list key
+                                         (case key
+                                           (:when (predicate-form (first arguments) name patterns references))
+                                           ((:inside :not-inside) `(pattern ',(first arguments)))
+                                           ((:dialect :files) `',arguments)
+                                           (:fix `(template ',(first arguments)))
+                                           (:at `',(first arguments))
+                                           (otherwise (first arguments)))))))))

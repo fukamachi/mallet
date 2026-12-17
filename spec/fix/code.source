@@ -1,0 +1,27 @@
+ (if a (progn b  c))
+;^^^^^^^^^^^^^^^^^^^ printer info: Print
+;^^^^^^^^^^^^^^^^^^^ edit: (when a :test "?x" #\QUESTION_MARK 42 ':x #'car b  c)
+ (if a (progn))
+;^^^^^^^^^^^^^^ printer info: Print
+;^^^^^^^^^^^^^^ edit: (when a :test "?x" #\QUESTION_MARK 42 ':x #'car)
+ (list Mixed a  b)
+;^^^^^^^^^^^^^^^^^ interpolate info: String
+;^^^^^^^^^^^^^^^^^ edit: Mixed (list a  b) Mixed
+ (list Mixed)
+;^^^^^^^^^^^^ interpolate info: String
+;^^^^^^^^^^^^ edit: Mixed (list) Mixed
+ (car a)
+;^^^^^^^ literal info: Literal
+;^^^^^^^ edit: x
+ (quote a)
+;^^^^^^^^^ embedded-token info: Token
+;^^^^^^^^^ edit: (quote prefix-a)
+ (print a)
+;^^^^^^^^^ embedded-string info: String literal
+;^^^^^^^^^ edit: (f "a")
+ (append a b)
+;^^^^^^^^^^^^ comment-before-dot info: Comment before dot
+;^^^^^^^^^^^^ edit: (list ; a\n   b)
+ (cons a b)
+;^^^^^^^^^^ comment-after-dot info: Comment after dot
+;^^^^^^^^^^ edit: (list  ; a\n  b)

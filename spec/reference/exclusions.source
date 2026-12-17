@@ -1,0 +1,73 @@
+(foo:eval x)
+#'foo:intern
+'cl:eval
+'cl:intern
+eval
+ (intern eval)
+; ^^^^^^ INTERN reference
+;^^^^^^^^^^^^^ INTERN diagnostic
+(funcall)
+(sort x)
+(list :key 'eval)
+(foo:mapcar 'intern x)
+(foo:call :test 'eval)
+(find :key 'eval)
+(find x xs :start :key :end 'eval)
+(find x xs :test)
+(funcall f 'eval)
+(mapcar f 'intern)
+(map 'eval f x)
+(merge t 'eval ys f)
+(substitute-if 'intern f xs)
+'(eval #'eval)
+#((eval x) #'intern)
+(flet ((#+unknown eval (x) x)) (eval x) #'eval)
+(flet (#+unknown (eval (x) x)) (eval x) #'eval)
+(quote (intern #'intern))
+(let ((eval #'identity)) eval)
+(let ((eval x)) (funcall eval x))
+(lambda (eval intern) (list eval intern))
+(let ((eval)) nil)
+#+unknown (eval x)
+(progn #+unknown #'intern (eval x))
+(flet ((eval (x)
+          (eval x)
+;          ^^^^ EVAL reference
+;         ^^^^^^^^ EVAL diagnostic
+          #'eval))
+;         ^^^^^^ EVAL reference
+;         ^^^^^^ EVAL diagnostic
+  (eval x)
+  #'cl:eval)
+(labels ((eval (x) (eval x) #'cl:eval)
+         (other (x) (eval x)))
+  (eval x)
+  #'eval
+  (flet ((eval (x) (eval x) #'eval))
+    (eval x)
+    #'eval))
+(macrolet ((eval (x) x))
+  (eval x)
+  #'eval)
+(flet ((funcall (f) f))
+  (funcall 'eval))
+(defpackage #:reference-shadow (:use #:cl) (:shadow #:eval))
+(in-package #:reference-shadow)
+(eval x)
+#'eval
+(funcall 'eval x)
+(flet ((eval (x) x))
+  (eval x) #'eval
+  (cl:eval x) #'cl:eval)
+;  ^^^^^^^ EVAL reference
+; ^^^^^^^^^^^ EVAL diagnostic
+;             ^^^^^^^^^ EVAL reference
+;             ^^^^^^^^^ EVAL diagnostic
+(defpackage #:reference-unused (:use))
+(in-package #:reference-unused)
+(eval x)
+#'intern
+(defpackage #:reference-unknown)
+(in-package #:reference-unknown)
+(eval x)
+#'intern

@@ -1,0 +1,18 @@
+(defpackage #:fixture (:use))
+(in-package #:fixture)
+  (coalton-toplevel (lisp Object () (cl:eval x) #'cl:eval) (cl:eval x))
+;                                    ^^^^^^^ EVAL reference
+;                                   ^^^^^^^^^^^ EVAL diagnostic
+;                                               ^^^^^^^^^ EVAL reference
+;                                               ^^^^^^^^^ EVAL diagnostic
+  (coalton (lisp Object () (cl:eval x) #'cl:eval) (cl:eval x))
+;                           ^^^^^^^ EVAL reference
+;                          ^^^^^^^^^^^ EVAL diagnostic
+;                                      ^^^^^^^^^ EVAL reference
+;                                      ^^^^^^^^^ EVAL diagnostic
+(in-package #:external-fixture)
+  (coalton-toplevel (lisp Object () (cl:eval x) #'cl:eval))
+;                                    ^^^^^^^ EVAL reference
+;                                   ^^^^^^^^^^^ EVAL diagnostic
+;                                               ^^^^^^^^^ EVAL reference
+;                                               ^^^^^^^^^ EVAL diagnostic

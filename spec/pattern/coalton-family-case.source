@@ -1,0 +1,6 @@
+(:pattern "(cl:case _ . _)" :dialects (:common-lisp :coalton))
+(defpackage #:p (:use #:coalton #:coalton-prelude))
+(in-package #:p)
+(coalton-toplevel
+  (define x (case x (1 a)))
+  (define y (coalton:case x (1 a))))

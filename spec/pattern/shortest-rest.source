@@ -1,0 +1,12 @@
+(:pattern "(:tag _* ?first :end _* :last . ?rest)" :packages-present t)
+  (:tag a :end b :end :last x y)
+;;^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ m
+;;      ^ m/?FIRST
+;;                          ^ m/?REST*
+;;                            ^ m/?REST*
+  (:tag a b c :end :last)
+;;^^^^^^^^^^^^^^^^^^^^^^^ m
+;;          ^ m/?FIRST
+;;^^^^^^^^^^^^^^^^^^^^^^^ m/?REST*empty
+  (:tag :end :last)
+  (:tag a :end)

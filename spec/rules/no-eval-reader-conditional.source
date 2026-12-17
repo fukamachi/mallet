@@ -1,0 +1,3 @@
+  (eval #+fixture x #-fixture y)
+; ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+(#+fixture eval x)

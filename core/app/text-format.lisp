@@ -1,0 +1,35 @@
+(defpackage #:mallet/core/app/text-format
+  (:use #:cl)
+  (:local-nicknames (#:source #:mallet/core/source/text)
+                    (#:rule #:mallet/core/rule/rule))
+  (:export #:format-text-file #:format-text-summary))
+(in-package #:mallet/core/app/text-format)
+
+(defun format-text-file (path source diagnostics)
+  (check-type path string)
+  (check-type source string)
+  (check-type diagnostics list)
+  (with-output-to-string (out)
+    (when diagnostics
+      (format out "~%~A~%" path)
+      (let ((text (source:make-source source)))
+        (dolist (diagnostic diagnostics)
+          (multiple-value-bind (line column)
+              (source:offset-line-column text (rule:diagnostic-start diagnostic))
+            (format out "  ~8A ~10A  ~A  ~A~%"
+                    (format nil "~D:~D" line column)
+                    (string-downcase (rule:diagnostic-severity diagnostic))
+                    (rule:diagnostic-message diagnostic)
+                    (rule:diagnostic-rule-name diagnostic))))))))
+
+(defun format-text-summary (errors warnings infos)
+  (check-type errors (integer 0))
+  (check-type warnings (integer 0))
+  (check-type infos (integer 0))
+  (let ((total (+ errors warnings infos)))
+    (if (zerop total)
+        (format nil "~%✓ No problems found.~%")
+        (format nil "~%✗ ~D problem~:P (~{~A~^, ~})~%" total
+                (remove nil (list (when (plusp errors) (format nil "~D error~:P" errors))
+                                  (when (plusp warnings) (format nil "~D warning~:P" warnings))
+                                  (when (plusp infos) (format nil "~D info" infos))))))))

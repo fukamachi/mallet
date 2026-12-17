@@ -1,0 +1,8 @@
+(define-rule default-package
+  (:match (asdf:defsystem _))
+  (:message "ASDF system")
+  (:severity :info))
+(define-rule default-package
+  (:match (cl:list :user))
+  (:message "User form")
+  (:severity :info))

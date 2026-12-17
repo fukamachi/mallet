@@ -1,0 +1,1 @@
+(define-rule bad (:match ?x) (:fix `(list ,?x)) (:message "Bad") (:severity :info))

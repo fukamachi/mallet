@@ -1,0 +1,22 @@
+(defpackage #:shape-cl (:use #:cl))
+(in-package #:shape-cl)
+(coalton-toplevel
+  (if a b)
+  (case x (1 a))
+  (ecase x (t b))
+  (eval x)
+  (ignore-errors x)
+  (intern s)
+  (progn (f x)))
+; ^^^^^^^^^^^^^ redundant-progn warning: PROGN with a single body form is redundant
+(coalton-toplevel
+  (if x (progn (f x) (g x)) (h x)))
+; ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ progn-in-conditional info: Use 'cond' instead of 'if' with bare 'progn'
+(defpackage #:shape-coalton (:use #:coalton #:coalton-prelude))
+(in-package #:shape-coalton)
+(coalton-toplevel
+  (case x (1 a))
+  (progn (f x))
+; ^^^^^^^^^^^^^ redundant-progn warning: PROGN with a single body form is redundant
+  (if x (progn (f x) (g x)) (h x)))
+; ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ progn-in-conditional info: Use 'cond' instead of 'if' with bare 'progn'

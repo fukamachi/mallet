@@ -1,0 +1,15 @@
+(defpackage #:a (:use))
+'(in-package #:a)
+(let () (in-package #:a) (shadow 'eval))
+ eval
+;^^^^ CL,COMMON-LISP:EVAL yes
+(progn
+  (eval-when (:compile-toplevel)
+    (in-package #:a)
+    eval))
+;   ^^^^ CL,COMMON-LISP:EVAL no
+(cl:in-package #:b)
+(cl:shadow 'cl:eval)
+;           ^^^^^^^ CL,COMMON-LISP:EVAL yes
+ cl:eval
+;^^^^^^^ CL,COMMON-LISP:EVAL unknown

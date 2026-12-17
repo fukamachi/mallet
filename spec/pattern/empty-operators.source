@@ -1,0 +1,7 @@
+(:pattern "(:or (:and (:not (:or)) (:kind :number)) (:accept (:and)))" :packages-present t)
+  1
+;;^ m
+  :no
+  (:accept :anything)
+;;^^^^^^^^^^^^^^^^^^^ m
+  (:accept)

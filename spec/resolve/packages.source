@@ -1,0 +1,65 @@
+
+(in-package "SOME-PACKAGE")
+ eval
+;^^^^ CL,COMMON-LISP:EVAL yes
+(defpackage #:a (:use #:cl) (:nicknames #:alias) (:local-nicknames (#:l #:cl)))
+(in-package "ALIAS")
+ eval
+;^^^^ CL,COMMON-LISP:EVAL yes
+ l:eval
+;^^^^^^ CL,COMMON-LISP:EVAL yes
+(defpackage #:b (:use "COMMON-LISP" #:other))
+(in-package "B")
+ eval
+;^^^^ CL,COMMON-LISP:EVAL yes
+(defpackage #:c (:use) (:import-from #:cl #:eval))
+(in-package "C")
+ eval
+;^^^^ CL,COMMON-LISP:EVAL yes
+(defpackage #:d (:use) (:shadowing-import-from #:cl #:eval))
+(in-package "D")
+ eval
+;^^^^ CL,COMMON-LISP:EVAL yes
+(uiop:define-package #:e)
+(in-package "E")
+ eval
+;^^^^ CL,COMMON-LISP:EVAL yes
+(defpackage #:f (:use))
+(in-package "F")
+ eval
+;^^^^ CL,COMMON-LISP:EVAL no
+(defpackage #:g (:use #:cl) (:shadow #:eval) (:local-nicknames (#:cl #:other)))
+(in-package "G")
+ eval
+;^^^^ CL,COMMON-LISP:EVAL no
+ cl:eval
+;^^^^^^^ CL,COMMON-LISP:EVAL unknown
+(defpackage #:h (:use #:cl) (:import-from #:other #:eval))
+(in-package "H")
+ eval
+;^^^^ CL,COMMON-LISP:EVAL unknown
+(defpackage #:i (:use #:cl) (:shadowing-import-from #:other #:eval))
+(in-package "I")
+ eval
+;^^^^ CL,COMMON-LISP:EVAL unknown
+(defpackage #:j)
+(in-package "J")
+ eval
+;^^^^ CL,COMMON-LISP:EVAL unknown
+(defpackage #:k (:use #:other))
+(in-package "K")
+ eval
+;^^^^ CL,COMMON-LISP:EVAL unknown
+(defpackage #:dup (:use #:cl)) (defpackage #:dup (:use #:cl))
+(in-package "DUP")
+ eval
+;^^^^ CL,COMMON-LISP:EVAL unknown
+(defpackage #:cl-user (:use))
+(in-package "CL-USER")
+ eval
+;^^^^ CL,COMMON-LISP:EVAL no
+(cl:defpackage #:duplicate-alias (:use #:cl) (:nicknames #:only-once))
+(cl:defpackage #:duplicate-alias (:use #:cl))
+(in-package #:only-once)
+ eval
+;^^^^ CL:EVAL unknown

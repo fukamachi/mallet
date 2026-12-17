@@ -1,0 +1,60 @@
+ asdf/parse-defsystem:defsystem
+;^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ ASDF,ASDF/OPERATE,ASDF/PARSE-DEFSYSTEM,ASDF/INTERFACE:DEFSYSTEM yes
+ asdf/interface:defsystem
+;^^^^^^^^^^^^^^^^^^^^^^^^ ASDF,ASDF/OPERATE,ASDF/PARSE-DEFSYSTEM,ASDF/INTERFACE:DEFSYSTEM yes
+ asdf/operate:operate
+;^^^^^^^^^^^^^^^^^^^^ ASDF,ASDF/OPERATE,ASDF/PARSE-DEFSYSTEM,ASDF/INTERFACE:OPERATE yes
+ uiop/package:define-package
+;^^^^^^^^^^^^^^^^^^^^^^^^^^^ UIOP,UIOP/PACKAGE,UIOP/DRIVER:DEFINE-PACKAGE yes
+ uiop/driver:define-package
+;^^^^^^^^^^^^^^^^^^^^^^^^^^ UIOP,UIOP/PACKAGE,UIOP/DRIVER:DEFINE-PACKAGE yes
+ alexandria:flatten
+;^^^^^^^^^^^^^^^^^^ ALEXANDRIA:FLATTEN yes
+ foo:flatten
+;^^^^^^^^^^^ ALEXANDRIA:FLATTEN unknown
+ flatten
+;^^^^^^^ ALEXANDRIA:FLATTEN unknown
+ :flatten
+;^^^^^^^^ ALEXANDRIA:FLATTEN no
+ #:flatten
+;^^^^^^^^^ ALEXANDRIA:FLATTEN no
+ alexandria:other
+;^^^^^^^^^^^^^^^^ ALEXANDRIA:FLATTEN no
+(defpackage #:a (:use #:cl #:alexandria) (:local-nicknames (#:u #:uiop/driver))) (in-package #:a)
+ u:define-package
+;^^^^^^^^^^^^^^^^ UIOP,UIOP/PACKAGE,UIOP/DRIVER:DEFINE-PACKAGE yes
+ flatten
+;^^^^^^^ ALEXANDRIA:FLATTEN yes
+ eval
+;^^^^ ALEXANDRIA:EVAL unknown
+(defpackage #:b (:use) (:import-from #:alexandria #:flatten)) (in-package #:b)
+ flatten
+;^^^^^^^ ALEXANDRIA:FLATTEN yes
+(defpackage #:guarded-imports
+  (:use)
+  (:import-from #:asdf #:defsystem #+ac-flag #:load-system)
+  (:import-from #:uiop #:define-package #-ac-flag #:getcwd)
+  (:import-from #:alexandria #:flatten #+ac-flag #:iota))
+(in-package #:guarded-imports)
+ defsystem
+;^^^^^^^^^ ASDF,ASDF/OPERATE,ASDF/PARSE-DEFSYSTEM,ASDF/INTERFACE:DEFSYSTEM yes
+ define-package
+;^^^^^^^^^^^^^^ UIOP,UIOP/PACKAGE,UIOP/DRIVER:DEFINE-PACKAGE yes
+ flatten
+;^^^^^^^ ALEXANDRIA:FLATTEN yes
+(cl:defpackage #:guarded-cl-use (:use #:asdf #+sbcl #:cl))
+(cl:in-package #:guarded-cl-use)
+ operate
+;^^^^^^^ ASDF,ASDF/OPERATE,ASDF/PARSE-DEFSYSTEM,ASDF/INTERFACE:OPERATE yes
+ eval
+;^^^^ COMMON-LISP:EVAL unknown
+(cl:defpackage #:uiop-import-with-guarded-use (:use #:cl #+sbcl #:sb-ext)
+  (:import-from #:uiop #:getcwd))
+(cl:in-package #:uiop-import-with-guarded-use)
+ getcwd
+;^^^^^^ UIOP,UIOP/PACKAGE,UIOP/DRIVER:GETCWD yes
+(cl:defpackage #:uiop-shadowing-import-with-guarded-use #-sbcl (:use #:ccl)
+  (:shadowing-import-from #:uiop #:getcwd))
+(cl:in-package #:uiop-shadowing-import-with-guarded-use)
+ getcwd
+;^^^^^^ UIOP,UIOP/PACKAGE,UIOP/DRIVER:GETCWD yes

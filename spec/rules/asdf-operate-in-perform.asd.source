@@ -1,0 +1,106 @@
+(progn (asdf:operate :outside)
+  (asdf:oos :outside) (asdf:load-system :outside) (asdf:test-system :outside)
+  (asdf:clear-system :outside) (asdf:require-system :outside)
+  (asdf:make :outside) (asdf:compile-system :outside)
+  (load-system :outside))
+(defsystem "direct"
+  :perform (test-op (o c)
+    (asdf:operate :inside)
+;    ^^^^^^^^^^^^ asdf-operate-in-perform warning: Do not call asdf:operate inside :perform; use symbol-call instead
+    (asdf:oos :inside)
+;    ^^^^^^^^ asdf-operate-in-perform warning: Do not call asdf:oos inside :perform; use symbol-call instead
+    (asdf:load-system :inside)
+;    ^^^^^^^^^^^^^^^^ asdf-operate-in-perform warning: Do not call asdf:load-system inside :perform; use symbol-call instead
+    (asdf:test-system :inside)
+;    ^^^^^^^^^^^^^^^^ asdf-operate-in-perform warning: Do not call asdf:test-system inside :perform; use symbol-call instead
+    (asdf:clear-system :inside)
+;    ^^^^^^^^^^^^^^^^^ asdf-operate-in-perform warning: Do not call asdf:clear-system inside :perform; use symbol-call instead
+    (asdf:require-system :inside)
+;    ^^^^^^^^^^^^^^^^^^^ asdf-operate-in-perform warning: Do not call asdf:require-system inside :perform; use symbol-call instead
+    (asdf:make :inside)
+;    ^^^^^^^^^ asdf-operate-in-perform warning: Do not call asdf:make inside :perform; use symbol-call instead
+    (asdf:compile-system :inside)
+;    ^^^^^^^^^^^^^^^^^^^ asdf-operate-in-perform warning: Do not call asdf:compile-system inside :perform; use symbol-call instead
+    (load-system :inside)
+;    ^^^^^^^^^^^ asdf-operate-in-perform warning: Do not call load-system inside :perform; use symbol-call instead
+    '(asdf:load-system :quoted))
+  :description (asdf:load-system :outside))
+(asdf:defsystem "qualified"
+  :perform (test-op (o c)
+    (asdf:operate :inside)
+;    ^^^^^^^^^^^^ asdf-operate-in-perform warning: Do not call asdf:operate inside :perform; use symbol-call instead
+    (asdf:oos :inside)
+;    ^^^^^^^^ asdf-operate-in-perform warning: Do not call asdf:oos inside :perform; use symbol-call instead
+    (asdf:load-system :inside)
+;    ^^^^^^^^^^^^^^^^ asdf-operate-in-perform warning: Do not call asdf:load-system inside :perform; use symbol-call instead
+    (asdf:test-system :inside)
+;    ^^^^^^^^^^^^^^^^ asdf-operate-in-perform warning: Do not call asdf:test-system inside :perform; use symbol-call instead
+    (asdf:clear-system :inside)
+;    ^^^^^^^^^^^^^^^^^ asdf-operate-in-perform warning: Do not call asdf:clear-system inside :perform; use symbol-call instead
+    (asdf:require-system :inside)
+;    ^^^^^^^^^^^^^^^^^^^ asdf-operate-in-perform warning: Do not call asdf:require-system inside :perform; use symbol-call instead
+    (asdf:make :inside)
+;    ^^^^^^^^^ asdf-operate-in-perform warning: Do not call asdf:make inside :perform; use symbol-call instead
+    (asdf:compile-system :inside)
+;    ^^^^^^^^^^^^^^^^^^^ asdf-operate-in-perform warning: Do not call asdf:compile-system inside :perform; use symbol-call instead
+    (load-system :inside)
+;    ^^^^^^^^^^^ asdf-operate-in-perform warning: Do not call load-system inside :perform; use symbol-call instead
+    '(asdf:load-system :quoted))
+  :description (asdf:load-system :outside))
+(defsystem "component" :components ((:file "a"
+  :perform (test-op (o c)
+    (asdf:operate :inside)
+;    ^^^^^^^^^^^^ asdf-operate-in-perform warning: Do not call asdf:operate inside :perform; use symbol-call instead
+    (asdf:oos :inside)
+;    ^^^^^^^^ asdf-operate-in-perform warning: Do not call asdf:oos inside :perform; use symbol-call instead
+    (asdf:load-system :inside)
+;    ^^^^^^^^^^^^^^^^ asdf-operate-in-perform warning: Do not call asdf:load-system inside :perform; use symbol-call instead
+    (asdf:test-system :inside)
+;    ^^^^^^^^^^^^^^^^ asdf-operate-in-perform warning: Do not call asdf:test-system inside :perform; use symbol-call instead
+    (asdf:clear-system :inside)
+;    ^^^^^^^^^^^^^^^^^ asdf-operate-in-perform warning: Do not call asdf:clear-system inside :perform; use symbol-call instead
+    (asdf:require-system :inside)
+;    ^^^^^^^^^^^^^^^^^^^ asdf-operate-in-perform warning: Do not call asdf:require-system inside :perform; use symbol-call instead
+    (asdf:make :inside)
+;    ^^^^^^^^^ asdf-operate-in-perform warning: Do not call asdf:make inside :perform; use symbol-call instead
+    (asdf:compile-system :inside)
+;    ^^^^^^^^^^^^^^^^^^^ asdf-operate-in-perform warning: Do not call asdf:compile-system inside :perform; use symbol-call instead
+    (load-system :inside)
+;    ^^^^^^^^^^^ asdf-operate-in-perform warning: Do not call load-system inside :perform; use symbol-call instead
+    '(asdf:load-system :quoted))
+  :description (asdf:load-system :outside))))
+(defsystem "nested" :components ((:module "m" :components ((:file "a"
+  :perform (test-op (o c)
+    (asdf:operate :inside)
+;    ^^^^^^^^^^^^ asdf-operate-in-perform warning: Do not call asdf:operate inside :perform; use symbol-call instead
+    (asdf:oos :inside)
+;    ^^^^^^^^ asdf-operate-in-perform warning: Do not call asdf:oos inside :perform; use symbol-call instead
+    (asdf:load-system :inside)
+;    ^^^^^^^^^^^^^^^^ asdf-operate-in-perform warning: Do not call asdf:load-system inside :perform; use symbol-call instead
+    (asdf:test-system :inside)
+;    ^^^^^^^^^^^^^^^^ asdf-operate-in-perform warning: Do not call asdf:test-system inside :perform; use symbol-call instead
+    (asdf:clear-system :inside)
+;    ^^^^^^^^^^^^^^^^^ asdf-operate-in-perform warning: Do not call asdf:clear-system inside :perform; use symbol-call instead
+    (asdf:require-system :inside)
+;    ^^^^^^^^^^^^^^^^^^^ asdf-operate-in-perform warning: Do not call asdf:require-system inside :perform; use symbol-call instead
+    (asdf:make :inside)
+;    ^^^^^^^^^ asdf-operate-in-perform warning: Do not call asdf:make inside :perform; use symbol-call instead
+    (asdf:compile-system :inside)
+;    ^^^^^^^^^^^^^^^^^^^ asdf-operate-in-perform warning: Do not call asdf:compile-system inside :perform; use symbol-call instead
+    (load-system :inside)
+;    ^^^^^^^^^^^ asdf-operate-in-perform warning: Do not call load-system inside :perform; use symbol-call instead
+    '(asdf:load-system :quoted))
+  :description (asdf:load-system :outside))))))
+  (progn (defsystem "wrapped"
+; ^^^^^^^^^^^^^^^^^^^^^^^^^^^ redundant-progn warning: PROGN with a single body form is redundant
+  :perform (test-op (o c)
+    (asdf:load-system :inside)
+;    ^^^^^^^^^^^^^^^^ asdf-operate-in-perform warning: Do not call asdf:load-system inside :perform; use symbol-call instead
+    '(asdf:load-system :quoted))
+  :description (asdf:load-system :outside)))
+(:file "standalone"
+  :perform (test-op (o c)
+    (asdf:load-system :inside)
+;    ^^^^^^^^^^^^^^^^ asdf-operate-in-perform warning: Do not call asdf:load-system inside :perform; use symbol-call instead
+    '(asdf:load-system :quoted))
+  :description (asdf:load-system :outside))

@@ -1,0 +1,5 @@
+(:pattern "(:|aB| _ #| . |# . #| . |# ?|tail name|)" :packages-present t)
+  (:|aB| 1 2)
+;;^^^^^^^^^^^ m
+;;         ^ m/?tail name*
+  (:AB 1 2)

@@ -1,0 +1,223 @@
+ (eval x)
+; ^^^^ EVAL reference
+;^^^^^^^^ EVAL diagnostic
+ (cl:intern x)
+; ^^^^^^^^^ INTERN reference
+;^^^^^^^^^^^^^ INTERN diagnostic
+ (list #'eval)
+;      ^^^^^^ EVAL reference
+;      ^^^^^^ EVAL diagnostic
+ (list #'intern)
+;      ^^^^^^^^ INTERN reference
+;      ^^^^^^^^ INTERN diagnostic
+ (funcall 'eval x)
+;         ^^^^^ EVAL reference
+;^^^^^^^^^^^^^^^^^ EVAL diagnostic
+ (funcall #'intern x)
+;         ^^^^^^^^ INTERN reference
+;^^^^^^^^^^^^^^^^^^^^ INTERN diagnostic
+ (apply 'eval x)
+;       ^^^^^ EVAL reference
+;^^^^^^^^^^^^^^^ EVAL diagnostic
+ (apply #'intern x)
+;       ^^^^^^^^ INTERN reference
+;^^^^^^^^^^^^^^^^^^ INTERN diagnostic
+ (mapcar 'eval x)
+;        ^^^^^ EVAL reference
+;        ^^^^^ EVAL diagnostic
+ (mapc 'eval x)
+;      ^^^^^ EVAL reference
+;      ^^^^^ EVAL diagnostic
+ (mapcan 'eval x)
+;        ^^^^^ EVAL reference
+;        ^^^^^ EVAL diagnostic
+ (maplist 'eval x)
+;         ^^^^^ EVAL reference
+;         ^^^^^ EVAL diagnostic
+ (mapl 'eval x)
+;      ^^^^^ EVAL reference
+;      ^^^^^ EVAL diagnostic
+ (mapcon 'eval x)
+;        ^^^^^ EVAL reference
+;        ^^^^^ EVAL diagnostic
+ (maphash 'eval x)
+;         ^^^^^ EVAL reference
+;         ^^^^^ EVAL diagnostic
+ (complement 'eval)
+;            ^^^^^ EVAL reference
+;            ^^^^^ EVAL diagnostic
+ (reduce 'eval x)
+;        ^^^^^ EVAL reference
+;        ^^^^^ EVAL diagnostic
+ (some 'eval x)
+;      ^^^^^ EVAL reference
+;      ^^^^^ EVAL diagnostic
+ (every 'eval x)
+;       ^^^^^ EVAL reference
+;       ^^^^^ EVAL diagnostic
+ (notany 'eval x)
+;        ^^^^^ EVAL reference
+;        ^^^^^ EVAL diagnostic
+ (notevery 'eval x)
+;          ^^^^^ EVAL reference
+;          ^^^^^ EVAL diagnostic
+ (assoc-if 'intern x)
+;          ^^^^^^^ INTERN reference
+;          ^^^^^^^ INTERN diagnostic
+ (assoc-if-not 'intern x)
+;              ^^^^^^^ INTERN reference
+;              ^^^^^^^ INTERN diagnostic
+ (rassoc-if 'intern x)
+;           ^^^^^^^ INTERN reference
+;           ^^^^^^^ INTERN diagnostic
+ (rassoc-if-not 'intern x)
+;               ^^^^^^^ INTERN reference
+;               ^^^^^^^ INTERN diagnostic
+ (member-if 'intern x)
+;           ^^^^^^^ INTERN reference
+;           ^^^^^^^ INTERN diagnostic
+ (member-if-not 'intern x)
+;               ^^^^^^^ INTERN reference
+;               ^^^^^^^ INTERN diagnostic
+ (count-if 'intern x)
+;          ^^^^^^^ INTERN reference
+;          ^^^^^^^ INTERN diagnostic
+ (count-if-not 'intern x)
+;              ^^^^^^^ INTERN reference
+;              ^^^^^^^ INTERN diagnostic
+ (find-if 'intern x)
+;         ^^^^^^^ INTERN reference
+;         ^^^^^^^ INTERN diagnostic
+ (find-if-not 'intern x)
+;             ^^^^^^^ INTERN reference
+;             ^^^^^^^ INTERN diagnostic
+ (position-if 'intern x)
+;             ^^^^^^^ INTERN reference
+;             ^^^^^^^ INTERN diagnostic
+ (position-if-not 'intern x)
+;                 ^^^^^^^ INTERN reference
+;                 ^^^^^^^ INTERN diagnostic
+ (remove-if 'intern x)
+;           ^^^^^^^ INTERN reference
+;           ^^^^^^^ INTERN diagnostic
+ (remove-if-not 'intern x)
+;               ^^^^^^^ INTERN reference
+;               ^^^^^^^ INTERN diagnostic
+ (delete-if 'intern x)
+;           ^^^^^^^ INTERN reference
+;           ^^^^^^^ INTERN diagnostic
+ (delete-if-not 'intern x)
+;               ^^^^^^^ INTERN reference
+;               ^^^^^^^ INTERN diagnostic
+ (map x 'eval xs)
+;       ^^^^^ EVAL reference
+;       ^^^^^ EVAL diagnostic
+ (map-into x 'eval xs)
+;            ^^^^^ EVAL reference
+;            ^^^^^ EVAL diagnostic
+ (sort x 'eval)
+;        ^^^^^ EVAL reference
+;        ^^^^^ EVAL diagnostic
+ (stable-sort x 'eval)
+;               ^^^^^ EVAL reference
+;               ^^^^^ EVAL diagnostic
+ (substitute-if x 'intern y)
+;                 ^^^^^^^ INTERN reference
+;                 ^^^^^^^ INTERN diagnostic
+ (substitute-if-not x 'intern y)
+;                     ^^^^^^^ INTERN reference
+;                     ^^^^^^^ INTERN diagnostic
+ (nsubstitute-if x 'intern y)
+;                  ^^^^^^^ INTERN reference
+;                  ^^^^^^^ INTERN diagnostic
+ (nsubstitute-if-not x 'intern y)
+;                      ^^^^^^^ INTERN reference
+;                      ^^^^^^^ INTERN diagnostic
+ (subst-if x 'intern y)
+;            ^^^^^^^ INTERN reference
+;            ^^^^^^^ INTERN diagnostic
+ (subst-if-not x 'intern y)
+;                ^^^^^^^ INTERN reference
+;                ^^^^^^^ INTERN diagnostic
+ (nsubst-if x 'intern y)
+;             ^^^^^^^ INTERN reference
+;             ^^^^^^^ INTERN diagnostic
+ (nsubst-if-not x 'intern y)
+;                 ^^^^^^^ INTERN reference
+;                 ^^^^^^^ INTERN diagnostic
+ (merge t xs ys 'eval)
+;               ^^^^^ EVAL reference
+;               ^^^^^ EVAL diagnostic
+ (find x xs :key 'eval)
+;                ^^^^^ EVAL reference
+;                ^^^^^ EVAL diagnostic
+ (member x xs :test 'intern)
+;                   ^^^^^^^ INTERN reference
+;                   ^^^^^^^ INTERN diagnostic
+ (member x xs :test-not 'eval)
+;                       ^^^^^ EVAL reference
+;                       ^^^^^ EVAL diagnostic
+ (funcall 'eval)
+;         ^^^^^ EVAL reference
+;^^^^^^^^^^^^^^^ EVAL diagnostic
+ `(data ,(eval x) ,#'intern)
+;         ^^^^ EVAL reference
+;        ^^^^^^^^ EVAL diagnostic
+;                  ^^^^^^^^ INTERN reference
+;                  ^^^^^^^^ INTERN diagnostic
+ (flet ((eval (x) x)) (funcall 'eval x))
+;                              ^^^^^ EVAL reference
+;                     ^^^^^^^^^^^^^^^^^ EVAL diagnostic
+ (reduce #'eval xs :key 'intern)
+;        ^^^^^^ EVAL reference
+;        ^^^^^^ EVAL diagnostic
+;                       ^^^^^^^ INTERN reference
+;                       ^^^^^^^ INTERN diagnostic
+ (make-hash-table :test 'eval)
+;                       ^^^^^ EVAL reference
+;                       ^^^^^ EVAL diagnostic
+ `(eval #'eval)
+;  ^^^^ EVAL reference
+; ^^^^^^^^^^^^^ EVAL diagnostic
+;       ^^^^^^ EVAL reference
+;       ^^^^^^ EVAL diagnostic
+ `#'eval
+; ^^^^^^ EVAL reference
+; ^^^^^^ EVAL diagnostic
+ `(list #'eval)
+;       ^^^^^^ EVAL reference
+;       ^^^^^^ EVAL diagnostic
+ `(funcall 'eval argument)
+;          ^^^^^ EVAL reference
+; ^^^^^^^^^^^^^^^^^^^^^^^^ EVAL diagnostic
+ `(a ,(eval x))
+;      ^^^^ EVAL reference
+;     ^^^^^^^^ EVAL diagnostic
+ `(a ,#'eval ,#'cl:intern)
+;     ^^^^^^ EVAL reference
+;     ^^^^^^ EVAL diagnostic
+;             ^^^^^^^^^^^ INTERN reference
+;             ^^^^^^^^^^^ INTERN diagnostic
+ `(flet ((eval (x) x)) ,(eval x) ,#'eval)
+;         ^^^^ EVAL reference
+;        ^^^^^^^^^^^^ EVAL diagnostic
+;                        ^^^^ EVAL reference
+;                       ^^^^^^^^ EVAL diagnostic
+;                                 ^^^^^^ EVAL reference
+;                                 ^^^^^^ EVAL diagnostic
+ `(labels ((intern (x) (intern x))) ,(intern x) #'intern)
+;                                     ^^^^^^ INTERN reference
+;                                    ^^^^^^^^^^ INTERN diagnostic
+ `(flet ((eval (x) x)) ,@(eval x) (eval x))
+;         ^^^^ EVAL reference
+;        ^^^^^^^^^^^^ EVAL diagnostic
+;                         ^^^^ EVAL reference
+;                        ^^^^^^^^ EVAL diagnostic
+ (flet ((eval (x) x)) `(data ,(eval x) ,#'eval))
+ `(flet ((eval (x) x)) `(flet ((intern (x) x)) ,(eval x) ,,(eval x)))
+;         ^^^^ EVAL reference
+;        ^^^^^^^^^^^^ EVAL diagnostic
+;                               ^^^^^^ INTERN reference
+;                              ^^^^^^^^^^^^^^ INTERN diagnostic
+;                                                           ^^^^ EVAL reference
+;                                                          ^^^^^^^^ EVAL diagnostic

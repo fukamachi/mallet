@@ -1,0 +1,3 @@
+  (defsystem "example")
+  (list :user)
+;;^^^^^^^^^^^^ default-package info: User form

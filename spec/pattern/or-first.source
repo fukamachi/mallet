@@ -1,0 +1,5 @@
+(:pattern "(:or (:tag ?first _) (:tag _ ?second))" :packages-present t)
+  (:tag 1 2)
+;;^^^^^^^^^^ m
+;;      ^ m/?FIRST
+  (:tag 1)

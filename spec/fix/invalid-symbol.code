@@ -1,0 +1,1 @@
+(define-rule bad (:match _) (:fix (list cl-user::foreign)) (:message "Bad") (:severity :info))

@@ -1,0 +1,4 @@
+(define-rule default-package
+  (:match (asdf:defsystem _))
+  (:message "ASDF system")
+  (:severity :info))

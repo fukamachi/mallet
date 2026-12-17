@@ -1,0 +1,11 @@
+#+x a #-x b
+#+(and x (not y)) c #+(or x y) d
+#+x (a #+y b #-z c)
+#+x #+y e
+(call #+x arg)
+#+sbcl f #+SBCL g
+#+|foo| h #+foo i #+:x j #+|pkg|:x k
+#+x (a ; inside
+     b)
+#+x ; before operand
+a

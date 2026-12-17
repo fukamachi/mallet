@@ -1,0 +1,24 @@
+
+(_
+_ _
+?
+unqualified
+#:ordinary
+_*
+(:none _)
+((:none _) _)
+((:none :bad) . ?rest)
+(_ . :bad)
+(?same ?same)
+(:not)
+(:not _ _)
+(:kind :missing)
+(:kind :list :symbol)
+(cl:quote)
+(cl:function _ _)
+#\a
+#(1)
+`_
+(_ . ())
+(:or . _)
+(:and _ . ?tail)

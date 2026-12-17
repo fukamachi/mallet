@@ -1,0 +1,21 @@
+;; dialect common-lisp
+(defpackage #:with-coalton (:use #:cl #:coalton))
+(defpackage #:shadowing (:use #:cl #:coalton) (:shadow #:coalton-toplevel))
+(in-package #:with-coalton)
+  (coalton-toplevel (let ((x 1)) x))
+;;                       ^^^^^^^ coalton certain form
+;;                        ^^^^^ coalton certain form
+  (coalton:coalton (lisp T (x) (let ((y 1)) (coalton y))))
+;;                       ^ coalton certain part
+;;                         ^^^ coalton certain part
+;;                                  ^^^^^^^ common-lisp certain part
+;;                                                   ^ coalton certain form
+  (foo:coalton-toplevel (outside))
+;;                      ^^^^^^^^^ common-lisp certain form
+  (lisp T () (outside))
+;;           ^^^^^^^^^ common-lisp certain form
+(in-package #:shadowing)
+  (coalton-toplevel (outside))
+;;                  ^^^^^^^^^ common-lisp certain form
+  (coalton:coalton (|COALTON|:lisp T () (cl:let ((x (init))) x)))
+;;                                              ^^^^^^^^^^^^ common-lisp certain part

@@ -199,3 +199,72 @@
      (:file "coalton-cyclomatic-complexity-test"))))
 
   :perform (test-op (o c) (symbol-call :rove '#:run c)))
+
+(defsystem "mallet/core"
+  :depends-on ("eclector")
+  :components
+  ((:file "core/source/text")
+   (:file "core/syntax/trivia" :depends-on ("core/source/text"))
+   (:file "core/syntax/node" :depends-on ("core/syntax/trivia"))
+   (:file "core/syntax/feature")
+   (:file "core/syntax/reader" :depends-on ("core/syntax/node" "core/syntax/trivia" "core/syntax/feature"))
+   (:file "core/syntax/verify" :depends-on ("core/syntax/node" "core/syntax/trivia"))
+   (:file "core/analysis/symbol-resolve" :depends-on ("core/syntax/node"))
+   (:file "core/analysis/shape" :depends-on ("core/syntax/node"))
+   (:file "core/analysis/cl-shapes" :depends-on ("core/analysis/shape" "core/analysis/symbol-resolve"))
+   (:file "core/analysis/region" :depends-on ("core/analysis/cl-shapes"))
+   (:file "core/analysis/function-reference" :depends-on ("core/analysis/region"))
+   (:file "core/rule/pattern" :depends-on ("core/syntax/reader" "core/analysis/symbol-resolve"))
+   (:file "core/rule/match" :depends-on ("core/rule/pattern" "core/analysis/region"))
+   (:file "core/rule/template" :depends-on ("core/rule/pattern" "core/syntax/trivia"))
+   (:file "core/rule/rule" :depends-on ("core/rule/match" "core/analysis/function-reference"
+                                      "core/analysis/region" "core/syntax/reader" "core/rule/template"))
+   (:file "core/rule/api" :depends-on ("core/rule/rule"))
+   (:file "core/engine/index" :depends-on ("core/rule/rule"))
+   (:file "core/engine/traverse" :depends-on ("core/engine/index"))
+   (:file "core/engine/lint" :depends-on ("core/engine/traverse"))
+   (:file "core/rules/no-eval" :depends-on ("core/rule/api"))
+   (:file "core/rules/runtime-intern" :depends-on ("core/rule/api"))
+   (:file "core/rules/runtime-unintern" :depends-on ("core/rule/api"))
+   (:file "core/rules/no-ignore-errors" :depends-on ("core/rule/api"))
+   (:file "core/rules/asdf-operate-in-perform" :depends-on ("core/rule/api"))
+   (:file "core/rules/missing-else" :depends-on ("core/rule/api"))
+   (:file "core/rules/progn-in-conditional" :depends-on ("core/rule/api"))
+   (:file "core/rules/redundant-progn" :depends-on ("core/rule/api"))
+   (:file "core/rules/missing-otherwise" :depends-on ("core/rule/api"))
+   (:file "core/rules/wrong-otherwise" :depends-on ("core/rule/api"))
+   (:file "core/rules/preset"
+    :depends-on ("core/rules/no-eval" "core/rules/runtime-intern" "core/rules/runtime-unintern"
+                 "core/rules/no-ignore-errors" "core/rules/asdf-operate-in-perform"
+                 "core/rules/missing-else" "core/rules/progn-in-conditional"
+                 "core/rules/redundant-progn" "core/rules/missing-otherwise"
+                 "core/rules/wrong-otherwise"))
+   (:file "core/app/text-format" :depends-on ("core/source/text" "core/rule/rule"))
+   (:file "core/app/dev-lint" :depends-on ("core/app/text-format" "core/engine/lint"
+                                          "core/rules/preset"))))
+
+(defsystem "mallet/spec"
+  :depends-on ("mallet/core" "rove")
+  :components
+  ((:file "spec/source")
+   (:file "spec/file-cases")
+   (:file "spec/syntax" :depends-on ("spec/file-cases"))
+   (:file "spec/layer-check")
+   (:file "spec/resolve" :depends-on ("spec/file-cases"))
+   (:file "spec/region" :depends-on ("spec/file-cases"))
+   (:file "spec/reference" :depends-on ("spec/file-cases"))
+   (:file "spec/pattern" :depends-on ("spec/file-cases"))
+   (:file "spec/rule" :depends-on ("spec/file-cases"))
+   (:file "spec/engine" :depends-on ("spec/rule" "spec/file-cases"))
+   (:file "spec/rules" :depends-on ("spec/rule" "spec/file-cases"))
+   (:file "spec/expected-diff")))
+
+(defsystem "mallet/core-corpus-diff"
+  :depends-on ("mallet" "mallet/core")
+  :components
+  ((:file "tools/corpus-diff")))
+
+(defsystem "mallet/core-bench"
+  :depends-on ("mallet/core")
+  :components
+  ((:file "tools/bench")))
