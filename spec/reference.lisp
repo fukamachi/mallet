@@ -9,7 +9,7 @@
 (in-package #:mallet/spec/reference)
 
 (defun reference-marks (name references)
-  (loop for (reference . diagnostic) in references
+  (loop for (reference diagnostic) in references
         append (list (list (concatenate 'string name " reference")
                            (node:node-start reference) (node:node-end reference))
                      (list (concatenate 'string name " diagnostic")
@@ -35,8 +35,8 @@
     (do-file-cases (file directory (merge-pathnames "*.source" directory))
       (check-source (uiop:read-file-string file)))))
 
-(deftest print-reference-pair
-  (call-timed "print-reference-pair"
+(deftest print-reference-entry
+  (call-timed "print-reference-entry"
     (lambda ()
       (let* ((tree (reader:read-source "`#'eval"))
              (resolver (resolve:make-resolver tree "CL-USER"))

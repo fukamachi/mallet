@@ -80,8 +80,9 @@ expect_line 'unknown class var.lisp 1:0 no-eval warning old unknown-test-class'
 run_diff 0
 expect_line 'files 0'
 
-printf "(funcall #'eval x)\n" > message.lisp
-printf 'message.lisp\n' > list
+printf '%s\n' '(asdf:defsystem "message"' \
+    '  :perform (asdf:test-op (o c) (asdf::operate o c)))' > message.asd
+printf 'message.asd\n' > list
 run_diff 0
 expect_line 'message differences 1'
 

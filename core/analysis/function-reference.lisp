@@ -64,9 +64,9 @@
                (roles (gethash name *designator-roles*)))
           (when (and roles (common-lisp-form-p analysis head)
                      (global-function-p resolver head '("COMMON-LISP") name bindings))
-            (destructuring-bind (position &optional keyword-start keywords call-diagnostic-p) roles
+            (destructuring-bind (position &optional keyword-start keywords indirect-call-p) roles
               (when (designator-position-p analysis node arguments position keyword-start keywords)
-                (if call-diagnostic-p parent node)))))))))
+                (if indirect-call-p (values parent name) node)))))))))
 
 (defun symbol-designator-diagnostic (analysis resolver node packages name bindings)
   (let ((operand (first (node:node-children node))))
@@ -75,7 +75,8 @@
        (when (names-symbol-p resolver operand packages name)
          (designator-diagnostic analysis resolver node bindings)))
       ((global-function-p resolver operand packages name bindings)
-       (or (designator-diagnostic analysis resolver node bindings) node)))))
+       (multiple-value-bind (diagnostic via) (designator-diagnostic analysis resolver node bindings)
+         (values (or diagnostic node) via))))))
 
 (defun local-binding-operator (analysis resolver head)
   (when (and head (common-lisp-form-p analysis head))
@@ -97,14 +98,14 @@
       bindings))
 
 (defun find-function-references (tree resolver analysis package-names name)
-  "Return (reference . diagnostic) node pairs in source order for PACKAGE-NAMES and NAME."
+  "Return (reference diagnostic via) entries in source order. VIA is the indirect operator name or NIL."
   (check-type tree node:node)
   (check-type analysis hash-table)
   (check-type package-names list)
   (check-type name string)
   (let ((references nil))
-    (labels ((record (reference diagnostic)
-               (push (cons reference diagnostic) references))
+    (labels ((record (reference diagnostic &optional via)
+               (push (list reference diagnostic via) references))
              (visit-children (children bindings template-bindings)
                (dolist (child children)
                  (visit child bindings template-bindings)))
@@ -135,10 +136,10 @@
                    (t
                     (when (and (member kind '(:quote :function))
                                (common-lisp-form-p analysis node))
-                      (let ((diagnostic (symbol-designator-diagnostic
-                                         analysis resolver node package-names name bindings)))
+                      (multiple-value-bind (diagnostic via)
+                          (symbol-designator-diagnostic analysis resolver node package-names name bindings)
                         (when diagnostic
-                          (record node diagnostic))))
+                          (record node diagnostic via))))
                     (visit-children children bindings template-bindings))))))
       (visit tree nil nil))
     (nreverse references)))
