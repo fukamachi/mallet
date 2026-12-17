@@ -48,7 +48,7 @@ LC_ALL=C awk '
     heading {
         name = $0
         sub(/^[[:blank:]]*[0-9]+ ms /, "", name)
-        if (name == $0 || name !~ /^(spec\/[^/]+\/.+|[a-z][a-z0-9-]*)$/ || seen[name]++ ||
+        if (name == $0 || name !~ /^(spec\/[^\/]+\/.+|[a-z][a-z0-9-]*)$/ || seen[name]++ ||
             $1 + 0 > wall_ms || (count && $1 + 0 > previous)) invalid = 1
         previous = $1 + 0
         count++
