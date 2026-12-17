@@ -1,5 +1,6 @@
 (defpackage #:mallet/spec/rules
   (:use #:cl #:rove)
+  (:import-from #:mallet/core/rule/rule #:rule-name)
   (:import-from #:mallet/spec/file-cases #:do-file-cases #:source-marks)
   (:local-nicknames (#:lint #:mallet/core/engine/lint)
                     (#:rule-spec #:mallet/spec/rule)
@@ -16,6 +17,14 @@
   (let ((directory (merge-pathnames "spec/rules/" (asdf:system-source-directory "mallet/spec"))))
     (do-file-cases (file directory (merge-pathnames "*.source" directory))
       (check-built-in-source (uiop:read-file-string file) (pathname-name file) rules))))
+
+(deftest built-in-rule-names
+  (ok (equal (sort (remove-duplicates (mapcar #'rule-name (preset:built-in-rules))
+                                      :test #'string=)
+                   #'string<)
+             '("asdf-operate-in-perform" "missing-else" "missing-otherwise" "no-eval"
+               "no-ignore-errors" "progn-in-conditional" "redundant-progn"
+               "runtime-intern" "runtime-unintern" "wrong-otherwise"))))
 
 (deftest built-in-rule-cases
   (check-built-in-cases (preset:built-in-rules)))

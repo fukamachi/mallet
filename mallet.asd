@@ -227,9 +227,17 @@
    (:file "core/rules/runtime-unintern" :depends-on ("core/rule/api"))
    (:file "core/rules/no-ignore-errors" :depends-on ("core/rule/api"))
    (:file "core/rules/asdf-operate-in-perform" :depends-on ("core/rule/api"))
+   (:file "core/rules/missing-else" :depends-on ("core/rule/api"))
+   (:file "core/rules/progn-in-conditional" :depends-on ("core/rule/api"))
+   (:file "core/rules/redundant-progn" :depends-on ("core/rule/api"))
+   (:file "core/rules/missing-otherwise" :depends-on ("core/rule/api"))
+   (:file "core/rules/wrong-otherwise" :depends-on ("core/rule/api"))
    (:file "core/rules/preset"
     :depends-on ("core/rules/no-eval" "core/rules/runtime-intern" "core/rules/runtime-unintern"
-                 "core/rules/no-ignore-errors" "core/rules/asdf-operate-in-perform"))))
+                 "core/rules/no-ignore-errors" "core/rules/asdf-operate-in-perform"
+                 "core/rules/missing-else" "core/rules/progn-in-conditional"
+                 "core/rules/redundant-progn" "core/rules/missing-otherwise"
+                 "core/rules/wrong-otherwise"))))
 
 (defsystem "mallet/spec"
   :depends-on ("mallet/core" "rove")

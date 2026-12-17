@@ -55,7 +55,8 @@
     (load-system :inside)
     '(asdf:load-system :quoted))
   :description (asdf:load-system :outside))))))
-(progn (defsystem "wrapped"
+  (progn (defsystem "wrapped"
+; ^^^^^^^^^^^^^^^^^^^^^^^^^^^ redundant-progn warning: PROGN with a single body form is redundant
   :perform (test-op (o c)
     (asdf:load-system :inside)
     '(asdf:load-system :quoted))

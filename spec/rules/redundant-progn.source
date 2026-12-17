@@ -1,0 +1,17 @@
+  (progn a)
+; ^^^^^^^^^ redundant-progn warning: PROGN with a single body form is redundant
+  (defun f () (progn a))
+;             ^^^^^^^^^ redundant-progn warning: PROGN with a single body form is redundant
+  (let () (progn a))
+;         ^^^^^^^^^ redundant-progn warning: PROGN with a single body form is redundant
+  (cond (x (progn a)))
+;          ^^^^^^^^^ redundant-progn warning: PROGN with a single body form is redundant
+  (case x (otherwise (progn a)))
+;                    ^^^^^^^^^ redundant-progn warning: PROGN with a single body form is redundant
+(progn)
+(progn a b)
+`(progn ,@body)
+  (case x ((progn a) 1))
+; ^^^^^^^^^^^^^^^^^^^^^^ missing-otherwise warning: 'case' should have 'otherwise' clause
+'(progn a)
+(foo:progn a)

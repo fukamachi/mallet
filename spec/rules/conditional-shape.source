@@ -1,0 +1,27 @@
+  (if a b)
+; ^^^^^^^^ missing-else warning: Use 'when' or 'unless' instead of 'if' without else clause
+  (cl:if a b)
+; ^^^^^^^^^^^ missing-else warning: Use 'when' or 'unless' instead of 'if' without else clause
+(if a b c)
+(foo:if a b)
+'(if a b)
+  (if a (progn b c) d)
+; ^^^^^^^^^^^^^^^^^^^^ progn-in-conditional info: Use 'cond' instead of 'if' with bare 'progn'
+  (if a b (progn c d))
+; ^^^^^^^^^^^^^^^^^^^^ progn-in-conditional info: Use 'cond' instead of 'if' with bare 'progn'
+  (if a (progn b) (progn c))
+; ^^^^^^^^^^^^^^^^^^^^^^^^^^ progn-in-conditional info: Use 'cond' instead of 'if' with bare 'progn'
+;       ^^^^^^^^^ redundant-progn warning: PROGN with a single body form is redundant
+;                 ^^^^^^^^^ redundant-progn warning: PROGN with a single body form is redundant
+  (if a (progn b c))
+; ^^^^^^^^^^^^^^^^^^ missing-else warning: Use 'when' or 'unless' instead of 'if' without else clause
+; ^^^^^^^^^^^^^^^^^^ progn-in-conditional info: Use 'cond' instead of 'if' with bare 'progn'
+  (and a (progn b c))
+; ^^^^^^^^^^^^^^^^^^^ progn-in-conditional info: Use 'when' instead of 'and' with bare 'progn'
+  (or a b (progn c d))
+; ^^^^^^^^^^^^^^^^^^^^ progn-in-conditional info: Use 'unless' instead of 'or' with bare 'progn'
+(and (progn a b))
+(and (progn a b) c)
+(when a (progn b c))
+  (coalton-toplevel (lisp Object () (cl:if a b)))
+;                                   ^^^^^^^^^^^ missing-else warning: Use 'when' or 'unless' instead of 'if' without else clause

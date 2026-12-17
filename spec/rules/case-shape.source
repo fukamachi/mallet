@@ -1,0 +1,22 @@
+  (case x (1 a))
+; ^^^^^^^^^^^^^^ missing-otherwise warning: 'case' should have 'otherwise' clause
+  (case x)
+; ^^^^^^^^ missing-otherwise warning: 'case' should have 'otherwise' clause
+  (typecase x (integer a))
+; ^^^^^^^^^^^^^^^^^^^^^^^^ missing-otherwise warning: 'typecase' should have 'otherwise' clause
+  (case x (1 a) (t b))
+; ^^^^^^^^^^^^^^^^^^^^ missing-otherwise warning: Use 'otherwise' instead of 't' in 'case'
+  (cl:case x (t b) (otherwise c))
+; ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ missing-otherwise warning: Use 'otherwise' instead of 't' in 'case'
+  (typecase x (t b))
+; ^^^^^^^^^^^^^^^^^^ missing-otherwise warning: Use 'otherwise' instead of 't' in 'typecase'
+(case x (1 a) (otherwise b))
+(ecase x (1 a))
+(foo:case x (1 a))
+  (ecase x (1 a) (otherwise b))
+; ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ wrong-otherwise error: 'ecase' should not have 'otherwise' or 't' clause
+  (ecase x (t b))
+; ^^^^^^^^^^^^^^^ wrong-otherwise error: 'ecase' should not have 'otherwise' or 't' clause
+  (etypecase x (t b))
+; ^^^^^^^^^^^^^^^^^^^ wrong-otherwise error: 'etypecase' should not have 'otherwise' or 't' clause
+(case x (otherwise b))
