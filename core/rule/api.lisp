@@ -62,6 +62,12 @@
          ,expression))))
 
 (defmacro define-rule (name &rest clauses)
+  "Define NAME from CLAUSES. In messages and help for a function reference,
+?reference prints the source reference, for example #'cl:print.
+?via adds the indirect operator when present, for example \" via funcall\".
+?listed prints the first matching entry as written in the rule,
+for example \"cl:print\". Symbol entries use their lowercase home package
+and symbol name, for example \"common-lisp:print\"."
   (check-type name symbol)
   (let* ((options (clause-options clauses))
          (patterns (getf options :match))

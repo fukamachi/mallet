@@ -111,3 +111,58 @@
     (do-file-cases (file directory (merge-pathnames "*.code" directory))
       (ok (handler-case (progn (rule-spec::evaluate-rule-file file) nil)
             (rule:rule-error () t))))))
+
+(deftest listed-reference-spelling
+  (let ((source "(funcall #'cl:intern name)")
+         (rules (handler-case
+                    (rule:read-rules
+                     "(define-rule first-spelling
+                        (:function-reference common-lisp:intern CL:INTERN)
+                        (:severity :info)
+                        (:message \"?listed?via\")
+                        (:help \"?listed comes from ?reference\"))
+                      (define-rule second-spelling
+                        (:function-reference CL:INTERN)
+                        (:severity :info)
+                        (:message \"?listed?via\"))")
+                  (rule:rule-error () nil))))
+    (ok rules "Function references bind ?listed in messages and help")
+    (when rules
+      (let ((diagnostics (check-engine-source source "listed.lisp" rules)))
+        (ok (equal (mapcar #'rule:diagnostic-message diagnostics)
+                   '("common-lisp:intern via funcall" "CL:INTERN via funcall")))
+        (ok (string= (rule:diagnostic-help (first diagnostics))
+                     "common-lisp:intern comes from #'cl:intern"))))))
+
+(deftest listed-package-family
+  (let ((rules (rule:read-rules
+                "(define-rule first-family
+                   (:function-reference asdf/interface:operate asdf:operate)
+                   (:message \"?listed\") (:severity :info))
+                 (define-rule second-family
+                   (:function-reference asdf:operate)
+                   (:message \"?listed\") (:severity :info))")))
+    (ok (equal (mapcar #'rule:diagnostic-message
+                       (check-engine-source "(asdf:operate op system)" "family.lisp" rules))
+               '("asdf/interface:operate" "asdf:operate")))))
+
+(deftest listed-pattern-and-symbol
+  (let ((rule (symbol-value
+               (mallet/rule:define-rule example-listed
+                 (:match (cl:identity ?listed))
+                 (:function-reference cl:intern)
+                 (:message "?listed")
+                 (:severity :info)))))
+    (ok (equal (mapcar #'rule:diagnostic-message
+                       (check-engine-source "(identity name) (intern name)" "mixed.lisp" (list rule)))
+               '("name" "common-lisp:intern"))))
+  (ok (handler-case
+          (progn
+            (rule:read-rules
+             "(define-rule missing-listed
+                (:match (cl:identity _))
+                (:function-reference cl:intern)
+                (:message \"?listed\")
+                (:severity :info))")
+            nil)
+        (rule:rule-error () t))))

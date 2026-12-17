@@ -22,9 +22,10 @@
            #:invalid-rule #:alternative-binds-p #:*data-clause-keys* #:clause-arguments-p))
 (in-package #:mallet/core/rule/rule)
 
-(defstruct (function-reference (:constructor make-function-reference (packages name)))
+(defstruct (function-reference (:constructor make-function-reference (packages name spelling)))
   (packages nil :type list :read-only t)
-  (name "" :type string :read-only t))
+  (name "" :type string :read-only t)
+  (spelling "" :type string :read-only t))
 
 (defun function-reference (input)
   (check-type input (or symbol string))
@@ -33,7 +34,13 @@
                      (invalid-rule "Expected a qualified function name, got ~S" input)))))
     (unless (eq :symbol (pat:pattern-kind pattern))
       (invalid-rule "Expected a qualified function name, got ~S" input))
-    (make-function-reference (pat:pattern-packages pattern) (pat:pattern-value pattern))))
+    (make-function-reference
+     (pat:pattern-packages pattern)
+     (pat:pattern-value pattern)
+     (etypecase input
+       (string input)
+       (symbol (string-downcase
+                (concatenate 'string (package-name (symbol-package input)) ":" (symbol-name input))))))))
 
 (deftype rule-matcher ()
   '(or pat:pattern function-reference))
@@ -95,7 +102,9 @@
   (etypecase alternative
     (pat:pattern (pattern-binds-p alternative name test))
     (function-reference (or (funcall test name "?REFERENCE")
-                            (and template-p (funcall test name "?VIA"))))))
+                            (and template-p
+                                 (or (funcall test name "?VIA")
+                                     (funcall test name "?LISTED")))))))
 
 (defun require-capture (match name &key template-p)
   (unless (every (lambda (alternative) (alternative-binds-p alternative name #'string-equal template-p))
@@ -139,7 +148,7 @@
      (subseq source (node:node-start (first value)) (node:node-end (first (last value)))))
     (t (node:node-text value))))
 
-(defun render-template (template captures source via)
+(defun render-template (template captures source via listed)
   (when template
     (with-output-to-string (stream)
       (map-template template
@@ -148,6 +157,8 @@
                       (let ((binding (assoc name captures :test #'string-equal)))
                         (cond
                           (binding (write-string (capture-text (cdr binding) source) stream))
+                          ((and listed (string-equal name "?LISTED"))
+                           (write-string listed stream))
                           ((and via (string-equal name "?VIA"))
                            (write-string " via " stream)
                            (write-string (string-downcase via) stream)))))))))
@@ -239,7 +250,7 @@
      (string< (diagnostic-rule-name left) (diagnostic-rule-name right)))
     (t (string< (diagnostic-message left) (diagnostic-message right)))))
 
-(defun record-match (diagnostics rule target captures priority source via)
+(defun record-match (diagnostics rule target captures priority source via listed)
   (let* ((at (rule-at rule))
          (point (if at (captured-node (cdr (assoc at captures :test #'string-equal))) target))
          (start (node:node-start point))
@@ -250,21 +261,23 @@
       (setf (gethash span diagnostics)
             (cons priority (make-diagnostic
                             :rule-name (rule-name rule) :severity (rule-severity rule)
-                            :message (render-template (rule-message rule) captures source via)
-                            :help (render-template (rule-help rule) captures source via)
+                            :message (render-template (rule-message rule) captures source via listed)
+                            :help (render-template (rule-help rule) captures source via listed)
                             :start start :end end
                             :edits (when (rule-fix rule)
                                      (list (make-edit :start start :end end
                                                       :replacement (render-fix (rule-fix rule)
                                                                                captures source))))))))))
 
-(defun try-alternative (prepared rule node resolver analysis diagnostics priority source)
+(defun try-alternative (alternative prepared rule node resolver analysis diagnostics priority source)
   (multiple-value-bind (target match via)
       (match-at-node prepared node resolver analysis (rule-dialect rule))
     (when target
       (when (and (eligible-node-p rule node resolver analysis)
                  (or (not (rule-code-p rule)) (funcall (rule-when rule) match)))
-        (record-match diagnostics rule target (matcher:match-captures match) priority source via))
+        (record-match diagnostics rule target (matcher:match-captures match) priority source via
+                      (when (function-reference-p alternative)
+                        (function-reference-spelling alternative))))
       t)))
 
 (defun collected-diagnostics (table)
@@ -276,14 +289,16 @@
   (check-type analysis hash-table)
   (check-type path (or string pathname))
   (when (eligible-file-p rule (if (pathnamep path) (namestring path) path))
-    (let ((diagnostics (make-hash-table :test #'equal))
-          (source (node:node-text tree))
-          (prepared (mapcar (lambda (alternative) (prepare-matcher alternative tree resolver analysis))
-                            (alternatives (rule-match rule)))))
+    (let* ((diagnostics (make-hash-table :test #'equal))
+           (source (node:node-text tree))
+           (alternatives (alternatives (rule-match rule)))
+           (prepared (mapcar (lambda (alternative) (prepare-matcher alternative tree resolver analysis))
+                             alternatives)))
       (labels ((check-node (node)
-                 (loop for alternative in prepared
+                 (loop for alternative in alternatives
+                       for prepared-matcher in prepared
                        for priority from 0
-                       thereis (try-alternative alternative rule node resolver analysis
+                       thereis (try-alternative alternative prepared-matcher rule node resolver analysis
                                                 diagnostics priority source)))
                (visit (node)
                  (check-node node)

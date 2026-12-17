@@ -223,25 +223,28 @@
    (:file "core/engine/index" :depends-on ("core/rule/rule"))
    (:file "core/engine/traverse" :depends-on ("core/engine/index"))
    (:file "core/engine/lint" :depends-on ("core/engine/traverse"))
-   (:file "core/rules/no-eval" :depends-on ("core/rule/api"))
-   (:file "core/rules/runtime-intern" :depends-on ("core/rule/api"))
-   (:file "core/rules/runtime-unintern" :depends-on ("core/rule/api"))
-   (:file "core/rules/no-ignore-errors" :depends-on ("core/rule/api"))
-   (:file "core/rules/asdf-operate-in-perform" :depends-on ("core/rule/api"))
-   (:file "core/rules/missing-else" :depends-on ("core/rule/api"))
-   (:file "core/rules/progn-in-conditional" :depends-on ("core/rule/api"))
-   (:file "core/rules/redundant-progn" :depends-on ("core/rule/api"))
-   (:file "core/rules/missing-otherwise" :depends-on ("core/rule/api"))
-   (:file "core/rules/wrong-otherwise" :depends-on ("core/rule/api"))
-   (:file "core/rules/preset"
-    :depends-on ("core/rules/no-eval" "core/rules/runtime-intern" "core/rules/runtime-unintern"
-                 "core/rules/no-ignore-errors" "core/rules/asdf-operate-in-perform"
-                 "core/rules/missing-else" "core/rules/progn-in-conditional"
-                 "core/rules/redundant-progn" "core/rules/missing-otherwise"
-                 "core/rules/wrong-otherwise"))
+   (:module "core/rules" :depends-on ("core/rule/api")
+    :components
+    ((:file "preset")
+     (:static-file "no-eval.mallet.lisp")
+     (:static-file "runtime-intern.mallet.lisp")
+     (:static-file "runtime-unintern.mallet.lisp")
+     (:static-file "no-ignore-errors.mallet.lisp")
+     (:static-file "asdf-operate-in-perform.mallet.lisp")
+     (:static-file "missing-else.mallet.lisp")
+     (:static-file "progn-in-conditional.mallet.lisp")
+     (:static-file "redundant-progn.mallet.lisp")
+     (:static-file "missing-otherwise.mallet.lisp")
+     (:static-file "wrong-otherwise.mallet.lisp"))
+    :perform (load-op :after (operation component)
+               (declare (ignore operation))
+               (symbol-call :mallet/core/rules/preset :load-built-in-rules
+                            (loop for child in (component-children component)
+                                  when (typep child 'static-file)
+                                    collect (component-pathname child)))))
    (:file "core/app/text-format" :depends-on ("core/source/text" "core/rule/rule"))
    (:file "core/app/dev-lint" :depends-on ("core/app/text-format" "core/engine/lint"
-                                          "core/rules/preset"))))
+                                          "core/rules"))))
 
 (defsystem "mallet/spec"
   :depends-on ("mallet/core" "rove")
@@ -256,7 +259,7 @@
    (:file "spec/pattern" :depends-on ("spec/file-cases"))
    (:file "spec/rule" :depends-on ("spec/file-cases"))
    (:file "spec/engine" :depends-on ("spec/rule" "spec/file-cases"))
-   (:file "spec/rules" :depends-on ("spec/rule" "spec/file-cases"))
+   (:file "spec/rules" :depends-on ("spec/rule" "spec/file-cases" "spec/layer-check"))
    (:file "spec/expected-diff")))
 
 (defsystem "mallet/core-corpus-diff"

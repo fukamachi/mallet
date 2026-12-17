@@ -1,8 +1,12 @@
 (defpackage #:mallet/spec/rules
   (:use #:cl #:rove)
-  (:import-from #:mallet/core/rule/rule #:rule-name)
+  (:import-from #:mallet/core/rule/rule #:rule-name #:diagnostic-message)
+  (:import-from #:mallet/core/rules/preset #:*built-in-rules*)
   (:import-from #:mallet/spec/file-cases #:call-timed #:do-file-cases #:source-marks)
+  (:import-from #:mallet/spec/layer-check #:core-files #:form-operator #:tree-nodes)
   (:local-nicknames (#:lint #:mallet/core/engine/lint)
+                    (#:node #:mallet/core/syntax/node)
+                    (#:reader #:mallet/core/syntax/reader)
                     (#:rule-spec #:mallet/spec/rule)
                     (#:preset #:mallet/core/rules/preset)))
 (in-package #:mallet/spec/rules)
@@ -33,3 +37,174 @@
             (funcall #'cl:unintern s p)
             (apply #'cl:unintern args))"
          "runtime-intern-only" rules)))))
+
+(defparameter *built-in-rule-names*
+  '("no-eval" "runtime-intern" "runtime-unintern" "no-ignore-errors"
+    "asdf-operate-in-perform" "missing-else" "progn-in-conditional"
+    "redundant-progn" "missing-otherwise" "wrong-otherwise"))
+
+(deftest built-in-rule-files
+  (let ((directory (asdf:system-relative-pathname "mallet/core" "core/rules/")))
+    (ok (equal (sort (mapcar #'pathname-name
+                             (directory (merge-pathnames "*.mallet.lisp" directory)))
+                     #'string<)
+               (sort (mapcar (lambda (name) (concatenate 'string name ".mallet"))
+                             *built-in-rule-names*)
+                     #'string<)))
+    (dolist (name *built-in-rule-names*)
+      (let ((file (merge-pathnames (concatenate 'string name ".mallet.lisp") directory)))
+        (when (probe-file file)
+          (let ((rules (mallet/rule:read-rules (uiop:read-file-string file))))
+            (ok rules)
+            (ok (every (lambda (rule) (string= (rule-name rule) name)) rules))
+            (when (string= name "runtime-intern")
+              (ok (= 1 (length rules))))))))))
+
+(defun embedded-built-in-rule-p (text)
+  (and (find #\( text)
+       (loop for node in (tree-nodes (reader:read-source text))
+             for name = (second (node:node-children node))
+             thereis (and (equal (form-operator node) "DEFINE-RULE")
+                          name
+                          (member (node:node-name name) *built-in-rule-names*
+                                  :test #'string-equal)))))
+
+(defun source-forms (path)
+  (let ((*package* (find-package '#:mallet/spec/rules))
+        (*read-eval* nil)
+        (end (gensym)))
+    (with-open-file (stream path :external-format :utf-8)
+      (loop for form = (read stream nil end)
+            until (eq form end)
+            collect form))))
+
+(defun check-verbatim-rule-loader (path)
+  (let* ((loader (find-if (lambda (form)
+                           (and (consp form) (eq (first form) 'defun)
+                                (eq (second form) 'load-built-in-rules)))
+                         (source-forms path)))
+         (assignment (find-if (lambda (form)
+                               (and (consp form) (eq (first form) 'setf)
+                                    (eq (second form) '*built-in-rules*)))
+                             (cdddr loader))))
+    (ok (equal assignment
+               '(setf *built-in-rules*
+                      (loop for path in paths
+                            append (read-rules (uiop:read-file-string path :external-format :utf-8)))))
+        "The loader builds the preset directly from file text, without FORMAT")))
+
+(defun check-written-asdf-variants (path)
+  (let ((variants
+          (loop for form in (source-forms path)
+                collect (assoc :inside (cddr form))))
+        (expected '((:inside (asdf:defsystem _ _* :perform (:and ?inside (_ _ . _)) . _))
+                    (:inside ((:kind :keyword) _ _* :perform (:and ?inside (_ _ . _)) . _)))))
+    (ok (and (= (length variants) (length expected))
+             (every (lambda (variant) (member variant variants :test #'equal)) expected))
+        "Both ASDF :inside variants are written out")))
+
+;; structural-guard: PR #63 asks for rule text editable as Lisp without escaping or format directives.
+(deftest built-in-rule-source-structure
+  (call-timed "built-in-rule-source-structure"
+    (lambda ()
+      (let* ((root (asdf:system-source-directory "mallet/core"))
+             (core (merge-pathnames "core/" root)))
+        (dolist (file (core-files core))
+          (when (member (pathname-type file) '("lisp" "asd") :test #'string-equal)
+            (testing (enough-namestring file root)
+              (let* ((tree (reader:read-source (uiop:read-file-string file)))
+                     (nodes (tree-nodes tree)))
+                (ok (notany (lambda (node)
+                              (and (eq (node:node-kind node) :string)
+                                   (embedded-built-in-rule-p (node:node-value node))))
+                            nodes)
+                    "No Lisp string contains a built-in DEFINE-RULE")
+                (when (uiop:string-suffix-p (pathname-name file) ".mallet")
+                  (ok (every (lambda (form) (equal (form-operator form) "DEFINE-RULE"))
+                             (node:node-children tree))
+                      "Rule data consists of literal DEFINE-RULE forms"))))))
+        (check-verbatim-rule-loader (merge-pathnames "rules/preset.lisp" core))
+        (check-written-asdf-variants
+         (merge-pathnames "rules/asdf-operate-in-perform.mallet.lisp" core))))))
+
+(defun preset-component-form ()
+  (let ((*package* (find-package '#:asdf-user))
+        (*read-eval* nil))
+    (with-open-file (stream (asdf:system-source-file "mallet/core"))
+      (loop for form = (read stream nil)
+            while form
+            when (and (eq (first form) 'asdf:defsystem)
+                      (equal (second form) "mallet/core"))
+              return (find "core/rules" (getf (cddr form) :components)
+                           :key #'second :test #'equal)))))
+
+(defun write-preset-test-system (directory component)
+  (let ((options (copy-list (cddr component)))
+        (definition (merge-pathnames "mallet-preset-spec.asd" directory))
+        (root (asdf:system-source-directory "mallet/core")))
+    (remf options :depends-on)
+    (dolist (child (getf options :components))
+      (destructuring-bind (kind name) child
+        (let* ((relative (concatenate 'string "core/rules/" name
+                                      (if (eq kind :file) ".lisp" "")))
+               (destination (merge-pathnames relative directory)))
+          (ensure-directories-exist destination)
+          (uiop:copy-file (merge-pathnames relative root) destination))))
+    (with-open-file (stream definition :direction :output)
+      (write `(asdf:defsystem "mallet-preset-spec"
+                :depends-on ("mallet/core")
+                :components
+                (,(list* (first component) (second component) options)))
+             :stream stream :readably t))
+    definition))
+
+(defun stamp-rule-edit (path)
+  (multiple-value-bind (second minute hour day month year)
+      (decode-universal-time (+ (get-universal-time) 60) 0)
+    (declare (ignore second))
+    (uiop:run-program
+     (list "env" "TZ=UTC" "touch" "-t"
+           (format nil "~4,'0D~2,'0D~2,'0D~2,'0D~2,'0D" year month day hour minute)
+           (namestring path)))))
+
+(defun eval-diagnostic-messages ()
+  (mapcar #'diagnostic-message
+          (lint:lint "(eval form)" "example.lisp" (preset:built-in-rules))))
+
+(defun check-preset-reload (component)
+  (let* ((directory (uiop:ensure-directory-pathname
+                     (uiop:run-program '("mktemp" "-d") :output '(:string :stripped t))))
+         (file (merge-pathnames "core/rules/no-eval.mallet.lisp" directory))
+         (cwd (uiop:getcwd))
+         (*built-in-rules* nil))
+    (unwind-protect
+         (progn
+           (asdf:load-asd (write-preset-test-system directory component))
+           (asdf:load-system "mallet-preset-spec")
+           (ok (equal (eval-diagnostic-messages)
+                      '("Avoid using cl:eval at runtime for safety")))
+           (let ((original (uiop:read-file-string file)))
+             (with-open-file (stream file :direction :output :if-exists :supersede)
+               (let ((start (search "Avoid using" original)))
+                 (write-string original stream :end start)
+                 (write-string "Avoid calling" stream)
+                 (write-string original stream :start (+ start (length "Avoid using")))))
+             (stamp-rule-edit file))
+           (asdf:load-system "mallet-preset-spec")
+           (dolist (path (directory (merge-pathnames "core/rules/*.mallet.lisp" directory)))
+             (delete-file path))
+           (uiop:chdir directory)
+           (ok (equal (sort (remove-duplicates (mapcar #'rule-name (preset:built-in-rules))
+                                               :test #'equal)
+                            #'string<)
+                      (sort (copy-list *built-in-rule-names*) #'string<)))
+           (ok (equal (eval-diagnostic-messages)
+                      '("Avoid calling cl:eval at runtime for safety"))))
+      (uiop:chdir cwd)
+      (asdf:clear-system "mallet-preset-spec")
+      (uiop:delete-directory-tree directory :validate t))))
+
+(deftest built-in-rule-reload
+  (let ((component (preset-component-form)))
+    (ok component)
+    (when component (check-preset-reload component))))
