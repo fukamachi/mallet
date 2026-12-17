@@ -1,0 +1,7 @@
+(:pattern "(:kind :comment)" :packages-present t)
+  ;; top-level comment
+;;^^^^^^^^^^^^^^^^^^^^ m
+  (:ordinary
+    ;; nested comment
+;;  ^^^^^^^^^^^^^^^^^ m
+    :argument)

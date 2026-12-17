@@ -1,27 +1,12 @@
 (defpackage #:mallet/spec/reference
   (:use #:cl #:rove)
-  (:import-from #:mallet/spec/file-cases #:do-file-cases)
+  (:import-from #:mallet/spec/file-cases #:do-file-cases #:source-marks)
   (:local-nicknames (#:node #:mallet/core/syntax/node)
                     (#:reader #:mallet/core/syntax/reader)
                     (#:resolve #:mallet/core/analysis/symbol-resolve)
                     (#:region #:mallet/core/analysis/region)
                     (#:reference #:mallet/core/analysis/function-reference)))
 (in-package #:mallet/spec/reference)
-
-(defun source-marks (source)
-  (with-input-from-string (stream source)
-    (loop with target-start
-          for start = (file-position stream)
-          for line = (read-line stream nil)
-          while line
-          for caret = (position #\^ line)
-          when (and caret (position #\; line :end caret)
-                    (every (lambda (char) (find char '(#\Space #\Tab #\;)))
-                           (subseq line 0 caret)))
-            collect (let ((end (or (position #\Space line :start caret) (length line))))
-                      (list (string-trim " " (subseq line end))
-                            (+ target-start caret) (+ target-start end)))
-          else do (setf target-start start))))
 
 (defun reference-marks (name references)
   (loop for (reference . diagnostic) in references

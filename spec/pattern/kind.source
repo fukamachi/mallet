@@ -1,0 +1,5 @@
+(:pattern "(:and (:kind :symbol) (:kind :keyword))" :packages-present t)
+  :key
+;;^^^^ m
+  word
+  "word"

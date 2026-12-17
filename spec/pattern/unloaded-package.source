@@ -1,0 +1,4 @@
+(:pattern "never-loaded-pattern-package::call")
+  never-loaded-pattern-package:call
+;;^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ m
+  never-loaded-pattern-package:other

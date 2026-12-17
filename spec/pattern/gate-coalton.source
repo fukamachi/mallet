@@ -1,0 +1,6 @@
+(:pattern "(:tag)" :packages-present t :dialects (:common-lisp :coalton))
+  (coalton:coalton (:tag))
+;;                 ^^^^^^ m
+  (coalton-toplevel (:tag))
+;;                  ^^^^^^ m
+  '(:tag)

@@ -1,7 +1,7 @@
 (defpackage #:mallet/core/analysis/symbol-resolve
   (:use #:cl)
   (:local-nicknames (#:node #:mallet/core/syntax/node))
-  (:export #:make-resolver #:names-symbol-p #:common-lisp-external-names))
+  (:export #:make-resolver #:names-symbol-p #:common-lisp-external-names #:symbol-prefix))
 (in-package #:mallet/core/analysis/symbol-resolve)
 
 (defparameter *common-lisp-externals*

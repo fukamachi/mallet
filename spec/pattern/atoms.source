@@ -1,0 +1,17 @@
+(:pattern "(:and (:or :ok \"value\" 7 cl:if) ?item)" :packages-present t)
+  :ok
+;;^^^ m
+;;^^^ m/?ITEM
+  "value"
+;;^^^^^^^ m
+;;^^^^^^^ m/?ITEM
+  7
+;;^ m
+;;^ m/?ITEM
+  common-lisp:if
+;;^^^^^^^^^^^^^^ m
+;;^^^^^^^^^^^^^^ m/?ITEM
+  :other
+  "other"
+  7.0
+  cl:when

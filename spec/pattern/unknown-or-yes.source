@@ -1,0 +1,6 @@
+(:pattern "(:or (:tag _) (:and (:kind :list) ?fallback))" :packages-present t)
+  (:tag #+feature x)
+;;^^^^^^^^^^^^^^^^^^ m
+;;^^^^^^^^^^^^^^^^^^ m/?FALLBACK
+  (:tag 1)
+;;^^^^^^^^ m
