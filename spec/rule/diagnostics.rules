@@ -1,4 +1,4 @@
-(define-rule CALLS
+(define-rule calls
   (:function-reference "cl:eval")
   (:match (cl:eval ?reference))
   (:message "Saw ?Reference?")
@@ -6,40 +6,40 @@
   (:severity :warning)
   (:dialect :coalton :common-lisp)
   (:files "diag?ostics" "unused*"))
-(define-rule ARGUMENTS
+(define-rule arguments
   (:match (cl:list . ?args))
   (:message "Arguments [?ARGS]")
   (:severity :info))
-(define-rule POINT
+(define-rule point
   (:match (?head . ?rest))
   (:inside (cl:locally . _))
   (:at ?head)
   (:message "Head ?head")
   (:severity :error)
   (:files "diag*"))
-(define-rule EXCLUDED
+(define-rule excluded
   (:match (cl:list . _))
   (:message "Excluded")
   (:severity :error)
   (:files "elsewhere" "dir/*"))
-(define-rule MALLET-RULE-INTERN-PROBE
+(define-rule mallet-rule-intern-probe
   (:match (cl-user::mallet-rule-intern-probe :mallet-rule-intern-probe
            mallet-missing-rule-package:mallet-rule-intern-probe))
   (:message "Intern probe")
   (:severity :info))
-(define-rule PRIORITY
+(define-rule priority
   (:match (cl:eval (:and ?point ?detail))
           (cl:list (cl:eval ?point) ?detail))
   (:at ?point)
   (:message "Priority ?detail")
   (:inside (cl:identity . _))
   (:severity :info))
-(define-rule LIST-SPAN
+(define-rule list-span
   (:match (cl:values . ?args))
   (:at ?args)
   (:message "First argument")
   (:severity :info))
-(define-rule MULTILINE
+(define-rule multiline
   (:match (cl:identity . _))
   (:message "Multiline")
   (:severity :info))

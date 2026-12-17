@@ -1,19 +1,19 @@
   (eval x)
-;;^^^^^^^^ CALLS warning: Saw x? | Check x.
+;;^^^^^^^^ calls warning: Saw x? | Check x.
   (funcall #'eval x)
-;;^^^^^^^^^^^^^^^^^^ CALLS warning: Saw #'eval? | Check #'eval.
+;;^^^^^^^^^^^^^^^^^^ calls warning: Saw #'eval? | Check #'eval.
   (list a  b)
-;;^^^^^^^^^^^ ARGUMENTS info: Arguments [a  b]
+;;^^^^^^^^^^^ arguments info: Arguments [a  b]
   (list)
-;;^^^^^^ ARGUMENTS info: Arguments []
+;;^^^^^^ arguments info: Arguments []
   (locally
     (car x))
-;;   ^^^ POINT error: Head car
+;;   ^^^ point error: Head car
   (identity
-;;^^^^^^^^^ MULTILINE info: Multiline
+;;^^^^^^^^^ multiline info: Multiline
     (list (eval x) y))
-;;        ^^^^^^^^ CALLS warning: Saw x? | Check x.
-;;              ^ PRIORITY info: Priority x
-;;  ^^^^^^^^^^^^^^^^^ ARGUMENTS info: Arguments [(eval x) y]
+;;        ^^^^^^^^ calls warning: Saw x? | Check x.
+;;              ^ priority info: Priority x
+;;  ^^^^^^^^^^^^^^^^^ arguments info: Arguments [(eval x) y]
   (values 42 43)
-;;        ^^ LIST-SPAN info: First argument
+;;        ^^ list-span info: First argument

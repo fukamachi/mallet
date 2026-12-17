@@ -217,7 +217,8 @@
    (:file "core/rule/pattern" :depends-on ("core/syntax/reader" "core/analysis/symbol-resolve"))
    (:file "core/rule/match" :depends-on ("core/rule/pattern" "core/analysis/region"))
    (:file "core/rule/rule" :depends-on ("core/rule/match" "core/analysis/function-reference"
-                                      "core/analysis/region" "core/syntax/reader"))))
+                                      "core/analysis/region" "core/syntax/reader"))
+   (:file "core/rule/api" :depends-on ("core/rule/rule"))))
 
 (defsystem "mallet/spec"
   :depends-on ("mallet/core" "rove")

@@ -8,9 +8,11 @@
 
 (defun package-layer (name)
   (let ((prefix "MALLET/CORE/"))
-    (when (uiop:string-prefix-p prefix name)
-      (let ((end (position #\/ name :start (length prefix))))
-        (position (subseq name (length prefix) end) *layers* :test #'string-equal)))))
+    (cond
+      ((string= name "MALLET/RULE") (position "rule" *layers* :test #'equal))
+      ((uiop:string-prefix-p prefix name)
+       (let ((end (position #\/ name :start (length prefix))))
+         (position (subseq name (length prefix) end) *layers* :test #'string-equal))))))
 
 (defun eclector-package-p (name)
   (and name (or (string= name "ECLECTOR") (uiop:string-prefix-p "ECLECTOR." name))))
@@ -54,8 +56,10 @@
         for operator = (form-operator node)
         when (and (equal operator "IN-PACKAGE") (second (node:node-children node)))
           collect (list (package-designator (second (node:node-children node))) :in-package)
-        when (member operator '("DEFPACKAGE" "DEFINE-PACKAGE") :test #'equal)
-          append (loop for entry in (cddr (node:node-children node))
+        when (and (member operator '("DEFPACKAGE" "DEFINE-PACKAGE") :test #'equal)
+                  (second (node:node-children node)))
+          collect (list (package-designator (second (node:node-children node))) :definition)
+          and append (loop for entry in (cddr (node:node-children node))
                        for option = (feature-operand entry)
                        for parts = (mapcar #'feature-operand (node:node-children option))
                        for kind = (and parts (package-designator (first parts)))
@@ -122,6 +126,7 @@
   (let* ((directories (pathname-directory (pathname path)))
          (layer (and (equal (second directories) "core")
                      (position (third directories) *layers* :test #'equal)))
+         (rules-file (and layer (equal (nth layer *layers*) "rules")))
          (reader-file (string= path "core/syntax/reader.lisp"))
          (problems nil))
     (unless layer
@@ -135,8 +140,12 @@
         (flet ((check-package (name)
                  (when name
                    (let ((target (package-layer name)))
-                     (when (and layer target (< layer target))
-                       (pushnew (list :higher-layer name) problems :test #'equal)))
+                     (cond
+                       ((and rules-file (not (string= name "MALLET/RULE"))
+                             (or (string= name "MALLET") (uiop:string-prefix-p "MALLET/" name)))
+                        (pushnew (list :non-public-rule-package name) problems :test #'equal))
+                       ((and layer target (< layer target))
+                        (pushnew (list :higher-layer name) problems :test #'equal))))
                    (when (and (eclector-package-p name) (not reader-file))
                      (pushnew (list :eclector name) problems :test #'equal)))))
           (dolist (reference references)
@@ -183,6 +192,15 @@
                  ("core/source/a.lisp" "(defpackage #:a (:local-nicknames (#:n #:mallet/core/syntax/node)))"
                   (:higher-layer))
                  ("core/source/a.lisp" "|Mallet/Core/Syntax/Node|:make-node" (:higher-layer))
+                 ("core/source/a.lisp" "mallet/rule:make-rule" (:higher-layer))
+                 ("core/syntax/a.lisp" "(defpackage #:a (:import-from #:mallet/rule #:pattern))"
+                  (:higher-layer))
+                 ("core/analysis/a.lisp" "(defpackage #:a (:local-nicknames (#:r #:mallet/rule)))"
+                  (:higher-layer))
+                 ("core/rules/a.lisp" "mallet/core/rule/rule:make-rule" (:non-public-rule-package))
+                 ("core/rules/a.lisp" "(defpackage #:a (:use #:cl #:mallet/rule))" nil)
+                 ("core/rule/api.lisp" "(defpackage #:mallet/rule (:use #:cl))
+                   (in-package #:mallet/rule)" nil)
                  ("core/syntax/node.lisp" "Eclector.Reader:interpret-symbol" (:eclector))
                  ("core/syntax/node.lisp"
                   "(defpackage #:a (:shadowing-import-from #:eclector.reader #:interpret-symbol))"

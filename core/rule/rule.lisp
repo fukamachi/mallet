@@ -5,14 +5,17 @@
                     (#:pat #:mallet/core/rule/pattern)
                     (#:matcher #:mallet/core/rule/match)
                     (#:reference #:mallet/core/analysis/function-reference))
+  (:import-from #:mallet/core/rule/match #:make-match)
   (:export #:make-rule #:rule #:rule-name #:rule-match #:rule-message #:rule-help
            #:rule-severity #:rule-dialect #:rule-files #:rule-inside #:rule-not-inside #:rule-at
+           #:rule-code-p
            #:function-reference #:function-reference-name #:function-reference-packages
            #:any-of #:any-of-matchers
-           #:diagnostic #:diagnostic-rule-name #:diagnostic-severity #:diagnostic-message
+           #:diagnostic #:make-diagnostic #:diagnostic-rule-name #:diagnostic-severity #:diagnostic-message
            #:diagnostic-help #:diagnostic-start #:diagnostic-end #:diagnostic-edits
            #:edit #:make-edit #:edit-start #:edit-end #:edit-replacement
-           #:run-rule #:rule-error #:read-rules))
+           #:run-rule #:rule-error #:read-rules
+           #:invalid-rule #:alternative-binds-p #:*data-clause-keys* #:clause-arguments-p))
 (in-package #:mallet/core/rule/rule)
 
 (define-condition rule-error (error)
@@ -58,7 +61,11 @@
   (files nil :type list :read-only t)
   (inside nil :type (or null pat:pattern) :read-only t)
   (not-inside nil :type (or null pat:pattern) :read-only t)
-  (at nil :type (or null string) :read-only t))
+  (at nil :type (or null string) :read-only t)
+  (when nil :type (or null function) :read-only t))
+
+(defun rule-code-p (rule)
+  (not (null (rule-when rule))))
 
 (defstruct diagnostic
   (rule-name "" :type string :read-only t)
@@ -91,28 +98,31 @@
            (setf start end)
         finally (funcall write-text template start (length template))))
 
-(defun pattern-binds-p (pattern name)
+(defun pattern-binds-p (pattern name test)
   (let ((parts (pat:pattern-parts pattern))
         (tail (pat:pattern-tail pattern)))
     (case (pat:pattern-kind pattern)
-      (:capture (string-equal name (pat:pattern-value pattern)))
+      (:capture (funcall test name (pat:pattern-value pattern)))
       ((:not :none) nil)
-      (:or (every (lambda (part) (pattern-binds-p part name)) parts))
-      (otherwise (or (and tail (pattern-binds-p tail name))
-                     (some (lambda (part) (pattern-binds-p part name)) parts))))))
+      (:or (every (lambda (part) (pattern-binds-p part name test)) parts))
+      (otherwise (or (and tail (pattern-binds-p tail name test))
+                     (some (lambda (part) (pattern-binds-p part name test)) parts))))))
 
 (defun alternatives (match)
   (if (typep match 'any-of) (any-of-matchers match) (list match)))
 
+(defun alternative-binds-p (alternative name test)
+  (etypecase alternative
+    (pat:pattern (pattern-binds-p alternative name test))
+    (function-reference (funcall test name "?REFERENCE"))))
+
 (defun require-capture (match name)
-  (dolist (alternative (alternatives match))
-    (unless (etypecase alternative
-              (pat:pattern (pattern-binds-p alternative name))
-              (function-reference (string-equal name "?reference")))
-      (invalid-rule "A match alternative does not bind ~A" name))))
+  (unless (every (lambda (alternative) (alternative-binds-p alternative name #'string-equal))
+                 (alternatives match))
+    (invalid-rule "A match alternative does not bind ~A" name)))
 
 (defun make-rule (&key name match message help severity (dialect '(:common-lisp))
-                       files inside not-inside at)
+                       files inside not-inside at when)
   (check-type name string)
   (check-type match (or rule-matcher any-of))
   (check-type message string)
@@ -123,6 +133,7 @@
   (check-type inside (or null pat:pattern))
   (check-type not-inside (or null pat:pattern))
   (check-type at (or string symbol))
+  (check-type when (or null function))
   (let ((at (when at (string at))))
     (flet ((check-capture (name) (require-capture match name))
            (skip-text (string start end) (declare (ignore string start end))))
@@ -130,7 +141,7 @@
       (when help (map-template help #'skip-text #'check-capture))
       (when at (check-capture at)))
     (%make-rule :name name :match match :message message :help help :severity severity
-                :dialect dialect :files files :inside inside :not-inside not-inside :at at)))
+                :dialect dialect :files files :inside inside :not-inside not-inside :at at :when when)))
 
 (defun captured-node (value)
   (if (listp value) (first value) value))
@@ -212,10 +223,11 @@
   (etypecase prepared
     (pat:pattern
      (let ((match (matcher:match prepared node resolver analysis dialects)))
-       (when match (values node (matcher:match-captures match)))))
+       (when match (values node match))))
     (hash-table
      (let ((diagnostic (gethash node prepared)))
-       (when diagnostic (values diagnostic (list (cons "?reference" node))))))))
+       (when diagnostic
+         (values diagnostic (make-match (list (cons "?REFERENCE" node)))))))))
 
 (defun diagnostic-before-p (left right)
   (let ((left-start (diagnostic-start left))
@@ -252,11 +264,14 @@
       (labels ((check-node (node)
                  (loop for alternative in prepared
                        for priority from 0
-                       do (multiple-value-bind (target captures)
+                       do (multiple-value-bind (target match)
                               (match-at-node alternative node resolver analysis (rule-dialect rule))
                             (when target
-                              (when (eligible-node-p rule node resolver analysis)
-                                (record-match diagnostics rule target captures priority source))
+                              (when (and (eligible-node-p rule node resolver analysis)
+                                         (or (not (rule-code-p rule))
+                                             (funcall (rule-when rule) match)))
+                                (record-match diagnostics rule target
+                                              (matcher:match-captures match) priority source))
                               (return)))))
                (visit (node)
                  (check-node node)
@@ -298,18 +313,22 @@
      (:string (node:node-value node))
      (otherwise (invalid-rule "Expected a function name, got ~A" (node:node-text node))))))
 
+(defparameter *data-clause-keys*
+  '(:match :function-reference :message :help :severity :dialect :files :inside :not-inside :at))
+
+(defun clause-arguments-p (key arguments)
+  (or (member key '(:dialect :files))
+      (and arguments (or (member key '(:match :function-reference))
+                         (null (rest arguments))))))
+
 (defun data-clause-key (clause)
   (let ((key (when (eq :list (node:node-kind clause))
-               (data-keyword (first (node:node-children clause))
-                             '(:match :function-reference :message :help :severity :dialect
-                               :files :inside :not-inside :at)))))
+               (data-keyword (first (node:node-children clause)) *data-clause-keys*))))
     (or key (invalid-rule "Unknown rule clause ~A" (node:node-text clause)))))
 
 (defun data-clause-value (key clause)
   (let ((arguments (rest (node:node-children clause))))
-    (unless (or (member key '(:dialect :files))
-                (and arguments (or (member key '(:match :function-reference))
-                                   (null (rest arguments)))))
+    (unless (clause-arguments-p key arguments)
       (invalid-rule "Wrong number of arguments in ~A" (node:node-text clause)))
     (case key
       (:match (mapcar #'data-pattern arguments))
@@ -342,7 +361,7 @@
         (invalid-rule "Expected matchers, a message and a severity in ~A" (node:node-text form)))
       (remf options :function-reference)
       (setf (getf options :match) (apply #'any-of matchers))
-      (apply #'make-rule :name (data-value name :symbol) options))))
+      (apply #'make-rule :name (string-downcase (data-value name :symbol)) options))))
 
 (defun read-rules (text)
   (check-type text string)

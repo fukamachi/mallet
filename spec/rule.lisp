@@ -44,14 +44,15 @@
 
 (deftest rule-cases
   (let ((directory (rule-directory)))
-    (do-file-cases (file directory (merge-pathnames "*.source" directory))
+    (do-file-cases (file directory (merge-pathnames "*.rules" directory))
       (let ((packages (list-all-packages))
-            (rules (rule:read-rules (uiop:read-file-string (make-pathname :type "rules" :defaults file))))
+            (rules (rule:read-rules (uiop:read-file-string file)))
             (probe "MALLET-RULE-INTERN-PROBE"))
         (ok (null (find-symbol probe "CL-USER")))
         (ok (null (find-symbol probe "KEYWORD")))
         (ok (null (set-exclusive-or packages (list-all-packages))))
-        (check-rule-source (uiop:read-file-string file) rules (pathname-name file))))))
+        (check-rule-source (uiop:read-file-string (make-pathname :type "source" :defaults file))
+                           rules (pathname-name file))))))
 
 (deftest invalid-rules
   (with-open-file (stream (merge-pathnames "invalid-rules" (rule-directory)))
@@ -62,3 +63,59 @@
                    (pat:pattern-error () t)
                    (rule:rule-error () t))
                  (format nil "invalid-rules line ~D ~A" line text)))))
+
+(defun evaluate-rule-file (file &key check-expansion)
+  (let ((*package* (make-package (symbol-name (gensym "RULE-SPEC-"))
+                                 :use '("CL" "MALLET/RULE")))
+        (*read-eval* nil))
+    (unwind-protect
+         (with-open-file (stream file)
+           (loop for form = (read stream nil stream)
+                 until (eq form stream)
+                 collect (progn
+                           (when check-expansion
+                             (destructuring-bind (operator name constructor) (macroexpand-1 form)
+                               (ok (eq operator 'defparameter))
+                               (ok (eq name (second form)))
+                               (ok (equal (subseq constructor 0 3)
+                                          (list 'rule:make-rule :name
+                                                (string-downcase (symbol-name name)))))))
+                           (symbol-value (funcall (compile nil `(lambda () ,form)))))))
+      (delete-package *package*))))
+
+(defun diagnostic-record (diagnostic)
+  (list (rule:diagnostic-start diagnostic) (rule:diagnostic-end diagnostic)
+        (rule:diagnostic-rule-name diagnostic) (rule:diagnostic-severity diagnostic)
+        (rule:diagnostic-message diagnostic) (rule:diagnostic-help diagnostic)
+        (rule:diagnostic-edits diagnostic)))
+
+(defun file-diagnostics (file rules)
+  (let* ((source (uiop:read-file-string (make-pathname :type "source" :defaults file)))
+         (tree (reader:read-source source))
+         (resolver (resolve:make-resolver tree "CL-USER"))
+         (analysis (region:analyze-regions tree resolver :common-lisp)))
+    (loop for rule in rules
+          collect (mapcar #'diagnostic-record
+                          (rule:run-rule rule tree resolver analysis (pathname-name file))))))
+
+(deftest rule-spellings
+  (let ((directory (rule-directory))
+        (eligible 0))
+    (do-file-cases (file directory (merge-pathnames "*.rules" directory))
+      (let* ((text (uiop:read-file-string file))
+             (data (rule:read-rules text)))
+        (when (uiop:string-prefix-p ";; Only packages present in the spec image." text)
+          (incf eligible)
+          (let ((code (evaluate-rule-file file :check-expansion t)))
+            (ok (equal (file-diagnostics file data) (file-diagnostics file code)))))
+        (ok (notany #'rule:rule-code-p data))))
+    (ok (plusp eligible))))
+
+(deftest code-rule-cases
+  (let ((directory (rule-directory)))
+    (do-file-cases (file directory (merge-pathnames "*.code-rules" directory))
+      (let ((rules (evaluate-rule-file file)))
+        (ok rules)
+        (ok (every #'rule:rule-code-p rules))
+        (check-rule-source (uiop:read-file-string (make-pathname :type "source" :defaults file))
+                           rules (pathname-name file))))))

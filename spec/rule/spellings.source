@@ -1,0 +1,10 @@
+  (eval x)
+;;^^^^^^^^ calls warning: Saw x? | Check x.
+  #'eval
+;;^^^^^^ calls warning: Saw #'eval? | Check #'eval.
+(progn
+  (list one)
+;       ^^^ argument-head info: Argument one
+  (values two)
+;         ^^^ argument-head info: Argument two
+  (locally (list three)))

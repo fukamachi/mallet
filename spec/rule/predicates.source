@@ -1,0 +1,15 @@
+  (list keep extra)
+;;^^^^^^^^^^^^^^^^^ list-args info: Kept keep extra
+  (values keep)
+;;^^^^^^^^^^^^^ list-args info: Kept keep
+  (list skip)
+  (values)
+  (list)
+;;^^^^^^ empty info: Empty
+  (identity skip)
+  (identity keep)
+;;^^^^^^^^^^^^^^^ shared info: Shared
+  (print keep stream)
+;;^^^^^^^^^^^^^^^^^^^ shared info: Shared
+  #'eval
+;;^^^^^^ reference info: Reference
