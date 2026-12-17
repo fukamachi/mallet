@@ -1,7 +1,8 @@
 (defpackage #:mallet/core/analysis/symbol-resolve
   (:use #:cl)
   (:local-nicknames (#:node #:mallet/core/syntax/node))
-  (:export #:make-resolver #:names-symbol-p #:common-lisp-external-names #:symbol-prefix))
+  (:export #:make-resolver #:names-symbol-p #:common-lisp-external-names #:symbol-prefix
+           #:coalton-common-lisp-export-p))
 (in-package #:mallet/core/analysis/symbol-resolve)
 
 (defparameter *common-lisp-externals*
@@ -13,6 +14,15 @@
   (sort (loop for name being the hash-keys of *common-lisp-externals*
               collect (copy-seq name))
         #'string<))
+
+;; COMMON-LISP names exported in Coalton's src/package.lisp (Quicklisp 2026-01-01).
+(defun coalton-common-lisp-export-p (name)
+  (member name '("=" "AND" "ASSERT" "BIT" "BOOLEAN" "BREAK" "CATCH" "CHAR" "COND" "CONS"
+                 "CONTINUE" "DECLARE" "DEFMACRO" "DEFPACKAGE" "DO" "DOUBLE-FLOAT" "IF"
+                 "IN-PACKAGE" "INLINE" "INTEGER" "LET" "LIST" "LOOP" "MAKE-LIST" "NIL" "OR"
+                 "PROGN" "RETURN" "SINGLE-FLOAT" "SOME" "STRING" "THE" "THROW" "TYPE-OF"
+                 "UNLESS" "WHEN")
+          :test #'equal))
 
 (defstruct package-definition
   (options nil :type list)
@@ -145,7 +155,10 @@
       ((null uses) (if (some #'common-lisp-p targets) :no :unknown))
       ((some (lambda (package)
                (and (target-package-p package targets)
-                    (if (common-lisp-p package) standard-p (not standard-p))))
+                    (cond
+                      ((common-lisp-p package) standard-p)
+                      ((not standard-p) t)
+                      ((equal package "COALTON") (coalton-common-lisp-export-p name)))))
              uses)
        :yes)
       (t :unknown))))

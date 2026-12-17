@@ -1,0 +1,26 @@
+(:pattern "(cl:if _ _ _)" :dialects (:common-lisp :coalton))
+(defpackage #:p (:use #:coalton #:coalton-prelude))
+(in-package #:p)
+(coalton-toplevel
+  (define x (if a b c))
+;;          ^^^^^^^^^^ m
+  (define y (coalton:if a b c))
+;;          ^^^^^^^^^^^^^^^^^^ m
+  (define z (foo:if a b c))
+  (define short (if a b))
+  (define long (if a b c d))
+  (define escaped (lisp Boolean () (if a b c))))
+(if a b c)
+
+(defpackage #:shadowed (:use #:cl) (:shadow #:if))
+(in-package #:shadowed)
+(if a b c)
+ (cl:if a b c)
+;^^^^^^^^^^^^^ m
+
+(defpackage #:cl-only (:use #:cl))
+(in-package #:cl-only)
+(coalton-toplevel
+  (define x (coalton:if a b c)))
+;;          ^^^^^^^^^^^^^^^^^^ m
+(coalton:if a b c)
