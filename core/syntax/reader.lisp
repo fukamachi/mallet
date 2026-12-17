@@ -30,6 +30,10 @@
   (declare (ignore stream internp))
   (feature:make-symbol-token package name))
 
+(defmethod reader:find-character ((client client) (designator string))
+  (or (call-next-method)
+      (name-char designator)))
+
 (defun raw-package-marker (text start end)
   (loop with escaped = nil
         for index from start below end

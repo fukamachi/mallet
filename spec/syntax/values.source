@@ -1,1 +1,1 @@
-"a\"b" #\Space #\) 10 -3/4 1.5 #xFF #C(1 2)
+"a\"b" #\Space #\) 10 -3/4 1.5 #xFF #C(1 2) #\not_a_character_name #\hiragana_letter_a #\u2602 #\Esc

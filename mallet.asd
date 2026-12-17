@@ -258,3 +258,8 @@
    (:file "spec/engine" :depends-on ("spec/rule" "spec/file-cases"))
    (:file "spec/rules" :depends-on ("spec/rule" "spec/file-cases"))
    (:file "spec/expected-diff")))
+
+(defsystem "mallet/core-corpus-diff"
+  :depends-on ("mallet" "mallet/core")
+  :components
+  ((:file "tools/corpus-diff")))

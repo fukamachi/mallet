@@ -25,3 +25,4 @@ qlot exec sbcl --noinform --non-interactive \
 ./bin/mallet --fail-on info core spec
 
 sh tests/core-lint-test.sh
+sh tests/core-corpus-diff-test.sh

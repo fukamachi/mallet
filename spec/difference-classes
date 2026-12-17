@@ -1,2 +1,14 @@
 suppression: The new core does not yet honor suppression comments or mallet:suppress-next declarations that the old engine honors.
 unqualified-unintern: The new runtime-intern rule recognizes an unqualified call to COMMON-LISP:UNINTERN, a spelling the old runtime-intern rule missed.
+eval-variable-designator: The old no-eval rule treats the bare variable EVAL in FUNCALL or APPLY as a reference to COMMON-LISP:EVAL.
+eval-function-reference: The new no-eval rule recognizes a function designator for COMMON-LISP:EVAL in a known designator position outside FUNCALL and APPLY.
+backquote-template-form: The new region analysis checks lists in backquoted templates as forms, including generated IF and PROGN forms the old rules missed.
+cond-test-form: The new core checks the test form at the head of a COND clause, which the old recursive walk stepped into without checking the test itself.
+custom-reader-dispatch: For Iterate's project-defined #L syntax, the old reader consumes the operand as an unknown-dispatch placeholder, while the new reader recovers from the unknown dispatch and resumes with subsequent text.
+inherited-alexandria-symbol: The new runtime-intern rule resolves unqualified FORMAT-SYMBOL, MAKE-KEYWORD and SYMBOLICATE inherited through :USE of ALEXANDRIA, which the old resolver required to be qualified or explicitly imported.
+old-read-eval-recovery: The old reader discarded source during recovery from disabled #. read-time evaluation, while the new reader retains the read-eval syntax without evaluating it.
+package-mutation: The new resolver treats unqualified COMMON-LISP names after a top-level IMPORT or USE-PACKAGE as uncertain, while the old rule checks the spelling.
+quoted-data: The new region analysis treats the contents of quoted data as data, where the old recursive rule matched list heads by spelling.
+reader-conditional-ambiguity: The new core skips diagnostics when a reader conditional obscures the form or an operand needed by the match, while the old reader presents selected conditional code as ordinary forms.
+unqualified-intern: The new runtime-intern rule recognizes unqualified COMMON-LISP:INTERN, which the old rule missed without explicit import information.
+unquote-inside-quote: The new region analysis checks active comma operands inside a quote nested in a backquote, where the old recursive rule stops at the quote.
