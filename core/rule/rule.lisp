@@ -6,7 +6,8 @@
                     (#:matcher #:mallet/core/rule/match)
                     (#:fix #:mallet/core/rule/template)
                     (#:reference #:mallet/core/analysis/function-reference)
-                    (#:project #:mallet/core/analysis/project))
+                    (#:project #:mallet/core/analysis/project)
+                    (#:lambdas #:mallet/core/analysis/lambda-list))
   (:import-from #:mallet/core/rule/match #:make-match)
   (:import-from #:mallet/core/rule/template #:rule-error #:invalid-rule #:map-template)
   (:export #:make-rule #:rule #:rule-name #:rule-match #:rule-message #:rule-help
@@ -14,7 +15,7 @@
            #:rule-code-p #:rule-category #:rule-option #:with-rule-options
            #:rule-project-index #:exported-symbol-p #:test-package-p
            #:function-reference #:function-reference-name #:function-reference-packages
-           #:any-of #:any-of-matchers
+           #:lambda-list #:lambda-list-matcher #:any-of #:any-of-matchers
            #:diagnostic #:make-diagnostic #:diagnostic-rule-name #:diagnostic-severity #:diagnostic-message
            #:diagnostic-help #:diagnostic-start #:diagnostic-end #:diagnostic-edits
            #:edit #:make-edit #:edit-start #:edit-end #:edit-replacement #:edit-template-captures
@@ -44,15 +45,29 @@
        (symbol (string-downcase
                 (concatenate 'string (package-name (symbol-package input)) ":" (symbol-name input))))))))
 
+(defstruct (lambda-list-matcher (:constructor make-lambda-list (keywords include-destructuring-p)))
+  (keywords nil :type list :read-only t)
+  (include-destructuring-p nil :type boolean :read-only t))
+
+(defun lambda-list (keywords &optional context)
+  "Match lambda lists containing all KEYWORDS. Pass :INCLUDING-DESTRUCTURING
+to include DESTRUCTURING-BIND lambda lists."
+  (unless (and (consp keywords) (proper-list-p keywords)
+               (every (lambda (name) (and (stringp name) (uiop:string-prefix-p "&" name)))
+                      keywords)
+               (member context '(nil :including-destructuring)))
+    (invalid-rule "Expected lambda-list keyword names and optional :INCLUDING-DESTRUCTURING"))
+  (make-lambda-list (mapcar #'string-upcase keywords) (not (null context))))
+
 (deftype rule-matcher ()
-  '(or pat:pattern function-reference))
+  '(or pat:pattern function-reference lambda-list-matcher))
 
 (defstruct (any-of (:constructor make-any-of (matchers)))
   (matchers nil :type list :read-only t))
 
 (defun any-of (&rest matchers)
   (unless (and matchers (every (lambda (matcher) (typep matcher 'rule-matcher)) matchers))
-    (invalid-rule "Expected one or more patterns or function-reference matchers"))
+    (invalid-rule "Expected one or more rule matchers"))
   (make-any-of matchers))
 
 (deftype rule-severity ()
@@ -194,6 +209,9 @@
 (defun alternative-binds-p (alternative name test &optional template-p)
   (etypecase alternative
     (pat:pattern (pattern-binds-p alternative name test))
+    (lambda-list-matcher
+     (or (funcall test name "?LAMBDA-LIST")
+         (and template-p (funcall test name "?CONTEXT"))))
     (function-reference (or (funcall test name "?REFERENCE")
                             (and template-p
                                  (or (funcall test name "?VIA")
@@ -248,6 +266,7 @@ Set PROJECT-INDEX to T to query project facts from WHEN."
 (defun capture-text (value source)
   (cond
     ((null value) "")
+    ((stringp value) value)
     ((listp value)
      (subseq source (node:node-start (first value)) (node:node-end (first (last value)))))
     (t (node:node-text value))))
@@ -345,23 +364,47 @@ Set PROJECT-INDEX to T to query project facts from WHEN."
         (name (subseq path (1+ (or (position #\/ path :from-end t) -1)))))
     (or (null files) (some (lambda (glob) (glob-matches-p glob name)) files))))
 
-(defun prepare-matcher (alternative tree resolver analysis)
+(defun reference-key (matcher)
+  (cons (function-reference-name matcher)
+        (delete-duplicates (sort (copy-list (function-reference-packages matcher)) #'string<)
+                           :test #'equal)))
+
+(defun reference-table (matcher tree resolver analysis)
+  (let ((references (make-hash-table :test #'eq)))
+    (loop for entry in (reference:find-function-references
+                        tree resolver analysis (function-reference-packages matcher)
+                        (function-reference-name matcher))
+          do (setf (gethash (first entry) references) (rest entry)))
+    references))
+
+(defun prepare-matcher (alternative tree resolver analysis cache)
   (etypecase alternative
+    (lambda-list-matcher
+     (or (gethash :lambda-list cache)
+         (setf (gethash :lambda-list cache) (lambdas:build-table tree resolver analysis))))
     (pat:pattern alternative)
     (function-reference
-     (let ((references (make-hash-table :test #'eq)))
-       (loop for entry in (reference:find-function-references
-                           tree resolver analysis (function-reference-packages alternative)
-                           (function-reference-name alternative))
-             do (setf (gethash (first entry) references) (rest entry)))
-       references))))
+     (let ((key (reference-key alternative)))
+       (or (gethash key cache)
+           (setf (gethash key cache) (reference-table alternative tree resolver analysis)))))))
 
-(defun match-at-node (prepared node resolver analysis dialects)
-  (etypecase prepared
+(defun match-lambda-list (matcher table node dialects)
+  (let ((entry (gethash node table)))
+    (when (and entry (member :common-lisp dialects)
+               (or (lambda-list-matcher-include-destructuring-p matcher)
+                   (not (string= "destructuring-bind" (lambdas:entry-context entry))))
+               (subsetp (lambda-list-matcher-keywords matcher) (lambdas:entry-symbols entry)
+                        :test #'string-equal))
+      (values node (make-match (list (cons "?LAMBDA-LIST" node)
+                                     (cons "?CONTEXT" (lambdas:entry-context entry))))))))
+
+(defun match-at-node (alternative prepared node resolver analysis dialects)
+  (etypecase alternative
     (pat:pattern
      (let ((match (matcher:match prepared node resolver analysis dialects)))
        (when match (values node match))))
-    (hash-table
+    (lambda-list-matcher (match-lambda-list alternative prepared node dialects))
+    (function-reference
      (destructuring-bind (&optional diagnostic via) (gethash node prepared)
        (when diagnostic
          (values diagnostic (make-match (list (cons "?REFERENCE" node))) via))))))
@@ -415,7 +458,7 @@ Set PROJECT-INDEX to T to query project facts from WHEN."
 (defun try-alternative (alternative prepared rule node resolver analysis diagnostics priority source
                          project-index)
   (multiple-value-bind (target match via)
-      (match-at-node prepared node resolver analysis (rule-dialect rule))
+      (match-at-node alternative prepared node resolver analysis (rule-dialect rule))
     (when target
       (when (and (eligible-node-p rule node resolver analysis)
                  (predicate-accepts-p rule match project-index))
@@ -436,7 +479,9 @@ Set PROJECT-INDEX to T to query project facts from WHEN."
     (let* ((diagnostics (make-hash-table :test #'equal))
            (source (node:node-text tree))
            (alternatives (alternatives (rule-match rule)))
-           (prepared (mapcar (lambda (alternative) (prepare-matcher alternative tree resolver analysis))
+           (cache (make-hash-table :test #'equal))
+           (prepared (mapcar (lambda (alternative)
+                               (prepare-matcher alternative tree resolver analysis cache))
                              alternatives)))
       (labels ((check-node (node)
                  (loop for alternative in alternatives
@@ -484,12 +529,16 @@ Set PROJECT-INDEX to T to query project facts from WHEN."
      (otherwise (invalid-rule "Expected a function name, got ~A" (node:node-text node))))))
 
 (defparameter *data-clause-keys*
-  '(:match :function-reference :message :help :severity :category :options :dialect :files :inside :not-inside :at :fix))
+  '(:match :function-reference :lambda-list :message :help :severity :category
+    :options :dialect :files :inside :not-inside :at :fix))
 
 (defun clause-arguments-p (key arguments)
   (or (member key '(:dialect :files :options))
-      (and arguments (or (member key '(:match :function-reference))
-                         (null (rest arguments))))))
+      (and arguments
+           (case key
+             ((:match :function-reference) t)
+             (:lambda-list (null (cddr arguments)))
+             (otherwise (null (rest arguments)))))))
 
 (defun data-clause-key (clause)
   (let ((key (when (eq :list (node:node-kind clause))
@@ -525,6 +574,11 @@ Set PROJECT-INDEX to T to query project facts from WHEN."
     (case key
       (:match (mapcar #'data-pattern arguments))
       (:function-reference (mapcar #'data-reference arguments))
+      (:lambda-list
+       (let ((keywords (data-option-literal (first arguments) comment-ends)))
+         (list (lambda-list keywords
+                            (when (second arguments)
+                              (data-choice (second arguments) '(:including-destructuring)))))))
       ((:message :help) (data-value (first arguments) :string))
       (:category (data-choice (first arguments)
                               '(:correctness :suspicious :cleanliness :style :practice :format :metrics)))
@@ -552,10 +606,12 @@ Set PROJECT-INDEX to T to query project facts from WHEN."
                  (equal "DEFINE-RULE" (node:node-name head)))
       (invalid-rule "Expected a define-rule form, got ~A" (node:node-text form)))
     (let* ((options (data-rule-options clauses comment-ends))
-           (matchers (append (getf options :match) (getf options :function-reference))))
+           (matchers (append (getf options :match) (getf options :function-reference)
+                             (getf options :lambda-list))))
       (unless (and matchers (getf options :message) (getf options :severity))
         (invalid-rule "Expected matchers, a message and a severity in ~A" (node:node-text form)))
       (remf options :function-reference)
+      (remf options :lambda-list)
       (setf (getf options :match) (apply #'any-of matchers))
       (apply #'make-rule :name (string-downcase (data-value name :symbol)) options))))
 

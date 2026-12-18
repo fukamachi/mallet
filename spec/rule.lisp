@@ -8,13 +8,16 @@
                     (#:rule #:mallet/core/rule/rule)))
 (in-package #:mallet/spec/rule)
 
-(defun expected-diagnostic (mark)
+(defun expected-diagnostic (mark &key (compare-message t))
   (destructuring-bind (label start end) mark
     (let* ((space (position #\Space label))
-           (colon (position #\: label :start space))
-           (help (search " | " label :start2 colon)))
-      (list start end (subseq label 0 space) (subseq label (1+ space) colon)
-            (subseq label (+ colon 2) help) (when help (subseq label (+ help 3)))))))
+           (colon (when compare-message (position #\: label :start space)))
+           (location (list start end (subseq label 0 space) (subseq label (1+ space) colon))))
+      (if compare-message
+          (let ((help (search " | " label :start2 colon)))
+            (append location
+                    (list (subseq label (+ colon 2) help) (when help (subseq label (+ help 3))))))
+          location))))
 
 (defun diagnostic-edit-records (diagnostic)
   (mapcar (lambda (edit)

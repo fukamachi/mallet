@@ -3,7 +3,8 @@
   (:local-nicknames (#:node #:mallet/core/syntax/node)
                     (#:resolve #:mallet/core/analysis/symbol-resolve)
                     (#:shape #:mallet/core/analysis/shape))
-  (:export #:form-roles #:part-roles #:layout-hint))
+  (:export #:form-roles #:part-roles #:layout-hint #:cl-head-p
+           #:method-lambda-list))
 (in-package #:mallet/core/analysis/cl-shapes)
 
 (defparameter *form-shapes*
@@ -77,17 +78,20 @@
 (defun cl-head-p (resolver node name)
   (and node (eq :yes (resolve:names-symbol-p resolver node '("COMMON-LISP") name))))
 
+(defun method-lambda-list (resolver arguments)
+  (check-type arguments list)
+  (loop for argument in arguments
+        for operand = (shape:operand-node argument)
+        when (and operand (or (eq (node:node-kind operand) :list)
+                              (cl-head-p resolver operand "NIL")))
+          return argument))
+
 (defun method-roles (resolver arguments)
-  (loop with lambda-list-p = nil
+  (loop with lambda-list = (method-lambda-list resolver (mapcar #'first arguments))
         for group in arguments
-        for operand = (shape:operand-node (first group))
-        collect (cond
-                  ((and (not lambda-list-p) operand
-                        (or (eq (node:node-kind operand) :list)
-                            (cl-head-p resolver operand "NIL")))
-                   (setf lambda-list-p t)
-                   :method-lambda)
-                  (t :form))))
+        collect (if (and lambda-list (eq (first group) lambda-list))
+                    :method-lambda
+                    :form)))
 
 (defun struct-roles (arguments)
   (let ((first-slot (shape:operand-node (first (second arguments)))))

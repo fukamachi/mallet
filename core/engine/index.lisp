@@ -14,10 +14,10 @@
   priority
   order)
 
-(defstruct (rule-index (:constructor make-rule-index (heads fallback references)))
+(defstruct (rule-index (:constructor make-rule-index (heads fallback node-buckets)))
   heads
   fallback
-  references)
+  node-buckets)
 
 (defun symbol-head-names (pattern)
   (case (pat:pattern-kind pattern)
@@ -32,35 +32,22 @@
     (let ((head (first (pat:pattern-parts pattern))))
       (when head (symbol-head-names head)))))
 
-(defun reference-key (matcher)
-  (cons (rule:function-reference-name matcher)
-        (delete-duplicates (sort (copy-list (rule:function-reference-packages matcher)) #'string<)
-                           :test #'equal)))
-
-(defun cached-reference (matcher cache tree resolver analysis)
-  (let ((key (reference-key matcher)))
-    (or (gethash key cache)
-        (setf (gethash key cache) (rule:prepare-matcher matcher tree resolver analysis)))))
-
 (defun restore-bucket-order (table)
   (maphash (lambda (key bucket) (setf (gethash key table) (nreverse bucket))) table)
   table)
 
 (defun build-index (rules tree resolver analysis)
   (let ((heads (make-hash-table :test #'equal))
-        (references (make-hash-table :test #'eq))
-        (reference-cache (make-hash-table :test #'equal))
+        (node-buckets (make-hash-table :test #'eq))
+        (analysis-cache (make-hash-table :test #'equal))
         (fallback nil)
         (order 0))
     (dolist (rule rules)
       (loop for matcher in (rule:alternatives (rule:rule-match rule))
             for priority from 0
             for candidate = (make-candidate rule matcher
-                                            (etypecase matcher
-                                              (pat:pattern matcher)
-                                              (rule:function-reference
-                                               (cached-reference matcher reference-cache
-                                                                 tree resolver analysis)))
+                                            (rule:prepare-matcher matcher tree resolver analysis
+                                                                  analysis-cache)
                                             priority (incf order))
             do (etypecase matcher
                  (pat:pattern
@@ -68,13 +55,13 @@
                     (cond
                       (names (dolist (name names) (push candidate (gethash name heads))))
                       (t (push candidate fallback)))))
-                 (rule:function-reference
+                 ((or rule:function-reference rule:lambda-list-matcher)
                   (maphash (lambda (node target)
                              (declare (ignore target))
-                             (push candidate (gethash node references)))
+                             (push candidate (gethash node node-buckets)))
                            (candidate-prepared candidate))))))
     (make-rule-index (restore-bucket-order heads) (nreverse fallback)
-                     (restore-bucket-order references))))
+                     (restore-bucket-order node-buckets))))
 
 (defun node-head-name (node)
   (when (eq :list (node:node-kind node))
@@ -94,4 +81,4 @@
   (merge-candidates
    (merge-candidates (gethash (node-head-name node) (rule-index-heads index))
                      (rule-index-fallback index))
-   (gethash node (rule-index-references index))))
+   (gethash node (rule-index-node-buckets index))))

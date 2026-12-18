@@ -24,3 +24,8 @@
   (:when (string= (node-text ?reference) "#'eval"))
   (:message "Reference")
   (:severity :info))
+(define-rule LAMBDA-KEYS
+  (:lambda-list ("&key") :including-destructuring)
+  (:when (search " keep" (node-text ?lambda-list)))
+  (:message "[context=?context]")
+  (:severity :info))

@@ -11,19 +11,23 @@
                     (#:node #:mallet/core/syntax/node)
                     (#:reader #:mallet/core/syntax/reader)
                     (#:rule-spec #:mallet/spec/rule)
-                    (#:preset #:mallet/core/rules/preset)))
+                    (#:preset #:mallet/core/rules/preset)
+                    (#:lambdas #:mallet/core/analysis/lambda-list)))
 (in-package #:mallet/spec/rules)
 
-(defun check-built-in-source (source path rules)
-  (let ((expected (mapcar #'rule-spec::expected-diagnostic (source-marks source)))
+(defun check-built-in-source (source path rules &key (compare-message t))
+  (let ((expected (loop for mark in (source-marks source)
+                        collect (rule-spec::expected-diagnostic mark :compare-message compare-message)))
         (actual (loop for diagnostic in (lint:lint source path rules)
-                      collect (rule-spec::diagnostic-mark diagnostic source))))
+                      for mark = (rule-spec::diagnostic-mark diagnostic source)
+                      collect (if compare-message mark (subseq mark 0 4)))))
     (ok (equal expected actual) (format nil "Expected ~S, observed ~S" expected actual))))
 
 (defun check-built-in-cases (rules)
   (let ((directory (merge-pathnames "spec/rules/" (asdf:system-source-directory "mallet/spec"))))
     (do-file-cases (file directory (merge-pathnames "*.source" directory))
-      (check-built-in-source (uiop:read-file-string file) (pathname-name file) rules))))
+      (check-built-in-source (uiop:read-file-string file) (pathname-name file) rules
+                             :compare-message (not (string= (pathname-name file) "lambda-lists"))))))
 
 (deftest built-in-rule-cases
   (check-built-in-cases (preset:built-in-rules)))
@@ -90,7 +94,8 @@
 (defparameter *built-in-rule-names*
   '("no-eval" "runtime-intern" "runtime-unintern" "no-ignore-errors"
     "asdf-operate-in-perform" "missing-else" "progn-in-conditional"
-    "redundant-progn" "missing-otherwise" "wrong-otherwise"))
+    "redundant-progn" "missing-otherwise" "wrong-otherwise"
+    "mixed-optional-and-key" "no-allow-other-keys"))
 
 (deftest built-in-rule-files
   (let ((directory (asdf:system-relative-pathname "mallet/core" "core/rules/")))
@@ -108,6 +113,27 @@
             (ok (every (lambda (rule) (string= (rule-name rule) name)) rules))
             (when (string= name "runtime-intern")
               (ok (= 1 (length rules))))))))))
+
+(deftest lambda-list-table-built-on-demand
+  (let* ((builder 'lambdas:build-table)
+         (build-table (fdefinition builder))
+         (mixed (preset:find-built-in-rules "mixed-optional-and-key"))
+         (allow (preset:find-built-in-rules "no-allow-other-keys"))
+         (other (preset:find-built-in-rules "missing-else"))
+         (source "(defun f (&optional x &key y &allow-other-keys))")
+         (builds 0))
+    (unwind-protect
+         (progn
+           (setf (fdefinition builder)
+                 (lambda (tree resolver analysis)
+                   (incf builds)
+                   (funcall build-table tree resolver analysis)))
+           (dolist (rules (list other mixed allow (append mixed allow)))
+             (setf builds 0)
+             (ok (= (if (eq rules other) 0 (length rules))
+                    (length (lint:lint source "lambda-list.lisp" rules))))
+             (ok (= (if (eq rules other) 0 1) builds))))
+      (setf (fdefinition builder) build-table))))
 
 (defun embedded-built-in-rule-p (text)
   (and (find #\( text)
@@ -268,7 +294,9 @@
                    ("progn-in-conditional" :style :info)
                    ("redundant-progn" :style :warning)
                    ("missing-otherwise" :style :warning)
-                   ("wrong-otherwise" :correctness :error)))
+                   ("wrong-otherwise" :correctness :error)
+                   ("mixed-optional-and-key" :correctness :error)
+                   ("no-allow-other-keys" :practice :warning)))
     (destructuring-bind (name category severity &optional alias) entry
       (multiple-value-bind (instances alias-p) (preset:find-built-in-rules name)
         (let ((expected (remove name (preset:built-in-rules) :key #'rule-name :test-not #'string=)))
@@ -283,4 +311,4 @@
                                      (muffle-warning condition))))
               (ok (equal (list expected t)
                          (multiple-value-list (preset:find-built-in-rules alias))))))))))
-  (ok (equal '(nil nil) (multiple-value-list (preset:find-built-in-rules :allow-other-keys)))))
+  (ok (equal '(nil nil) (multiple-value-list (preset:find-built-in-rules :no-such-rule)))))

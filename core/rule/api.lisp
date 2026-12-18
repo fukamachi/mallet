@@ -3,7 +3,7 @@
   (:local-nicknames (#:rule #:mallet/core/rule/rule))
   (:import-from #:mallet/core/rule/rule
                 #:make-rule #:rule-name #:rule-category #:rule-severity #:rule-option #:with-rule-options
-                #:function-reference #:any-of #:read-rules #:run-rule #:rule-error
+                #:function-reference #:lambda-list #:any-of #:read-rules #:run-rule #:rule-error
                 #:exported-symbol-p #:test-package-p
                 #:diagnostic #:make-diagnostic #:diagnostic-rule-name #:diagnostic-severity
                 #:diagnostic-message #:diagnostic-help #:diagnostic-start #:diagnostic-end
@@ -14,7 +14,7 @@
   (:import-from #:mallet/core/syntax/node
                 #:node-kind #:node-start #:node-end #:node-text #:node-name #:node-value
                 #:node-children #:node-parent)
-  (:export #:make-rule #:define-rule #:pattern #:function-reference #:any-of #:template
+  (:export #:make-rule #:define-rule #:pattern #:function-reference #:lambda-list #:any-of #:template
            #:capture #:read-rules #:run-rule #:exported-symbol-p #:test-package-p
            #:rule-name #:rule-category #:rule-severity #:rule-option #:with-rule-options
            #:node-kind #:node-start #:node-end #:node-text #:node-name #:node-value
@@ -61,12 +61,14 @@
                          (char= (char name 0) #\?))
                 (list form))))))
 
-(defun predicate-form (expression name patterns references project-index)
+(defun predicate-form (expression name patterns references lambda-lists project-index)
   (let* ((alternatives (append (mapcar #'pattern patterns)
-                               (mapcar #'function-reference references)))
+                               (mapcar #'function-reference references)
+                               (when lambda-lists (list (apply #'lambda-list lambda-lists)))))
+         (package (or (symbol-package name) *package*))
          (symbols (append (mapcan #'capture-symbols patterns)
-                          (when references
-                            (list (intern "?REFERENCE" (or (symbol-package name) *package*))))))
+                          (when references (list (intern "?REFERENCE" package)))
+                          (when lambda-lists (list (intern "?LAMBDA-LIST" package)))))
          (match (gensym "MATCH"))
          (bindings (loop for symbol in (remove-duplicates symbols)
                          when (every (lambda (alternative)
@@ -90,23 +92,30 @@ In messages and help for a function reference,
 ?via adds the indirect operator when present, for example \" via funcall\".
 ?listed prints the first matching entry as written in the rule,
 for example \"cl:print\". Symbol entries use their lowercase home package
-and symbol name, for example \"common-lisp:print\"."
+and symbol name, for example \"common-lisp:print\".
+A (:LAMBDA-LIST keywords [context]) clause uses LAMBDA-LIST and binds
+?lambda-list to the syntax node. In messages and help, ?context names
+the defining form."
   (check-type name symbol)
   (let* ((options (clause-options clauses))
          (patterns (getf options :match))
          (references (getf options :function-reference))
+         (lambda-lists (getf options :lambda-list))
          (matchers (append (loop for form in patterns collect `(pattern ',form))
-                           (loop for reference in references collect `(function-reference ',reference)))))
+                           (loop for reference in references collect `(function-reference ',reference))
+                           (when lambda-lists
+                             (list `(lambda-list ',(first lambda-lists) ,@(rest lambda-lists)))))))
     (unless (and matchers (getf options :message) (getf options :severity))
       (rule:invalid-rule "Expected matchers, a message and a severity in ~S" name))
     `(defparameter ,name
        (make-rule :name ,(string-downcase (symbol-name name))
                   :match ,(if (rest matchers) `(any-of ,@matchers) (first matchers))
                   ,@(loop for (key arguments) on options by #'cddr
-                          unless (member key '(:match :function-reference))
+                          unless (member key '(:match :function-reference :lambda-list))
                             append (list key
                                          (case key
-                                           (:when (predicate-form (first arguments) name patterns references
+                                           (:when (predicate-form (first arguments) name patterns
+                                                                  references lambda-lists
                                                                   (first (getf options :project-index))))
                                            ((:inside :not-inside) `(pattern ',(first arguments)))
                                            ((:dialect :files :options) `',arguments)

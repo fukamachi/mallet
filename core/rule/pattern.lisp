@@ -3,6 +3,7 @@
   (:local-nicknames (#:node #:mallet/core/syntax/node)
                     (#:reader #:mallet/core/syntax/reader)
                     (#:resolve #:mallet/core/analysis/symbol-resolve))
+  (:import-from #:mallet/core/syntax/node #:dotted-list-dot #:tree-comment-ends)
   (:export #:pattern #:pattern-kind #:pattern-value #:pattern-parts #:pattern-tail
            #:pattern-packages #:pattern-error #:pattern-error-form
            #:dotted-list-dot #:tree-comment-ends))
@@ -86,17 +87,6 @@
            (print-pattern (pattern-tail pattern) stream))
          (write-char #\) stream))))))
 
-(defun dotted-list-dot (children comment-ends)
-  (let ((last (first (last children))))
-    (when (and last (rest children))
-      (multiple-value-bind (gap newlines) (node:node-text-before last)
-        (declare (ignore newlines))
-        (loop with start = (- (node:node-start last) (length gap))
-              for index from 0 below (length gap)
-              for end = (gethash (+ start index) comment-ends)
-              if end do (setf index (- end start 1))
-              else when (char= (char gap index) #\.) return (+ start index))))))
-
 (defun normalize-node (node comment-ends)
   (case (node:node-kind node)
     (:symbol
@@ -116,12 +106,6 @@
          (setf (cdr (last parts 2)) (make-dotted-tail (first (last parts)))))
        parts))
     (otherwise node)))
-
-(defun tree-comment-ends (tree)
-  (let ((ends (make-hash-table)))
-    (dolist (comment (node:tree-comments tree))
-      (setf (gethash (node:node-start comment) ends) (node:node-end comment)))
-    ends))
 
 (defun normalize-text (input)
   (multiple-value-bind (tree problems) (reader:read-source input)

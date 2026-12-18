@@ -6,7 +6,7 @@
            #:node-children #:node-text #:node-prefix #:node-marker #:node-name #:node-value
            #:tree-comments #:node-comment-placement #:node-comment-attachment
            #:node-prefix-end #:node-close-start #:node-start-column #:node-text-before
-           #:node-text-before-close #:node-feature-condition))
+           #:node-text-before-close #:node-feature-condition #:dotted-list-dot #:tree-comment-ends))
 (in-package #:mallet/core/syntax/node)
 
 (defstruct (node (:constructor %make-node)
@@ -119,3 +119,20 @@
   (when (node-close-start node)
     (let ((last (first (last (node-children node)))))
       (spacing node (if last (node-end last) (node-prefix-end node)) (node-close-start node)))))
+
+(defun dotted-list-dot (children comment-ends)
+  (let ((last (first (last children))))
+    (when (and last (rest children))
+      (multiple-value-bind (gap newlines) (node-text-before last)
+        (declare (ignore newlines))
+        (loop with start = (- (node-start last) (length gap))
+              for index from 0 below (length gap)
+              for end = (gethash (+ start index) comment-ends)
+              if end do (setf index (- end start 1))
+              else when (char= (char gap index) #\.) return (+ start index))))))
+
+(defun tree-comment-ends (tree)
+  (let ((ends (make-hash-table)))
+    (dolist (comment (tree-comments tree))
+      (setf (gethash (node-start comment) ends) (node-end comment)))
+    ends))
