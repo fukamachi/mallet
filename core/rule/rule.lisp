@@ -15,7 +15,7 @@
            #:any-of #:any-of-matchers
            #:diagnostic #:make-diagnostic #:diagnostic-rule-name #:diagnostic-severity #:diagnostic-message
            #:diagnostic-help #:diagnostic-start #:diagnostic-end #:diagnostic-edits
-           #:edit #:make-edit #:edit-start #:edit-end #:edit-replacement
+           #:edit #:make-edit #:edit-start #:edit-end #:edit-replacement #:edit-template-captures
            #:run-rule #:rule-error #:read-rules
            #:alternatives #:eligible-file-p #:prepare-matcher #:try-alternative
            #:collected-diagnostics #:diagnostic-before-p
@@ -83,7 +83,8 @@
 (defstruct edit
   (start 0 :type (integer 0) :read-only t)
   (end 0 :type (integer 0) :read-only t)
-  (replacement "" :type string :read-only t))
+  (replacement "" :type string :read-only t)
+  (template-captures nil :type (or null vector) :read-only t))
 
 (defun pattern-binds-p (pattern name test)
   (let ((parts (pat:pattern-parts pattern))
@@ -163,16 +164,38 @@
                            (write-string " via " stream)
                            (write-string (string-downcase via) stream)))))))))
 
+(defun capture-spans (value start)
+  (let* ((nodes (if (listp value) value (list value)))
+         (origin (node:node-start (first nodes))))
+    (loop with previous = origin
+          for node in nodes
+          for from = (node:node-start node)
+          for to = (node:node-end node)
+          when (< previous from)
+            collect (list (+ start (- previous origin)) (+ start (- from origin)) previous)
+          collect (list (+ start (- from origin)) (+ start (- to origin)) from)
+          do (setf previous to))))
+
 (defun render-fix (fix captures source)
-  (with-output-to-string (stream)
-    (dolist (part (fix:fix-template-parts fix))
-      (etypecase part
-        (string (write-string part stream))
-        (fix:template-capture
-         (let ((value (cdr (assoc (fix:template-capture-name part) captures :test #'string-equal))))
-           (when (and value (fix:template-capture-splice-p part))
-             (write-char #\Space stream))
-           (write-string (capture-text value source) stream)))))))
+  (let ((spans nil))
+    (values
+     (with-output-to-string (stream)
+       (dolist (part (fix:fix-template-parts fix))
+         (etypecase part
+           (string (write-string part stream))
+           (fix:template-capture
+            (let ((value (cdr (assoc (fix:template-capture-name part) captures
+                                     :test #'string-equal))))
+              (when value
+                (when (fix:template-capture-splice-p part)
+                  (write-char #\Space stream))
+                (setf spans (nreconc (capture-spans value (file-position stream)) spans))
+                (write-string (capture-text value source) stream)))))))
+     (coerce (nreverse spans) 'vector))))
+
+(defun template-edit (start end fix captures source)
+  (multiple-value-bind (replacement spans) (render-fix fix captures source)
+    (make-edit :start start :end end :replacement replacement :template-captures spans)))
 
 (defun within-node-p (node container)
   (loop for current = node then (node:node-parent current)
@@ -265,9 +288,8 @@
                             :help (render-template (rule-help rule) captures source via listed)
                             :start start :end end
                             :edits (when (rule-fix rule)
-                                     (list (make-edit :start start :end end
-                                                      :replacement (render-fix (rule-fix rule)
-                                                                               captures source))))))))))
+                                     (list (template-edit start end (rule-fix rule)
+                                                          captures source)))))))))
 
 (defun try-alternative (alternative prepared rule node resolver analysis diagnostics priority source)
   (multiple-value-bind (target match via)

@@ -1,0 +1,7 @@
+(cond (good (foo a ; inside
+              b))
+      (t other))
+(let ((x 1))
+     (strange x)
+  (cond (good x)
+        (t other)))

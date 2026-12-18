@@ -1,0 +1,2 @@
+(when ready (data a	b))
+(when ready "a	b")

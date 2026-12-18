@@ -1,0 +1,9 @@
+(if good
+    (foo a ; inside
+      b)
+    other)
+(let ((x 1))
+     (strange x)
+  (if good
+      x
+      other))

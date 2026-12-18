@@ -1,0 +1,2 @@
+(define-rule probe (:match (cl:progn ?x)) (:message "probe") (:severity :info) (:fix (list
+          ?x    2)))

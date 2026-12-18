@@ -1,0 +1,4 @@
+(when ready
+  (first-item) ; keep this comment
+  (second-item)
+  (third-item))
