@@ -122,3 +122,63 @@
         (ok (every #'rule:rule-code-p rules))
         (check-rule-source (uiop:read-file-string (make-pathname :type "source" :defaults file))
                            rules (pathname-name file))))))
+
+(defun option-error-p (action rule-name option-name)
+  (handler-case (progn (funcall action) nil)
+    (rule:rule-error (condition)
+      (let ((message (princ-to-string condition)))
+        (and (search rule-name message :test #'char-equal)
+             (search (string option-name) message :test #'char-equal))))))
+
+(mallet/rule:define-rule option-code
+  (:match _) (:message "x") (:severity :info)
+  (:category :metrics) (:options (:max (integer 1) 80)))
+
+(deftest declared-rule-options
+  (dolist (instance
+            (list (mallet/rule:make-rule :name "option-make" :message "x" :severity :info
+                                       :category :metrics :options '((:max (integer 1) 80))
+                                       :match (pat:pattern '_))
+                  option-code
+                  (first (rule:read-rules
+                          "(define-rule option-data (:match _) (:message \"x\") (:severity :info)
+                             (:category :metrics) (:options (:max (integer 1) 80)))"))))
+    (ok (eq :metrics (mallet/rule:rule-category instance)))
+    (ok (eql 80 (mallet/rule:rule-option instance :max)))
+    (let ((configured (mallet/rule:with-rule-options instance :max 120)))
+      (ok (eql 120 (mallet/rule:rule-option configured :max)))
+      (ok (eql 80 (mallet/rule:rule-option instance :max))))
+    (dolist (pair '((:max "120") (:max 0) (:unknown 120)))
+      (ok (option-error-p (lambda () (apply #'mallet/rule:with-rule-options instance pair))
+                          (rule:rule-name instance) (first pair))))))
+
+(deftest option-types-and-severity
+  (let ((instance
+          (first (rule:read-rules
+                  "(define-rule option-types (:match (cl:values)) (:message \"x\") (:severity :info)
+                     (:options (:max real 0.5d0)
+                               (:variant (member :modified :classic) :modified)
+                               (:allow :names (cl \"ROVE\" #\\X))
+                               (:exported-only boolean nil :severity :warning)))"))))
+    (ok (null (mallet/rule:rule-category instance)))
+    (ok (eql 0.5d0 (mallet/rule:rule-option instance :max)))
+    (ok (eq :modified (mallet/rule:rule-option instance :variant)))
+    (ok (equal '("CL" "ROVE" "X") (mapcar #'string (mallet/rule:rule-option instance :allow))))
+    (let* ((names (list :cl (copy-seq "ROVE") #\X))
+           (configured (mallet/rule:with-rule-options instance :allow names :exported-only t
+                                                      :variant :classic :max 1/3)))
+      (setf (char (second names) 0) #\Z)
+      (setf (first (mallet/rule:rule-option configured :allow)) :changed)
+      (ok (equal '(:cl "ROVE" #\X) (mallet/rule:rule-option configured :allow)))
+      (ok (eq :classic (mallet/rule:rule-option configured :variant)))
+      (ok (eql 1/3 (mallet/rule:rule-option configured :max)))
+      (check-rule-source " (values)
+;^^^^^^^^ option-types warning: x" (list configured) "options.lisp")
+      (check-rule-source " (values)
+;^^^^^^^^ option-types info: x" (list instance) "options.lisp")
+      (ok (eq :info (mallet/rule:rule-severity
+                     (mallet/rule:with-rule-options configured :exported-only nil)))))
+    (dolist (pair '((:variant :other) (:allow (1)) (:allow ("CL" . "ROVE"))
+                    (:exported-only :yes) (:max "0.5")))
+      (ok (option-error-p (lambda () (apply #'mallet/rule:with-rule-options instance pair))
+                          (rule:rule-name instance) (first pair))))))

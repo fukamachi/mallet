@@ -2,7 +2,8 @@
   (:use #:cl)
   (:local-nicknames (#:rule #:mallet/core/rule/rule))
   (:import-from #:mallet/core/rule/rule
-                #:make-rule #:function-reference #:any-of #:read-rules #:run-rule #:rule-error
+                #:make-rule #:rule-name #:rule-category #:rule-severity #:rule-option #:with-rule-options
+                #:function-reference #:any-of #:read-rules #:run-rule #:rule-error
                 #:diagnostic #:make-diagnostic #:diagnostic-rule-name #:diagnostic-severity
                 #:diagnostic-message #:diagnostic-help #:diagnostic-start #:diagnostic-end
                 #:diagnostic-edits #:edit #:make-edit #:edit-start #:edit-end #:edit-replacement)
@@ -14,6 +15,7 @@
                 #:node-children #:node-parent)
   (:export #:make-rule #:define-rule #:pattern #:function-reference #:any-of #:template
            #:capture #:read-rules #:run-rule
+           #:rule-name #:rule-category #:rule-severity #:rule-option #:with-rule-options
            #:node-kind #:node-start #:node-end #:node-text #:node-name #:node-value
            #:node-children #:node-parent
            #:diagnostic #:make-diagnostic #:diagnostic-rule-name #:diagnostic-severity
@@ -62,7 +64,8 @@
          ,expression))))
 
 (defmacro define-rule (name &rest clauses)
-  "Define NAME from CLAUSES. In messages and help for a function reference,
+  "Define NAME from CLAUSES. In (:OPTIONS declaration ...), use the option
+declarations accepted by MAKE-RULE. In messages and help for a function reference,
 ?reference prints the source reference, for example #'cl:print.
 ?via adds the indirect operator when present, for example \" via funcall\".
 ?listed prints the first matching entry as written in the rule,
@@ -85,7 +88,7 @@ and symbol name, for example \"common-lisp:print\"."
                                          (case key
                                            (:when (predicate-form (first arguments) name patterns references))
                                            ((:inside :not-inside) `(pattern ',(first arguments)))
-                                           ((:dialect :files) `',arguments)
+                                           ((:dialect :files :options) `',arguments)
                                            (:fix `(template ',(first arguments)))
                                            (:at `',(first arguments))
                                            (otherwise (first arguments)))))))))
