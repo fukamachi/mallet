@@ -10,7 +10,7 @@
   (:import-from #:mallet/core/rule/template #:rule-error #:invalid-rule #:map-template)
   (:export #:make-rule #:rule #:rule-name #:rule-match #:rule-message #:rule-help
            #:rule-severity #:rule-dialect #:rule-files #:rule-inside #:rule-not-inside #:rule-at
-           #:rule-code-p
+           #:rule-code-p #:rule-category #:rule-option #:with-rule-options
            #:function-reference #:function-reference-name #:function-reference-packages
            #:any-of #:any-of-matchers
            #:diagnostic #:make-diagnostic #:diagnostic-rule-name #:diagnostic-severity #:diagnostic-message
@@ -53,13 +53,22 @@
     (invalid-rule "Expected one or more patterns or function-reference matchers"))
   (make-any-of matchers))
 
+(deftype rule-severity ()
+  '(member :error :warning :info))
+
+(deftype rule-category ()
+  '(member :correctness :suspicious :cleanliness :style :practice :format :metrics))
+
 (defstruct (rule (:constructor %make-rule)
                  (:copier nil))
   (name "" :type string :read-only t)
   (match nil :type (or null rule-matcher any-of) :read-only t)
   (message "" :type string :read-only t)
   (help nil :type (or string null) :read-only t)
-  (severity :info :type (member :error :warning :info) :read-only t)
+  (base-severity :info :type rule-severity :read-only t)
+  (category nil :type (or null rule-category) :read-only t)
+  (options nil :type list :read-only t)
+  (option-values nil :type list :read-only t)
   (dialect '(:common-lisp) :type list :read-only t)
   (files nil :type list :read-only t)
   (inside nil :type (or null pat:pattern) :read-only t)
@@ -67,6 +76,86 @@
   (at nil :type (or null string) :read-only t)
   (fix nil :type (or null fix:fix-template) :read-only t)
   (when nil :type (or null function) :read-only t))
+
+(defun proper-list-p (value)
+  (handler-case (integerp (list-length value))
+    (type-error () nil)))
+
+(defun option-type-p (type)
+  (or (member type '(integer real boolean :names))
+      (and (consp type) (proper-list-p type)
+           (case (first type)
+             (integer (and (= 2 (length type)) (integerp (second type))))
+             (member (and (rest type) (every #'keywordp (rest type))))))))
+
+(defun copy-option-value (value)
+  (if (consp value)
+      (mapcar (lambda (name) (if (stringp name) (copy-seq name) name)) value)
+      value))
+
+(defun checked-option-value (rule-name option-name type value)
+  (unless (if (eq type :names)
+              (and (proper-list-p value)
+                   (every (lambda (name) (typep name '(or string symbol character))) value))
+              (typep value type))
+    (let ((*print-circle* t))
+      (invalid-rule "Rule ~A option ~S expects ~S, got ~S" rule-name option-name type value)))
+  (copy-option-value value))
+
+(defun declared-options (rule-name options)
+  (loop with seen = nil
+        for declaration in options
+        collect
+        (destructuring-bind (name type default &key severity) declaration
+          (unless (and (keywordp name) (option-type-p type) (not (member name seen))
+                       (or (null severity)
+                           (and (eq type 'boolean) (typep severity 'rule-severity))))
+            (invalid-rule "Invalid declaration for rule ~A option ~S" rule-name name))
+          (push name seen)
+          (list name (if (consp type) (copy-list type) type)
+                (checked-option-value rule-name name type default) severity))))
+
+(defun option-declaration (rule name)
+  (or (assoc name (rule-options rule))
+      (invalid-rule "Rule ~A has no option ~S" (rule-name rule) name)))
+
+(defun option-value (rule declaration)
+  (let ((override (assoc (first declaration) (rule-option-values rule))))
+    (if override (cdr override) (third declaration))))
+
+(defun rule-option (rule name)
+  "Return the current value of declared option NAME."
+  (check-type rule rule)
+  (copy-option-value (option-value rule (option-declaration rule name))))
+
+(defun rule-severity (rule)
+  (let ((base (rule-base-severity rule)))
+    (if (eq base :info)
+        (or (loop for declaration in (rule-options rule)
+                  for severity = (fourth declaration)
+                  when (and severity (option-value rule declaration))
+                    return severity)
+            base)
+        base)))
+
+(defun with-rule-options (rule &rest overrides)
+  "Return a rule with the given option name/value pairs applied."
+  (check-type rule rule)
+  (let ((values (rule-option-values rule)))
+    (loop for (name . arguments) on overrides by #'cddr
+          for declaration = (option-declaration rule name)
+          do (unless arguments
+               (invalid-rule "Rule ~A option ~S needs a value" (rule-name rule) name))
+             (let ((value (checked-option-value (rule-name rule) name
+                                                (second declaration) (first arguments))))
+               (setf values (acons name value (remove name values :key #'car)))))
+    (%make-rule :name (rule-name rule) :match (rule-match rule)
+                :message (rule-message rule) :help (rule-help rule)
+                :base-severity (rule-base-severity rule) :category (rule-category rule)
+                :options (rule-options rule) :option-values values
+                :dialect (rule-dialect rule) :files (rule-files rule) :inside (rule-inside rule)
+                :not-inside (rule-not-inside rule) :at (rule-at rule) :fix (rule-fix rule)
+                :when (rule-when rule))))
 
 (defun rule-code-p (rule)
   (not (null (rule-when rule))))
@@ -113,12 +202,19 @@
     (invalid-rule "A match alternative does not bind ~A" name)))
 
 (defun make-rule (&key name match message help severity (dialect '(:common-lisp))
-                       files inside not-inside at fix when)
+                       files inside not-inside at fix when category options)
+  "Construct a rule. Each OPTIONS entry is (name type default).
+Types are INTEGER, (INTEGER lower-bound), REAL, BOOLEAN, (MEMBER keyword ...),
+and :NAMES for a list of string designators. A BOOLEAN entry may add
+:SEVERITY severity to replace the effective :INFO severity when true."
   (check-type name string)
   (check-type match (or rule-matcher any-of))
   (check-type message string)
   (check-type help (or null string))
-  (check-type severity (member :error :warning :info))
+  (check-type severity rule-severity)
+  (check-type category (or null rule-category))
+  (unless (proper-list-p options)
+    (invalid-rule "Rule ~A needs a list of option declarations" name))
   (check-type dialect list)
   (check-type files list)
   (check-type inside (or null pat:pattern))
@@ -136,7 +232,8 @@
         (dolist (part (fix:fix-template-parts fix))
           (when (typep part 'fix:template-capture)
             (require-capture match (fix:template-capture-name part))))))
-    (%make-rule :name name :match match :message message :help help :severity severity
+    (%make-rule :name name :match match :message message :help help :base-severity severity
+                :category category :options (declared-options name options)
                 :dialect dialect :files files :inside inside :not-inside not-inside :at at :fix fix :when when)))
 
 (defun captured-node (value)
@@ -362,10 +459,10 @@
      (otherwise (invalid-rule "Expected a function name, got ~A" (node:node-text node))))))
 
 (defparameter *data-clause-keys*
-  '(:match :function-reference :message :help :severity :dialect :files :inside :not-inside :at :fix))
+  '(:match :function-reference :message :help :severity :category :options :dialect :files :inside :not-inside :at :fix))
 
 (defun clause-arguments-p (key arguments)
-  (or (member key '(:dialect :files))
+  (or (member key '(:dialect :files :options))
       (and arguments (or (member key '(:match :function-reference))
                          (null (rest arguments))))))
 
@@ -373,6 +470,28 @@
   (let ((key (when (eq :list (node:node-kind clause))
                (data-keyword (first (node:node-children clause)) *data-clause-keys*))))
     (or key (invalid-rule "Unknown rule clause ~A" (node:node-text clause)))))
+
+(defun data-option-symbol (node)
+  (let ((name (node:node-name node)))
+    (case (node:node-marker node)
+      (:keyword (intern name :keyword))
+      (:none
+       (cond
+         ((string= name "NIL") nil)
+         ((find name '(t integer real boolean member) :key #'symbol-name :test #'string=))
+         (t (make-symbol name))))
+      (t (make-symbol name)))))
+
+(defun data-option-literal (node comment-ends)
+  (case (node:node-kind node)
+    ((:string :number :character) (node:node-value node))
+    (:symbol (data-option-symbol node))
+    (:list
+     (let ((children (node:node-children node)))
+       (when (pat:dotted-list-dot children comment-ends)
+         (invalid-rule "Expected a proper option list, got ~A" (node:node-text node)))
+       (mapcar (lambda (child) (data-option-literal child comment-ends)) children)))
+    (t (invalid-rule "Expected an option literal, got ~A" (node:node-text node)))))
 
 (defun data-clause-value (key clause comment-ends)
   (let ((arguments (rest (node:node-children clause))))
@@ -382,6 +501,9 @@
       (:match (mapcar #'data-pattern arguments))
       (:function-reference (mapcar #'data-reference arguments))
       ((:message :help) (data-value (first arguments) :string))
+      (:category (data-choice (first arguments)
+                              '(:correctness :suspicious :cleanliness :style :practice :format :metrics)))
+      (:options (mapcar (lambda (argument) (data-option-literal argument comment-ends)) arguments))
       (:severity (data-choice (first arguments) '(:error :warning :info)))
       (:dialect (mapcar (lambda (argument) (data-choice argument '(:common-lisp :coalton))) arguments))
       (:files (mapcar (lambda (argument) (data-value argument :string)) arguments))
