@@ -4,6 +4,7 @@
                     (#:reader #:mallet/core/syntax/reader)
                     (#:resolve #:mallet/core/analysis/symbol-resolve)
                     (#:region #:mallet/core/analysis/region)
+                    (#:suppression #:mallet/core/engine/suppression)
                     (#:traverse #:mallet/core/engine/traverse)
                     (#:preset #:mallet/core/rules/preset)
                     (#:rule #:mallet/core/rule/rule))
@@ -15,6 +16,8 @@
   (read 0)
   (analysis 0)
   (walk 0)
+  (suppression 0)
+  (suppressions 0)
   (nodes 0))
 
 (defun monotonic-time ()
@@ -49,25 +52,31 @@
       (funcall function)))
 
 (defun lint-files (files rules &optional totals)
-  (loop for file in files
+  (loop with suppression-count = 0
+        for file in files
         for path = (uiop:native-namestring file)
         for start = (monotonic-time)
         for source = (uiop:read-file-string file :external-format :utf-8)
         when totals do (incf (aref totals 0) (- (monotonic-time) start))
-        sum (nth-value 1 (lint:lint source path rules))))
+        sum (multiple-value-bind (diagnostics nodes suppressions) (lint:lint source path rules)
+              (declare (ignore diagnostics))
+              (incf suppression-count (length suppressions))
+              nodes)
+          into node-count
+        finally (return (values node-count suppression-count))))
 
 (defun timed-pass (files rules)
-  (let ((totals (make-array 3 :initial-element 0)))
+  (let ((totals (make-array 4 :initial-element 0)))
     (call-with-phase-timers
      '((reader:read-source 0) (resolve:make-resolver 1) (region:analyze-regions 1)
-       (traverse:walk-rules 2))
+       (traverse:walk-rules 2) (suppression:apply-form-suppressions 3))
      totals
      (lambda ()
-       (let* ((start (monotonic-time))
-              (nodes (lint-files files rules totals))
-              (wall (- (monotonic-time) start)))
-         (make-pass :wall wall :read (aref totals 0) :analysis (aref totals 1)
-                    :walk (aref totals 2) :nodes nodes))))))
+       (let ((start (monotonic-time)))
+         (multiple-value-bind (nodes suppressions) (lint-files files rules totals)
+           (make-pass :wall (- (monotonic-time) start)
+                      :read (aref totals 0) :analysis (aref totals 1) :walk (aref totals 2)
+                      :suppression (aref totals 3) :nodes nodes :suppressions suppressions)))))))
 
 (defun time-rules (files rules)
   (let ((totals (make-hash-table :test #'equal))
@@ -145,9 +154,11 @@
                        :read (/ (+ (pass-read lower) (pass-read upper)) 2)
                        :analysis (/ (+ (pass-analysis lower) (pass-analysis upper)) 2)
                        :walk (/ (+ (pass-walk lower) (pass-walk upper)) 2)
+                       :suppression (/ (+ (pass-suppression lower) (pass-suppression upper)) 2)
+                       :suppressions (pass-suppressions lower)
                        :nodes (pass-nodes lower)))))))
 
-(defun print-passes (passes files lines)
+(defun print-passes (passes files lines rule-count)
   (let* ((median (median-pass passes))
          (wall (seconds (pass-wall median))))
     (format t "Wall seconds: median ~,6F min ~,6F max ~,6F~%"
@@ -167,7 +178,11 @@
                (if (zerop lines) "zero lines" "elapsed time below clock resolution"))))
     (format t "Median pass seconds: read ~,6F analysis ~,6F rule walk ~,6F~%"
             (seconds (pass-read median)) (seconds (pass-analysis median)) (seconds (pass-walk median)))
-    (format t "Nodes: ~D~%" (pass-nodes median))))
+    (format t "Nodes: ~D~%Rules: ~D~%" (pass-nodes median) rule-count)
+    (format t "Suppression seconds: ~,6F share: ~,2F%~%Suppressions: ~D~%"
+            (seconds (pass-suppression median))
+            (if (plusp wall) (* 100 (/ (pass-suppression median) (pass-wall median))) 0)
+            (pass-suppressions median))))
 
 (defun benchmark (files runs no-wait)
   (let ((rules (preset:built-in-rules)))
@@ -178,7 +193,7 @@
           (after (load-average))
           (lines (loop for file in files
                        sum (count #\Newline (uiop:read-file-string file :external-format :utf-8)))))
-      (print-passes passes files lines)
+      (print-passes passes files lines (length rules))
       (time-rules files rules)
       (format t "Load average (1 minute): before ~,2F after ~,2F~%" before after))))
 

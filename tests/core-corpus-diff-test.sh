@@ -112,8 +112,12 @@ printf 'suppress-next.lisp\n' > list
 printf 'suppress-next.lisp 11:2 missing-else warning new suppression\n' > accepted
 run_diff 1 missing-else
 expect_line 'stale suppress-next.lisp 11:2 missing-else warning new suppression'
-expect_line 'old diagnostics 2'
-expect_line 'new diagnostics 2'
+expect_line 'old diagnostics 1'
+expect_line 'new diagnostics 1'
+: > accepted
+run_diff 0 missing-else
+expect_line 'old diagnostics 1'
+expect_line 'new diagnostics 1'
 
 status=0
 "$checkout/scripts/core-corpus-diff.sh" list . accepted no-eval unknown-test-rule > out 2> err || status=$?

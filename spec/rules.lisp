@@ -5,6 +5,9 @@
   (:import-from #:mallet/spec/file-cases #:call-timed #:do-file-cases #:source-marks)
   (:import-from #:mallet/spec/layer-check #:core-files #:form-operator #:tree-nodes)
   (:local-nicknames (#:lint #:mallet/core/engine/lint)
+                    (#:source #:mallet/core/source/text)
+                    (#:suppression #:mallet/core/engine/suppression)
+                    (#:rule #:mallet/core/rule/rule)
                     (#:node #:mallet/core/syntax/node)
                     (#:reader #:mallet/core/syntax/reader)
                     (#:rule-spec #:mallet/spec/rule)
@@ -24,6 +27,52 @@
 
 (deftest built-in-rule-cases
   (check-built-in-cases (preset:built-in-rules)))
+
+(deftest suppression-fixtures-over-ported-rules
+  (let ((rules (preset:built-in-rules)))
+    (dolist (case '(("clean/suppress-next-clean.lisp")
+                    ("no-violations/declaim-suppress-inner.lisp")
+                    ("violations/suppress-next-last-subform.lisp")
+                    ("violations/suppress-next.lisp" (16 2 "missing-else" :warning))))
+      (destructuring-bind (file &rest expected) case
+        (let* ((path (merge-pathnames (concatenate 'string "tests/fixtures/" file)
+                                      (asdf:system-source-directory "mallet/spec")))
+               (text (uiop:read-file-string path))
+               (source (source:make-source text)))
+          (testing file
+            (ok (equal expected
+                       (loop for diagnostic in (lint:lint text file rules)
+                             collect (multiple-value-bind (line column)
+                                         (source:offset-line-column
+                                          source (rule:diagnostic-start diagnostic))
+                                       (list line column (rule:diagnostic-rule-name diagnostic)
+                                             (rule:diagnostic-severity diagnostic))))))))))))
+
+(deftest function-suppression-records
+  (let ((text "(defun named () (cl:terpri))
+(declaim (mallet:suppress-function :flag-call named another))
+(defun named () (cl:terpri))
+(defun another () (cl:terpri))
+(defun unrelated () (cl:terpri))
+(declaim (mallet:suppress-next :flag-call))")
+        (rules (mallet/rule:read-rules
+                "(define-rule flag-call (:match (cl:terpri)) (:severity :info) (:message \"flag call\"))")))
+    (multiple-value-bind (diagnostics nodes records) (lint:lint text "example.lisp" rules)
+      (declare (ignore nodes))
+      (let ((source (source:make-source text)))
+        (ok (equal '(1 5)
+                   (mapcar (lambda (diagnostic)
+                             (source:offset-line-column source (rule:diagnostic-start diagnostic)))
+                           diagnostics))))
+      (ok (= 2 (length records)))
+      (dolist (record records)
+        (ok (equal '("flag-call") (suppression:suppression-rules record)))
+        (ok (string= "(mallet:suppress-" text
+                     :start2 (suppression:suppression-start record)
+                     :end2 (+ (suppression:suppression-start record) 17)))
+        (ok (char= #\) (char text (1- (suppression:suppression-end record)))))
+        (ok (eql (eq (suppression:suppression-kind record) :function)
+                 (suppression:suppression-used-p record)))))))
 
 (deftest runtime-intern-excludes-unintern
   (call-timed "runtime-intern-excludes-unintern"
