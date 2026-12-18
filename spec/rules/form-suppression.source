@@ -1,0 +1,65 @@
+#+mallet (declaim (mallet:suppress-next :if-without-else))
+#+parity-probe (declaim (mallet:suppress-next "no-eval"))
+(defun top (x) (if x x) (eval x))
+#-mallet (declaim (mallet:suppress-next :all))
+  (defun negative (x) (if x x) (eval x))
+;                     ^^^^^^^^ missing-else warning: Use 'when' or 'unless' instead of 'if' without else clause
+;                              ^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+#-parity-probe (declaim (mallet:suppress-next :all))
+  (defun negative-other (x) (if x x))
+;                           ^^^^^^^^ missing-else warning: Use 'when' or 'unless' instead of 'if' without else clause
+(declaim (mallet:disable :no-eval) (mallet:disable :no-eval))
+(eval x)
+(declaim (mallet:enable :no-eval))
+(eval x)
+(declaim (mallet:enable :no-eval))
+  (eval x)
+; ^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+(declaim (mallet:suppress-function :all named also-named))
+  (defun named (x) (if x x) (eval x))
+;                  ^^^^^^^^ missing-else warning: Use 'when' or 'unless' instead of 'if' without else clause
+;                           ^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+(defun inner (x)
+  (declaim (mallet:suppress-next :all))
+  (if x (eval x))
+  (if x x)
+; ^^^^^^^^ missing-else warning: Use 'when' or 'unless' instead of 'if' without else clause
+  (declaim (mallet:disable :all))
+  (eval x)
+; ^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+  (declaim (mallet:suppress-next :all)))
+  (defun after (x) (if x x))
+;                  ^^^^^^^^ missing-else warning: Use 'when' or 'unless' instead of 'if' without else clause
+(defun scope (x)
+  #+mallet (declare (mallet:suppress :missing-else))
+  (if x x)
+  (eval x))
+; ^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+(defun docstring (x)
+  "A docstring."
+  (declare (mallet:suppress :all))
+  (eval x))
+; ^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+(locally (declare (mallet:suppress other:no-eval "reason")) (eval x))
+  (locally (declare (mallet:suppress :eval-usage)) (eval x))
+;                                                  ^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+  (progn (declare (mallet:suppress :all)) (eval x))
+;                                         ^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+(let ((x (eval x))) (declare (mallet:suppress :all)) (eval x))
+(declaim (mallet:suppress-next no-eval))
+  (eval x)
+; ^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+(declaim (mallet:suppress-next custom:no-eval))
+  (eval x)
+; ^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+(declaim (mallet:suppress-next #:no-eval))
+(eval x)
+(declaim (mallet::suppress-next :no-eval))
+(eval x)
+(common-lisp:declaim (mallet:suppress-next :no-eval))
+  (eval x)
+; ^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+(locally (declare (mallet:suppress #:no-eval)) (eval x))
+(locally (declare (mallet:suppress "some:no-eval")) (eval x))
+#+(not mallet) (declaim (mallet:suppress-next :no-eval))
+(eval x)

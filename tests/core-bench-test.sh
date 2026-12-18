@@ -13,6 +13,7 @@ printf '%s\n' "$output"
 
 printf '%s\n' "$output" | LC_ALL=C awk -v lines="$lines" '
     /^Wall seconds: median [0-9]+\.[0-9]+ min [0-9]+\.[0-9]+ max [0-9]+\.[0-9]+$/ {
+        seconds = $4
         wall = (0 < $4 && $6 <= $4 && $4 <= $8)
         median_error = $4 - ($6 + $8) / 2
         midpoint = (-0.000001001 <= median_error && median_error <= 0.000001001)
@@ -22,6 +23,11 @@ printf '%s\n' "$output" | LC_ALL=C awk -v lines="$lines" '
     /^Verdict: (within|over) 1 second for 100,000 lines$/ { verdict = 1 }
     /^Median pass seconds: read [0-9]+\.[0-9]+ analysis [0-9]+\.[0-9]+ rule walk [0-9]+\.[0-9]+$/ { split_pass = 1 }
     /^Nodes: [1-9][0-9]*$/ { nodes = 1 }
+    /^Rules: [0-9]+$/ { reported_rules = $2 }
+    /^Suppression seconds: [0-9]+\.[0-9]+ share: [0-9]+\.[0-9]+%$/ {
+        suppression_time = ($3 <= seconds + 0.000001 && $5 + 0 <= 100)
+    }
+    /^Suppressions: 0$/ { suppressions = 1 }
     /^Rule seconds: [^ ]+ [0-9]+\.[0-9]+$/ { if (rules[$3]++) duplicate = 1; rule_count++ }
     /^CPU: .+/ { cpu = 1 }
     /^CPU threads: [1-9][0-9]*$/ { threads = 1 }
@@ -31,6 +37,7 @@ printf '%s\n' "$output" | LC_ALL=C awk -v lines="$lines" '
     /^Load average \(1 minute\): before [0-9]+\.[0-9]+ after [0-9]+\.[0-9]+$/ { load = 1 }
     END {
         if (!(wall && size && rate && verdict && split_pass && nodes && !duplicate && rule_count == 10 &&
+              reported_rules == 17 && suppression_time && suppressions &&
               cpu && threads && sbcl && commit && date && load)) {
             print "Invalid core benchmark output" > "/dev/stderr"
             exit 1

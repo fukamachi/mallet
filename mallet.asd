@@ -223,7 +223,8 @@
    (:file "core/rule/api" :depends-on ("core/rule/rule"))
    (:file "core/engine/index" :depends-on ("core/rule/rule"))
    (:file "core/engine/traverse" :depends-on ("core/engine/index"))
-   (:file "core/engine/lint" :depends-on ("core/engine/traverse"))
+   (:file "core/engine/suppression" :depends-on ("core/rule/api" "core/analysis/region"))
+   (:file "core/engine/lint" :depends-on ("core/engine/traverse" "core/engine/suppression"))
    (:module "core/rules" :depends-on ("core/rule/api")
     :components
     ((:file "preset")

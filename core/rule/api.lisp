@@ -24,6 +24,21 @@
            #:rule-error #:pattern-error))
 (in-package #:mallet/rule)
 
+(defun canonical-rule-name (name)
+  "Return the canonical name and whether NAME is an alias for a ported rule."
+  (check-type name (or string symbol))
+  (let ((alias (assoc name '(("eval-usage" "no-eval" t)
+                            ("ignore-errors-usage" "no-ignore-errors" t)
+                            ("if-without-else" "missing-else" t)
+                            ("allow-other-keys" "no-allow-other-keys")
+                            ("final-newline" "missing-final-newline")
+                            ("interned-package-symbol" "defpackage-interned-symbol")
+                            ("error-with-string-only" "error-without-custom-condition"))
+                      :test #'string-equal)))
+    (if alias
+        (values (second alias) (third alias))
+        (values name nil))))
+
 (defun clause-options (clauses)
   (let ((options nil))
     (dolist (clause clauses)

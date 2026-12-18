@@ -58,7 +58,9 @@
 (define-condition old-parse-failure (old-lint-failure) ())
 
 (defun old-diagnostics (file config)
-  (let* ((mallet/engine:*apply-suppressions* nil)
+  (let* ((mallet/engine:*apply-suppressions*
+           (null (mallet/suppression:parse-comment-directives
+                  (uiop:read-file-string file :external-format :utf-8))))
          (mallet/parser:*report-recovered-parse-errors* t)
          (violations (mallet:lint-file file :config config))
          (failure (find-if (lambda (violation)

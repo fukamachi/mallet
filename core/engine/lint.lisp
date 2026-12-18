@@ -4,12 +4,14 @@
                     (#:resolve #:mallet/core/analysis/symbol-resolve)
                     (#:region #:mallet/core/analysis/region)
                     (#:rule #:mallet/core/rule/rule)
+                    (#:suppression #:mallet/core/engine/suppression)
                     (#:traverse #:mallet/core/engine/traverse))
   (:export #:lint))
 (in-package #:mallet/core/engine/lint)
 
 (defun lint (source path rules)
-  "Return sorted diagnostics for SOURCE and the number of non-comment nodes visited."
+  "Return sorted diagnostics for SOURCE, the number of non-comment nodes visited,
+and the suppression records collected during linting."
   (check-type source string)
   (check-type path string)
   (check-type rules list)
@@ -23,4 +25,6 @@
                         when (rule:eligible-file-p rule path)
                           collect rule)))
     (multiple-value-bind (diagnostics count) (traverse:walk-rules tree source resolver analysis enabled)
-      (values (stable-sort diagnostics #'rule:diagnostic-before-p) count))))
+      (multiple-value-bind (filtered suppressions)
+          (suppression:apply-form-suppressions tree analysis diagnostics)
+        (values (stable-sort filtered #'rule:diagnostic-before-p) count suppressions)))))
