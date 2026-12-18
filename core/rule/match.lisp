@@ -4,11 +4,12 @@
                     (#:resolve #:mallet/core/analysis/symbol-resolve)
                     (#:region #:mallet/core/analysis/region)
                     (#:pat #:mallet/core/rule/pattern))
-  (:export #:match #:match-status #:capture #:match-captures))
+  (:export #:match #:match-status #:capture #:match-captures #:match-project-index))
 (in-package #:mallet/core/rule/match)
 
 (defstruct (match (:constructor make-match (captures)))
-  (captures nil :type list :read-only t))
+  (captures nil :type list :read-only t)
+  project-index)
 
 (defun capture (match name)
   "Return the node or node list bound to capture NAME, a symbol or string."

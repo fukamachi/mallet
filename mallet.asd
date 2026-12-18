@@ -210,6 +210,7 @@
    (:file "core/syntax/reader" :depends-on ("core/syntax/node" "core/syntax/trivia" "core/syntax/feature"))
    (:file "core/syntax/verify" :depends-on ("core/syntax/node" "core/syntax/trivia"))
    (:file "core/analysis/symbol-resolve" :depends-on ("core/syntax/node"))
+   (:file "core/analysis/project" :depends-on ("core/syntax/node"))
    (:file "core/analysis/shape" :depends-on ("core/syntax/node"))
    (:file "core/analysis/cl-shapes" :depends-on ("core/analysis/shape" "core/analysis/symbol-resolve"))
    (:file "core/analysis/layout" :depends-on ("core/syntax/node"))
@@ -219,7 +220,8 @@
    (:file "core/rule/match" :depends-on ("core/rule/pattern" "core/analysis/region"))
    (:file "core/rule/template" :depends-on ("core/rule/pattern" "core/syntax/trivia"))
    (:file "core/rule/rule" :depends-on ("core/rule/match" "core/analysis/function-reference"
-                                      "core/analysis/region" "core/syntax/reader" "core/rule/template"))
+                                      "core/analysis/region" "core/syntax/reader" "core/rule/template"
+                                      "core/analysis/project"))
    (:file "core/rule/api" :depends-on ("core/rule/rule"))
    (:file "core/engine/index" :depends-on ("core/rule/rule"))
    (:file "core/engine/traverse" :depends-on ("core/engine/index"))
@@ -246,8 +248,9 @@
    (:file "core/app/fix-plan" :depends-on ("core/analysis/cl-shapes" "core/analysis/layout"
                                          "core/rule/rule" "core/syntax/reader"))
    (:file "core/app/text-format" :depends-on ("core/source/text" "core/rule/rule"))
+   (:file "core/app/project" :depends-on ("core/analysis/project" "core/syntax/reader" "core/rule/rule"))
    (:file "core/app/dev-lint" :depends-on ("core/app/text-format" "core/engine/lint"
-                                          "core/rules"))))
+                                          "core/rules" "core/app/project"))))
 
 (defsystem "mallet/spec"
   :depends-on ("mallet/core" "rove")
@@ -264,6 +267,7 @@
    (:file "spec/fix-plan" :depends-on ("spec/file-cases"))
    (:file "spec/engine" :depends-on ("spec/rule" "spec/file-cases"))
    (:file "spec/rules" :depends-on ("spec/rule" "spec/file-cases" "spec/layer-check"))
+   (:file "spec/project-index" :depends-on ("spec/file-cases"))
    (:file "spec/expected-diff")))
 
 (defsystem "mallet/core-corpus-diff"
