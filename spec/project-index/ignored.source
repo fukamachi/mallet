@@ -1,0 +1,1 @@
+(defpackage #:sample (:export #:ignored))

@@ -8,8 +8,9 @@
   (:export #:lint))
 (in-package #:mallet/core/engine/lint)
 
-(defun lint (source path rules)
-  "Return sorted diagnostics for SOURCE and the number of non-comment nodes visited."
+(defun lint (source path rules &key project-index)
+  "Return sorted diagnostics for SOURCE and the number of non-comment nodes visited.
+PROJECT-INDEX supplies the cross-file facts available to opted-in rules."
   (check-type source string)
   (check-type path string)
   (check-type rules list)
@@ -22,5 +23,7 @@
                         do (check-type rule rule:rule)
                         when (rule:eligible-file-p rule path)
                           collect rule)))
-    (multiple-value-bind (diagnostics count) (traverse:walk-rules tree source resolver analysis enabled)
+    (multiple-value-bind (diagnostics count)
+        (apply #'traverse:walk-rules tree source resolver analysis enabled
+               (when project-index (list project-index)))
       (values (stable-sort diagnostics #'rule:diagnostic-before-p) count))))

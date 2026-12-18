@@ -3,20 +3,17 @@
   (:local-nicknames (#:lint #:mallet/core/engine/lint)
                     (#:preset #:mallet/core/rules/preset)
                     (#:rule #:mallet/core/rule/rule)
-                    (#:text #:mallet/core/app/text-format))
-  (:export #:dev-lint))
+                    (#:text #:mallet/core/app/text-format)
+                    (#:project #:mallet/core/app/project))
+  (:export #:dev-lint #:lint-project-source))
 (in-package #:mallet/core/app/dev-lint)
-
-(defparameter *excluded-directories*
-  '(".qlot" ".bundle-libs" ".git" ".svn" ".hg" "node_modules" "_build" ".claude" ".cache" ".zig-cache"))
 
 (defun directory-sources (directory)
   (nconc (loop for file in (uiop:directory-files directory)
                when (member (pathname-type file) '("lisp" "asd") :test #'equal)
                  collect file)
          (loop for child in (uiop:subdirectories directory)
-               unless (member (car (last (pathname-directory child)))
-                              *excluded-directories* :test #'equal)
+               unless (project:excluded-directory-p child)
                  nconc (directory-sources child))))
 
 (defun display-path (file directory)
@@ -29,8 +26,12 @@
       (format *error-output* "Cannot read file: ~A~%" path)
       nil)))
 
+(defun lint-project-source (source path file rules indexes)
+  (lint:lint source path rules :project-index (project:project-index-for-file file path rules indexes)))
+
 (defun lint-files (files directory)
   (let ((rules (preset:built-in-rules))
+        (indexes (make-hash-table :test #'equal))
         (errors 0)
         (warnings 0)
         (infos 0)
@@ -40,7 +41,7 @@
              (source (read-source-file file path)))
         (cond
           (source
-           (let ((diagnostics (lint:lint source path rules)))
+           (let ((diagnostics (lint-project-source source path file rules indexes)))
              (write-string (text:format-text-file path source diagnostics))
              (dolist (diagnostic diagnostics)
                (ecase (rule:diagnostic-severity diagnostic)
