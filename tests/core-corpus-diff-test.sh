@@ -12,11 +12,16 @@ printf "(mapcar #'eval xs)\n" > map.lisp
 printf '(:disable (:no-eval))\n' > .mallet.lisp
 
 run_diff() {
+    expected_status=$1
+    shift
     status=0
-    "$checkout/scripts/core-corpus-diff.sh" list . accepted > out 2> err || status=$?
-    if [ "$status" -ne "$1" ] || [ -s err ]; then
+    if [ "$#" -eq 0 ]; then
+        set -- no-eval asdf-operate-in-perform
+    fi
+    "$checkout/scripts/core-corpus-diff.sh" list . accepted "$@" > out 2> err || status=$?
+    if [ "$status" -ne "$expected_status" ] || [ -s err ]; then
         cat out err >&2
-        printf 'Expected exit %s with empty stderr, got %s\n' "$1" "$status" >&2
+        printf 'Expected exit %s with empty stderr, got %s\n' "$expected_status" "$status" >&2
         exit 1
     fi
 }
@@ -86,10 +91,42 @@ printf 'message.asd\n' > list
 run_diff 0
 expect_line 'message differences 1'
 
-printf '%s\n' ';; mallet:disable :no-eval' '(eval x)' > suppressed.lisp
-printf 'suppressed.lisp\n' > list
+printf '%s\n' ';; mallet:disable :no-eval' '(eval x)' \
+    ';; mallet:enable :no-eval' ';; mallet:suppress :no-eval' '(eval x)' > suppressed.lisp
+command cp "$checkout/tests/fixtures/violations/parse-error-eof.lisp" .
+printf '%s\n' suppressed.lisp parse-error-eof.lisp message.asd > list
+printf '%s\n' 'parse-error-eof.lisp 1:0 no-eval warning old eval-variable-designator' \
+    'message.asd 2:0 asdf-operate-in-perform warning new suppression' > accepted
+run_diff 0 no-eval
+expect_line 'skipped parse-error-eof.lisp'
+expect_line 'files 2'
+expect_line 'old diagnostics 2'
+expect_line 'new diagnostics 2'
+
 printf 'suppressed.lisp 2:0 no-eval warning new suppression\n' > accepted
-run_diff 0
-expect_line 'suppressed.lisp 2:0 no-eval warning new suppression'
+run_diff 1 no-eval
+expect_line 'stale suppressed.lisp 2:0 no-eval warning new suppression'
+
+command cp "$checkout/tests/fixtures/violations/suppress-next.lisp" .
+printf 'suppress-next.lisp\n' > list
+printf 'suppress-next.lisp 11:2 missing-else warning new suppression\n' > accepted
+run_diff 1 missing-else
+expect_line 'stale suppress-next.lisp 11:2 missing-else warning new suppression'
+expect_line 'old diagnostics 2'
+expect_line 'new diagnostics 2'
+
+status=0
+"$checkout/scripts/core-corpus-diff.sh" list . accepted no-eval unknown-test-rule > out 2> err || status=$?
+if [ "$status" -ne 1 ] || ! grep -F 'unknown-test-rule' err; then
+    cat out err >&2
+    exit 1
+fi
+
+command cp "$checkout/tests/fixtures/violations/progn-in-conditional.lisp" .
+printf 'progn-in-conditional.lisp\n' > list
+: > accepted
+run_diff 0 progn-in-conditional
+expect_line 'old diagnostics 5'
+expect_line 'new diagnostics 5'
 
 echo 'PASS: core corpus diff command'

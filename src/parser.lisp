@@ -29,6 +29,7 @@
            #:parse-forms
            #:find-position
            ;; Parse errors
+           #:*report-recovered-parse-errors*
            #:parse-error-info
            #:parse-error-info-message
            #:parse-error-info-file

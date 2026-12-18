@@ -8,9 +8,13 @@
    (#:suppression #:mallet/suppression))
   (:export #:lint-file
            #:lint-files
+           #:*apply-suppressions*
            #:*suppression-state*
            #:extract-lisp-bodies-from-coalton))
 (in-package #:mallet/engine)
+
+(defvar *apply-suppressions* t
+  "Apply comment directives and Lisp suppression declarations during linting.")
 
 ;;; Special variable for dynamic suppression state
 
@@ -415,7 +419,8 @@ If ignored-p is T, the file was ignored and violations will be NIL."
                           (intern (string-upcase type-string) :keyword)
                           :lisp)))
          ;; Parse comment directives once — used by both text/token and form processing
-         (all-directives (suppression:parse-comment-directives text))
+         (all-directives (when *apply-suppressions*
+                           (suppression:parse-comment-directives text)))
          ;; Count lines for unclosed :disable interval handling
          (last-line (let ((n 0))
                       (with-input-from-string (s text)
@@ -451,7 +456,8 @@ If ignored-p is T, the file was ignored and violations will be NIL."
     ;;   (a) there are form-level rules to run, OR
     ;;   (b) there are text/token violations that may need form-scope ; mallet:suppress
     ;;       applied — requires form parsing to know each form's line range.
-    (when (or (some (lambda (r) (eq (rules:rule-type r) :form)) rules)
+    (when (or parser:*report-recovered-parse-errors*
+              (some (lambda (r) (eq (rules:rule-type r) :form)) rules)
               (and violations
                    (some (lambda (d) (eq (second d) :suppress)) all-directives)))
       (suppression:ensure-mallet-package-exists)
@@ -480,7 +486,8 @@ If ignored-p is T, the file was ignored and violations will be NIL."
                                :fix nil)
                 violations))
 
-        (let ((*suppression-state* (suppression:make-suppression-state))
+        (let ((*suppression-state* (when *apply-suppressions*
+                                     (suppression:make-suppression-state)))
               ;; Comment directive integration — use the already-parsed directives
               (pending-directives all-directives)
               ;; :suppress records: list of (id line rules reason). Not in registered-suppressions.
@@ -528,7 +535,8 @@ If ignored-p is T, the file was ignored and violations will be NIL."
                 (setf pending-directives (nreverse remaining-directives)))
 
               (cond
-                ((and (suppression:mallet-declaim-p form-expr)
+                ((and *suppression-state*
+                      (suppression:mallet-declaim-p form-expr)
                       (suppression:mallet-suppress-next-p form-expr))
                  (let* ((next-rules (suppression:extract-suppress-next-rules form-expr))
                         (id (suppression:register-suppression
@@ -541,7 +549,7 @@ If ignored-p is T, the file was ignored and violations will be NIL."
                    ;; Add to pending records for post-form violation filtering
                    (push (list id form-start-line next-rules nil) pending-suppress-records)))
 
-                ((suppression:mallet-declaim-p form-expr)
+                ((and *suppression-state* (suppression:mallet-declaim-p form-expr))
                  ;; A non-suppress-next declaim (e.g. disable/enable) produces no violations.
                  ;; Any pending suppress records that were positionally associated with this
                  ;; declaim must be flushed now; otherwise they silently suppress the next
@@ -677,7 +685,8 @@ If ignored-p is T, the file was ignored and violations will be NIL."
           ;; U-1: also collect stale entries from text-token-suppression-state so that
           ;; :disable regions for text/token rules that suppressed zero violations are reported.
           (let ((all-stale (append stale-suppress-entries
-                                   (suppression:collect-stale-suppressions *suppression-state*)
+                                   (when *suppression-state*
+                                     (suppression:collect-stale-suppressions *suppression-state*))
                                    (suppression:collect-stale-suppressions
                                      text-token-suppression-state))))
             (setf violations
