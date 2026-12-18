@@ -4,6 +4,7 @@
   (:import-from #:mallet/core/rule/rule
                 #:make-rule #:rule-name #:rule-category #:rule-severity #:rule-option #:with-rule-options
                 #:function-reference #:any-of #:read-rules #:run-rule #:rule-error
+                #:exported-symbol-p #:test-package-p
                 #:diagnostic #:make-diagnostic #:diagnostic-rule-name #:diagnostic-severity
                 #:diagnostic-message #:diagnostic-help #:diagnostic-start #:diagnostic-end
                 #:diagnostic-edits #:edit #:make-edit #:edit-start #:edit-end #:edit-replacement)
@@ -14,7 +15,7 @@
                 #:node-kind #:node-start #:node-end #:node-text #:node-name #:node-value
                 #:node-children #:node-parent)
   (:export #:make-rule #:define-rule #:pattern #:function-reference #:any-of #:template
-           #:capture #:read-rules #:run-rule
+           #:capture #:read-rules #:run-rule #:exported-symbol-p #:test-package-p
            #:rule-name #:rule-category #:rule-severity #:rule-option #:with-rule-options
            #:node-kind #:node-start #:node-end #:node-text #:node-name #:node-value
            #:node-children #:node-parent
@@ -43,7 +44,7 @@
   (let ((options nil))
     (dolist (clause clauses)
       (destructuring-bind (key &rest arguments) clause
-        (unless (or (eq key :when) (member key rule:*data-clause-keys*))
+        (unless (or (member key '(:when :project-index)) (member key rule:*data-clause-keys*))
           (rule:invalid-rule "Unknown rule clause ~S" key))
         (unless (rule:clause-arguments-p key arguments)
           (rule:invalid-rule "Wrong number of arguments in ~S" clause))
@@ -60,7 +61,7 @@
                          (char= (char name 0) #\?))
                 (list form))))))
 
-(defun predicate-form (expression name patterns references)
+(defun predicate-form (expression name patterns references project-index)
   (let* ((alternatives (append (mapcar #'pattern patterns)
                                (mapcar #'function-reference references)))
          (symbols (append (mapcan #'capture-symbols patterns)
@@ -72,6 +73,8 @@
                                        (rule:alternative-binds-p alternative (symbol-name symbol) #'string=))
                                      alternatives)
                            collect `(,symbol (capture ,match ',symbol)))))
+    (when project-index
+      (push (list (intern "MATCH" (or (symbol-package name) *package*)) match) bindings))
     `(lambda (,match)
        (declare (ignorable ,match))
        (let ,bindings
@@ -80,7 +83,9 @@
 
 (defmacro define-rule (name &rest clauses)
   "Define NAME from CLAUSES. In (:OPTIONS declaration ...), use the option
-declarations accepted by MAKE-RULE. In messages and help for a function reference,
+declarations accepted by MAKE-RULE. (:PROJECT-INDEX T) makes project facts
+available in (:WHEN expression) through the lexically bound MATCH argument.
+In messages and help for a function reference,
 ?reference prints the source reference, for example #'cl:print.
 ?via adds the indirect operator when present, for example \" via funcall\".
 ?listed prints the first matching entry as written in the rule,
@@ -101,7 +106,8 @@ and symbol name, for example \"common-lisp:print\"."
                           unless (member key '(:match :function-reference))
                             append (list key
                                          (case key
-                                           (:when (predicate-form (first arguments) name patterns references))
+                                           (:when (predicate-form (first arguments) name patterns references
+                                                                  (first (getf options :project-index))))
                                            ((:inside :not-inside) `(pattern ',(first arguments)))
                                            ((:dialect :files :options) `',arguments)
                                            (:fix `(template ',(first arguments)))

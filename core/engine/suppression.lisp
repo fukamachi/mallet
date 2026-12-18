@@ -7,11 +7,11 @@
   (:import-from #:mallet/rule #:canonical-rule-name)
   (:export #:apply-form-suppressions #:suppression #:suppression-kind
            #:suppression-start #:suppression-end #:suppression-rules
-           #:suppression-reason #:suppression-used-p))
+           #:suppression-used-p))
 (in-package #:mallet/core/engine/suppression)
 
 (defstruct suppression
-  kind start end rules reason targets used-p)
+  kind start end rules targets used-p)
 
 (defstruct target
   start end rules)

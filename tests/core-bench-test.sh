@@ -2,6 +2,10 @@
 set -eu
 cd "$(dirname "$0")/.."
 
+if [ "${ASDF_OUTPUT_TRANSLATIONS+x}" != x ]; then
+    export ASDF_OUTPUT_TRANSLATIONS="(:output-translations (t (\"$(pwd -P)/.cache/\" :implementation)) :ignore-inherited-configuration)"
+fi
+
 list=$(mktemp)
 trap 'unlink "$list"' EXIT
 printf '%s\n' tests/fixtures/violations/no-eval.lisp \
@@ -11,7 +15,19 @@ lines=$(while IFS= read -r file; do cat "$file"; done < "$list" | wc -l)
 output=$(scripts/core-bench.sh "$list" --runs 2 --no-wait)
 printf '%s\n' "$output"
 
-printf '%s\n' "$output" | LC_ALL=C awk -v lines="$lines" '
+rules=$(ls core/rules/*.mallet.lisp | wc -l)
+definitions=$(qlot exec sbcl --noinform --non-interactive \
+    --eval '(let ((package (find-package "QLOT/LOCAL-INIT/SETUP")))
+              (when package
+                (setf (symbol-value (find-symbol "*PROJECT-ROOT*" package)) (uiop:getcwd))))' \
+    --eval '(let ((*standard-output* *error-output*)) (asdf:load-system "mallet/core"))' \
+    --eval '(format t "~D~%"
+                    (loop for path in (directory #p"core/rules/*.mallet.lisp")
+                          sum (length (mallet/rule:read-rules
+                                       (uiop:read-file-string path :external-format :utf-8)))))')
+
+printf '%s\n' "$output" | LC_ALL=C awk -v lines="$lines" -v expected_rules="$rules" \
+    -v expected_definitions="$definitions" '
     /^Wall seconds: median [0-9]+\.[0-9]+ min [0-9]+\.[0-9]+ max [0-9]+\.[0-9]+$/ {
         seconds = $4
         wall = (0 < $4 && $6 <= $4 && $4 <= $8)
@@ -36,8 +52,8 @@ printf '%s\n' "$output" | LC_ALL=C awk -v lines="$lines" '
     /^Date: .+/ { date = 1 }
     /^Load average \(1 minute\): before [0-9]+\.[0-9]+ after [0-9]+\.[0-9]+$/ { load = 1 }
     END {
-        if (!(wall && size && rate && verdict && split_pass && nodes && !duplicate && rule_count == 10 &&
-              reported_rules == 17 && suppression_time && suppressions &&
+        if (!(wall && size && rate && verdict && split_pass && nodes && !duplicate && rule_count == expected_rules &&
+              reported_rules == expected_definitions && suppression_time && suppressions &&
               cpu && threads && sbcl && commit && date && load)) {
             print "Invalid core benchmark output" > "/dev/stderr"
             exit 1

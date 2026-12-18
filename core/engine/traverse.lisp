@@ -6,7 +6,7 @@
   (:export #:walk-rules))
 (in-package #:mallet/core/engine/traverse)
 
-(defun walk-rules (tree source resolver analysis rules)
+(defun walk-rules (tree source resolver analysis rules &optional project-index)
   (let ((index (index:build-index rules tree resolver analysis))
         (diagnostics (make-hash-table :test #'eq))
         (count 0))
@@ -21,7 +21,7 @@
                                  (index:candidate-matcher candidate)
                                  (index:candidate-prepared candidate) rule node resolver analysis
                                  (gethash rule diagnostics) (index:candidate-priority candidate)
-                                 source))
+                                 source project-index))
                        (setf matched-rule rule))))))
              (visit (node)
                (incf count)

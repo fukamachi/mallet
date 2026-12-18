@@ -5,12 +5,14 @@
                     (#:pat #:mallet/core/rule/pattern)
                     (#:matcher #:mallet/core/rule/match)
                     (#:fix #:mallet/core/rule/template)
-                    (#:reference #:mallet/core/analysis/function-reference))
+                    (#:reference #:mallet/core/analysis/function-reference)
+                    (#:project #:mallet/core/analysis/project))
   (:import-from #:mallet/core/rule/match #:make-match)
   (:import-from #:mallet/core/rule/template #:rule-error #:invalid-rule #:map-template)
   (:export #:make-rule #:rule #:rule-name #:rule-match #:rule-message #:rule-help
            #:rule-severity #:rule-dialect #:rule-files #:rule-inside #:rule-not-inside #:rule-at
            #:rule-code-p #:rule-category #:rule-option #:with-rule-options
+           #:rule-project-index #:exported-symbol-p #:test-package-p
            #:function-reference #:function-reference-name #:function-reference-packages
            #:any-of #:any-of-matchers
            #:diagnostic #:make-diagnostic #:diagnostic-rule-name #:diagnostic-severity #:diagnostic-message
@@ -75,7 +77,8 @@
   (not-inside nil :type (or null pat:pattern) :read-only t)
   (at nil :type (or null string) :read-only t)
   (fix nil :type (or null fix:fix-template) :read-only t)
-  (when nil :type (or null function) :read-only t))
+  (when nil :type (or null function) :read-only t)
+  (project-index nil :type boolean :read-only t))
 
 (defun proper-list-p (value)
   (handler-case (integerp (list-length value))
@@ -155,7 +158,7 @@
                 :options (rule-options rule) :option-values values
                 :dialect (rule-dialect rule) :files (rule-files rule) :inside (rule-inside rule)
                 :not-inside (rule-not-inside rule) :at (rule-at rule) :fix (rule-fix rule)
-                :when (rule-when rule))))
+                :when (rule-when rule) :project-index (rule-project-index rule))))
 
 (defun rule-code-p (rule)
   (not (null (rule-when rule))))
@@ -202,11 +205,12 @@
     (invalid-rule "A match alternative does not bind ~A" name)))
 
 (defun make-rule (&key name match message help severity (dialect '(:common-lisp))
-                       files inside not-inside at fix when category options)
+                       files inside not-inside at fix when category options project-index)
   "Construct a rule. Each OPTIONS entry is (name type default).
 Types are INTEGER, (INTEGER lower-bound), REAL, BOOLEAN, (MEMBER keyword ...),
 and :NAMES for a list of string designators. A BOOLEAN entry may add
-:SEVERITY severity to replace the effective :INFO severity when true."
+:SEVERITY severity to replace the effective :INFO severity when true.
+Set PROJECT-INDEX to T to query project facts from WHEN."
   (check-type name string)
   (check-type match (or rule-matcher any-of))
   (check-type message string)
@@ -222,6 +226,7 @@ and :NAMES for a list of string designators. A BOOLEAN entry may add
   (check-type at (or string symbol))
   (check-type fix (or null fix:fix-template))
   (check-type when (or null function))
+  (check-type project-index boolean)
   (let ((at (when at (string at))))
     (flet ((check-template-capture (name) (require-capture match name :template-p t))
            (skip-text (string start end) (declare (ignore string start end))))
@@ -234,7 +239,8 @@ and :NAMES for a list of string designators. A BOOLEAN entry may add
             (require-capture match (fix:template-capture-name part))))))
     (%make-rule :name name :match match :message message :help help :base-severity severity
                 :category category :options (declared-options name options)
-                :dialect dialect :files files :inside inside :not-inside not-inside :at at :fix fix :when when)))
+                :dialect dialect :files files :inside inside :not-inside not-inside :at at :fix fix :when when
+                :project-index project-index)))
 
 (defun captured-node (value)
   (if (listp value) (first value) value))
@@ -388,12 +394,31 @@ and :NAMES for a list of string designators. A BOOLEAN entry may add
                                      (list (template-edit start end (rule-fix rule)
                                                           captures source)))))))))
 
-(defun try-alternative (alternative prepared rule node resolver analysis diagnostics priority source)
+(defun exported-symbol-p (match package-name symbol-name)
+  "Return true when the project index records SYMBOL-NAME as an export of PACKAGE-NAME."
+  (check-type match matcher:match)
+  (project:exported-symbol-p (matcher:match-project-index match) package-name symbol-name))
+
+(defun test-package-p (match package-name)
+  "Return true when the project index records PACKAGE-NAME as a test package."
+  (check-type match matcher:match)
+  (project:test-package-p (matcher:match-project-index match) package-name))
+
+(defun predicate-accepts-p (rule match project-index)
+  (cond
+    ((not (rule-code-p rule)) t)
+    (t
+     (when (rule-project-index rule)
+       (setf (matcher:match-project-index match) project-index))
+     (funcall (rule-when rule) match))))
+
+(defun try-alternative (alternative prepared rule node resolver analysis diagnostics priority source
+                         project-index)
   (multiple-value-bind (target match via)
       (match-at-node prepared node resolver analysis (rule-dialect rule))
     (when target
       (when (and (eligible-node-p rule node resolver analysis)
-                 (or (not (rule-code-p rule)) (funcall (rule-when rule) match)))
+                 (predicate-accepts-p rule match project-index))
         (record-match diagnostics rule target (matcher:match-captures match) priority source via
                       (when (function-reference-p alternative)
                         (function-reference-spelling alternative))))
@@ -402,7 +427,7 @@ and :NAMES for a list of string designators. A BOOLEAN entry may add
 (defun collected-diagnostics (table)
   (loop for entry being the hash-values of table collect (cdr entry)))
 
-(defun run-rule (rule tree resolver analysis path)
+(defun run-rule (rule tree resolver analysis path &key project-index)
   (check-type rule rule)
   (check-type tree node:node)
   (check-type analysis hash-table)
@@ -418,7 +443,7 @@ and :NAMES for a list of string designators. A BOOLEAN entry may add
                        for prepared-matcher in prepared
                        for priority from 0
                        thereis (try-alternative alternative prepared-matcher rule node resolver analysis
-                                                diagnostics priority source)))
+                                                diagnostics priority source project-index)))
                (visit (node)
                  (check-node node)
                  (dolist (child (node:node-children node))

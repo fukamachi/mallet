@@ -67,7 +67,6 @@
       (ok (= 2 (length records)))
       (dolist (record records)
         (ok (equal '("flag-call") (suppression:suppression-rules record)))
-        (ok (null (suppression:suppression-reason record)))
         (ok (string= "(mallet:suppress-" text
                      :start2 (suppression:suppression-start record)
                      :end2 (+ (suppression:suppression-start record) 17)))
