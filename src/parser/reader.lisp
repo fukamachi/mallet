@@ -463,6 +463,9 @@ string contains no interpolations (caller treats NIL as :unknown-reader-macro)."
       (skip-to-next-whitespace stream)
       nil)))
 
+(defvar *report-recovered-parse-errors* nil
+  "Include recovered EOF and unmatched closing parenthesis errors in parse results.")
+
 (defun parse-forms (text file)
   "Parse forms from TEXT in FILE using Eclector parse-result.
 Returns (values forms parse-errors) where:
@@ -523,7 +526,9 @@ enabling accurate violation reporting."
                               forms))))))
 
             (end-of-file ()
-              (handle-eof-error file stream last-end-pos text line-starts parse-errors)
+              (when *report-recovered-parse-errors*
+                (setf parse-errors
+                      (handle-eof-error file stream last-end-pos text line-starts parse-errors)))
               (return))
             ;; Unknown reader macros (e.g., #?"..." from cl-interpol)
             ;; We can't parse the current top-level form, so skip it entirely
@@ -536,7 +541,9 @@ enabling accurate violation reporting."
               nil)
             ;; Unmatched closing paren
             (eclector.reader:invalid-context-for-right-parenthesis ()
-              (handle-unmatched-closer file stream line-starts parse-errors)
+              (when *report-recovered-parse-errors*
+                (setf parse-errors
+                      (handle-unmatched-closer file stream line-starts parse-errors)))
               nil)
             ;; Other reader errors we can't handle - re-signal
             (eclector.base:stream-position-reader-error ()

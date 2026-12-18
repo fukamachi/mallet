@@ -26,23 +26,24 @@
                                                -1))))))
         (when (and (= (length fields) 5) (plusp end))
           (let ((ordered (nreverse fields)))
-            (values (format nil "~A ~{~A~^ ~}" (subseq entry 0 end) (butlast ordered))
-                    (car (last ordered)))))))))
+            (values (cons (subseq entry 0 end) (format nil "~{~A~^ ~}" (butlast ordered)))
+                    (car (last ordered))
+                    (second ordered))))))))
 
-(defun read-accepted (file)
+(defun read-accepted (file rule-names)
   (let* ((root (asdf:system-source-directory "mallet/core-corpus-diff"))
          (classes (loop for line in (data-lines (merge-pathnames "spec/difference-classes" root))
                         collect (subseq line 0 (position #\: line))))
          (accepted (make-hash-table :test #'equal))
          (valid t))
     (dolist (entry (data-lines file))
-      (multiple-value-bind (difference class) (accepted-fields entry)
+      (multiple-value-bind (difference class name) (accepted-fields entry)
         (cond
-          ((member class classes :test #'equal)
-           (push class (gethash difference accepted)))
-          (t
+          ((not (member class classes :test #'equal))
            (format t "unknown class ~A~%" entry)
-           (setf valid nil)))))
+           (setf valid nil))
+          ((member name rule-names :test #'equal)
+           (push class (gethash difference accepted))))))
     (values accepted valid)))
 
 (defun diagnostic (line column name severity message)
@@ -54,14 +55,21 @@
   (:report (lambda (condition stream)
              (write-string (old-lint-failure-message condition) stream))))
 
+(define-condition old-parse-failure (old-lint-failure) ())
+
 (defun old-diagnostics (file config)
-  (let* ((violations (mallet:lint-file file :config config))
+  (let* ((mallet/engine:*apply-suppressions* nil)
+         (mallet/parser:*report-recovered-parse-errors* t)
+         (violations (mallet:lint-file file :config config))
          (failure (find-if (lambda (violation)
                              (member (mallet:violation-rule violation)
                                      '(:parse-error :file-read-error)))
                            violations)))
     (when failure
-      (error 'old-lint-failure :message (mallet:violation-message failure)))
+      (error (if (eq (mallet:violation-rule failure) :parse-error)
+                 'old-parse-failure
+                 'old-lint-failure)
+             :message (mallet:violation-message failure)))
     (loop for violation in violations
           collect (diagnostic (mallet:violation-line violation)
                               (mallet:violation-column violation)
@@ -89,18 +97,21 @@
 
 (defun run-engine (side path totals thunk)
   (handler-case (values (funcall thunk) t)
+    (old-parse-failure (condition)
+      (format t "skipped ~A~%  ~A~%" path condition)
+      (values nil :skipped))
     (error (condition)
       (format t "~A-error ~A ~A~%" side path condition)
       (setf (totals-passed totals) nil)
       (values nil nil))))
 
 (defun report-difference (path key side accepted totals)
-  (let* ((difference (format nil "~A ~A ~A" path key side))
+  (let* ((difference (cons path (format nil "~A ~A" key side)))
          (class (pop (gethash difference accepted))))
     (unless class
       (setf (totals-passed totals) nil))
     (incf (gethash (or class "unclassified") (totals-classes totals) 0))
-    (format t "~A ~A~%" difference (or class "unclassified"))))
+    (format t "~A ~A ~A~%" path (cdr difference) (or class "unclassified"))))
 
 (defun compare-diagnostics (path old new accepted totals)
   (let* ((remaining new)
@@ -122,9 +133,11 @@
       (report-difference path (car finding) "new" accepted totals))))
 
 (defun compare-file (file path rules config accepted totals)
-  (incf (totals-files totals))
   (multiple-value-bind (old old-ok)
       (run-engine "old" path totals (lambda () (old-diagnostics file config)))
+    (when (eq old-ok :skipped)
+      (return-from compare-file :skipped))
+    (incf (totals-files totals))
     (multiple-value-bind (new new-ok)
         (run-engine "new" path totals
                     (lambda ()
@@ -150,43 +163,60 @@
   (uiop:ensure-pathname path :defaults directory :ensure-absolute t
                        :ensure-directory directory-p :dot-dot :back))
 
-(defun compare-corpus (list-file root accepted-file directory)
-  (let* ((rules (preset:built-in-rules))
-         (config (mallet:make-config
-                  :rules (mapcar #'mallet:make-rule
-                                 '(:no-eval :runtime-intern :runtime-unintern :no-ignore-errors
-                                   :asdf-operate-in-perform :missing-else :progn-in-conditional
-                                   :redundant-progn :missing-otherwise :wrong-otherwise)))))
-    (multiple-value-bind (accepted valid) (read-accepted accepted-file)
-      (let ((totals (make-totals :passed valid)))
+(defun report-stale (accepted skipped totals)
+  (let ((entries (loop for (path . diagnostic) being the hash-keys of accepted
+                       using (hash-value classes)
+                       unless (gethash path skipped)
+                         append (loop for class in classes
+                                      collect (format nil "~A ~A ~A" path diagnostic class)))))
+    (dolist (entry (sort entries #'string<))
+      (format t "stale ~A~%" entry)
+      (setf (totals-passed totals) nil))))
+
+(defun compare-corpus (list-file root accepted-file directory rule-names rules)
+  (let ((config (mallet:make-config
+                 :rules (loop for name in rule-names
+                              collect (mallet:make-rule
+                                       (intern (string-upcase name) :keyword))))))
+    (multiple-value-bind (accepted valid) (read-accepted accepted-file rule-names)
+      (let ((totals (make-totals :passed valid))
+            (skipped (make-hash-table :test #'equal)))
         (dolist (line (uiop:read-file-lines list-file :external-format :utf-8))
           (let* ((file (resolve-path (string-right-trim '(#\Return) line) directory))
                  (path (uiop:native-namestring (uiop:enough-pathname file root))))
             (cond
               ((uiop:file-exists-p file)
-               (compare-file file path rules config accepted totals))
+               (when (eq (compare-file file path rules config accepted totals) :skipped)
+                 (setf (gethash path skipped) t)))
               (t
                (format t "missing ~A~%" path)
                (setf (totals-passed totals) nil)))))
-        (dolist (difference (sort (alexandria:hash-table-keys accepted) #'string<))
-          (dolist (class (gethash difference accepted))
-            (format t "stale ~A ~A~%" difference class)
-            (setf (totals-passed totals) nil)))
+        (report-stale accepted skipped totals)
         (report-summary totals)
         (if (totals-passed totals) 0 1)))))
 
 (defun main (arguments directory)
   (check-type arguments list)
   (check-type directory pathname)
-  (unless (= (length arguments) 3)
-    (format *error-output* "Usage: core-corpus-diff.sh LIST ROOT ACCEPTED~%")
+  (unless (<= 4 (length arguments))
+    (format *error-output* "Usage: core-corpus-diff.sh LIST ROOT ACCEPTED RULE [RULE ...]~%")
     (return-from main 1))
-  (destructuring-bind (list-file root accepted) arguments
-    (handler-case
-        (compare-corpus (resolve-path list-file directory)
-                        (resolve-path root directory :directory-p t)
-                        (resolve-path accepted directory)
-                        directory)
-      ((or file-error stream-error) (condition)
-        (format *error-output* "~A~%" condition)
-        1))))
+  (destructuring-bind (list-file root accepted &rest names) arguments
+    (let* ((rule-names (remove-duplicates names :test #'string= :from-end t))
+           (built-in (preset:built-in-rules))
+           (rules (loop for name in rule-names
+                        for matches = (remove-if-not (lambda (rule)
+                                                      (string= name (rule:rule-name rule)))
+                                                    built-in)
+                        unless matches
+                          do (format *error-output* "Unknown rule name: ~A~%" name)
+                             (return-from main 1)
+                        append matches)))
+      (handler-case
+          (compare-corpus (resolve-path list-file directory)
+                          (resolve-path root directory :directory-p t)
+                          (resolve-path accepted directory)
+                          directory rule-names rules)
+        ((or file-error stream-error) (condition)
+          (format *error-output* "~A~%" condition)
+          1)))))
