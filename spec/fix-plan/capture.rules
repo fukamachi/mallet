@@ -1,0 +1,1 @@
+(define-rule probe (:match (cl:if ?test ?then ?else)) (:message "probe") (:severity :info) (:fix (cond (?test ?then) (t ?else))))

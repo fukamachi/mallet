@@ -1,0 +1,42 @@
+(defpackage #:mallet/spec/fix-plan
+  (:use #:cl #:rove)
+  (:local-nicknames (#:plan #:mallet/core/app/fix-plan)
+                    (#:lint #:mallet/core/engine/lint)
+                    (#:rule #:mallet/core/rule/rule))
+  (:import-from #:mallet/spec/file-cases #:do-file-cases))
+(in-package #:mallet/spec/fix-plan)
+
+(defun apply-round (source diagnostics limit &optional lookup)
+  (if lookup
+      (plan:apply-fixes source diagnostics :line-length limit :shape-lookup lookup)
+      (plan:apply-fixes source diagnostics :line-length limit)))
+
+(deftest template-fix-layout
+  (let ((directory (asdf:system-relative-pathname "mallet/spec" "spec/fix-plan/")))
+    (do-file-cases (file directory (merge-pathnames "*.source" directory))
+      (flet ((sidecar (type)
+               (uiop:read-file-string (make-pathname :type type :defaults file))))
+        (destructuring-bind (limit &optional hints) (read-from-string (sidecar "options"))
+          (let* ((rules (rule:read-rules (sidecar "rules")))
+                 (source (uiop:read-file-string file))
+                 (diagnostics (lint:lint source "fixture.lisp" rules))
+                 (lookup (when hints
+                           (lambda (name) (cdr (assoc name hints :test #'equal)))))
+                 (fixed (apply-round source diagnostics limit lookup)))
+            (ok diagnostics)
+            (ok (string= fixed (sidecar "expected")))))))))
+
+(deftest final-edits-and-rounds
+  (let ((source (format nil "  (foo)~%    (bar)~%"))
+        (diagnostic (rule:make-diagnostic
+                     :edits (list (rule:make-edit :start 2 :end 7 :replacement "(x    y)")
+                                  (rule:make-edit :start 12 :end 17 :replacement "")))))
+    (ok (string= (apply-round source (list diagnostic) 3)
+                 (format nil "  (x    y)~%    ~%"))))
+  (let* ((rules (rule:read-rules "(define-rule unwrap (:match (cl:progn ?x)) (:message \"unwrap\") (:severity :info) (:fix ?x))"))
+         (source "(progn (progn (work)))")
+         (first (apply-round source (lint:lint source "fixture.lisp" rules) 100))
+         (second (apply-round first (lint:lint first "fixture.lisp" rules) 100)))
+    (ok (string= first "(progn (work))"))
+    (ok (string= second "(work)"))
+    (ok (string= second (apply-round second (lint:lint second "fixture.lisp" rules) 100)))))

@@ -1,0 +1,2 @@
+(define-rule probe (:match (cl:progn ?x)) (:message "probe") (:severity :info)
+  (:fix (handler-case (work) (some-long-error (e) (a e) (b e)) (:no-error (value) (a value) (b value)))))

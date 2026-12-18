@@ -1,0 +1,1 @@
+(define-rule probe (:match (cl:progn ?x)) (:message "probe") (:severity :info) (:fix (bundle a b (match key (a 1) (b 2)) (body first second) (call one two))))

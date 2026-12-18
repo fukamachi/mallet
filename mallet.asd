@@ -212,6 +212,7 @@
    (:file "core/analysis/symbol-resolve" :depends-on ("core/syntax/node"))
    (:file "core/analysis/shape" :depends-on ("core/syntax/node"))
    (:file "core/analysis/cl-shapes" :depends-on ("core/analysis/shape" "core/analysis/symbol-resolve"))
+   (:file "core/analysis/layout" :depends-on ("core/syntax/node"))
    (:file "core/analysis/region" :depends-on ("core/analysis/cl-shapes"))
    (:file "core/analysis/function-reference" :depends-on ("core/analysis/region"))
    (:file "core/rule/pattern" :depends-on ("core/syntax/reader" "core/analysis/symbol-resolve"))
@@ -242,6 +243,8 @@
                             (loop for child in (component-children component)
                                   when (typep child 'static-file)
                                     collect (component-pathname child)))))
+   (:file "core/app/fix-plan" :depends-on ("core/analysis/cl-shapes" "core/analysis/layout"
+                                         "core/rule/rule" "core/syntax/reader"))
    (:file "core/app/text-format" :depends-on ("core/source/text" "core/rule/rule"))
    (:file "core/app/dev-lint" :depends-on ("core/app/text-format" "core/engine/lint"
                                           "core/rules"))))
@@ -258,6 +261,7 @@
    (:file "spec/reference" :depends-on ("spec/file-cases"))
    (:file "spec/pattern" :depends-on ("spec/file-cases"))
    (:file "spec/rule" :depends-on ("spec/file-cases"))
+   (:file "spec/fix-plan" :depends-on ("spec/file-cases"))
    (:file "spec/engine" :depends-on ("spec/rule" "spec/file-cases"))
    (:file "spec/rules" :depends-on ("spec/rule" "spec/file-cases" "spec/layer-check"))
    (:file "spec/expected-diff")))

@@ -136,10 +136,26 @@
         (push (list :read-problem (reader:read-problem-kind problem)
                     (reader:read-problem-start problem)) problems))
       (let* ((nodes (tree-nodes tree))
-             (references (package-references nodes)))
+             (references (package-references nodes))
+             (layout "MALLET/CORE/ANALYSIS/LAYOUT")
+             (fix-plan "MALLET/CORE/APP/FIX-PLAN")
+             (packages (loop for (name kind) in references
+                             when (member kind '(:definition :in-package))
+                               collect name))
+             (layout-file (or (equal path "core/analysis/layout.lisp")
+                              (member layout packages :test #'equal)))
+             (fix-plan-file (member fix-plan packages :test #'equal)))
         (flet ((check-package (name)
                  (when name
                    (let ((target (package-layer name)))
+                     (when (and layout-file (uiop:string-prefix-p "MALLET/CORE/" name)
+                                (not (member name
+                                             (list layout "MALLET/CORE/SYNTAX/NODE"
+                                                   "MALLET/CORE/ANALYSIS/CL-SHAPES")
+                                             :test #'equal)))
+                       (pushnew (list :layout-dependency name) problems :test #'equal))
+                     (when (and (equal name layout) (not (or layout-file fix-plan-file)))
+                       (pushnew (list :layout-caller name) problems :test #'equal))
                      (cond
                        ((and rules-file (not (string= name "MALLET/RULE"))
                              (not (uiop:string-prefix-p "MALLET/CORE/RULES/" name))
@@ -185,6 +201,14 @@
   (uiop:symbol-call :mallet/spec/file-cases :call-timed "layer-check-cases"
     (lambda ()
       (dolist (row '(("core/other/a.lisp" "" (:unknown-layer))
+                     ("core/analysis/layout.lisp"
+                      "(in-package #:mallet/core/analysis/layout) mallet/core/source/text:source-text"
+                      (:layout-dependency))
+                     ("core/app/other.lisp" "mallet/core/analysis/layout:layout-edits"
+                      (:layout-caller))
+                     ("core/app/fix-plan.lisp"
+                      "(in-package #:mallet/core/app/fix-plan) mallet/core/analysis/layout:layout-edits"
+                      nil)
                      ("core/source/a.lisp" "(defpackage #:a (:use \"MALLET/CORE/SYNTAX/NODE\"))"
                       (:higher-layer))
                      ("core/source/a.lisp" "(defpackage #:a #+x (:use #-y #:mallet/core/syntax/node))"

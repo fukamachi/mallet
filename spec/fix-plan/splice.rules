@@ -1,0 +1,4 @@
+(define-rule probe
+  (:match (cl:if ?test (cl:progn . ?body) _))
+  (:message "probe") (:severity :info)
+  (:fix (when ?test . ?body)))

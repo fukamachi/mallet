@@ -1,0 +1,5 @@
+(when t
+  (list "a
+ b" #| A
+ B |#
+    1))
