@@ -6,8 +6,10 @@ if [ "${ASDF_OUTPUT_TRANSLATIONS+x}" != x ]; then
     export ASDF_OUTPUT_TRANSLATIONS="(:output-translations (t (\"$(pwd -P)/.cache/\" :implementation)) :ignore-inherited-configuration)"
 fi
 
-spec_output=$(mktemp)
-trap 'unlink "$spec_output"' EXIT
+spec_scratch=$(mktemp -d)
+trap 'rm -r "$spec_scratch"' EXIT
+spec_output=$spec_scratch/out
+export MALLET_CORPUS_TEST_DIR="$spec_scratch/"
 spec_status=0
 # structural-guard: built-in-rule-source-structure in spec/rules.lisp keeps rule text editable as Lisp without escaping or format directives.
 sbcl --noinform --no-sysinit --no-userinit --non-interactive \
@@ -28,7 +30,10 @@ sbcl --noinform --no-sysinit --no-userinit --non-interactive \
                             (some (function rove:failed-tests) results))
                   (format *error-output* "~&No spec tests ran.~%")
                   (uiop:quit 1))
-                (unless passed (uiop:quit 1))))' > "$spec_output" || spec_status=$?
+                (unless passed (uiop:quit 1))))' \
+    --eval '(let ((*standard-output* *error-output*))
+              (asdf:load-system "mallet/core-corpus-diff")
+              (load "tests/corpus-diff-messages.lisp"))' > "$spec_output" || spec_status=$?
 
 cat "$spec_output"
 LC_ALL=C awk '

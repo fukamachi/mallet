@@ -129,6 +129,7 @@
         (cond
           (match
            (setf remaining (remove match remaining :test #'eq :count 1))
+           (report-difference path (car finding) "message" accepted totals)
            (push (format nil "~A ~A old ~S new ~S"
                          path (car finding) (cdr finding) (cdr match))
                  (totals-messages totals)))

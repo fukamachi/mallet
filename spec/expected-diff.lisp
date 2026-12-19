@@ -26,12 +26,13 @@
         (passed t))
     (dolist (entry entries)
       (let* ((fields (fields entry))
-             (class (assoc (sixth fields) classes :test #'equal))
+             (class (assoc (car (last fields)) classes :test #'equal))
              (difference (format nil "~{~A~^ ~}" (butlast fields))))
         (cond
           ((null class)
            (format stream "~&Unknown class: ~A~%" entry)
            (setf passed nil))
+          ((string= (first (last fields 2)) "message"))
           ((member difference remaining :test #'equal)
            (setf remaining (remove difference remaining :test #'equal :count 1))
            (format stream "~&Accepted: ~A — ~A~%" entry (cdr class)))
@@ -125,6 +126,9 @@
           (let ((output (make-string-output-stream)))
             (ok (not (report-differences (list difference) (list unknown) classes output)))
             (ok (search unknown (get-output-stream-string output)))))
+        (testing "Message differences are checked by the corpus tool"
+          (ok (report-differences nil '("example file.lisp 2:0 missing-else warning message known")
+                                  classes (make-string-output-stream))))
         (testing "Repeated entry for a single difference"
           (let ((output (make-string-output-stream)))
             (ok (not (report-differences (list difference) (list entry entry) classes output)))
