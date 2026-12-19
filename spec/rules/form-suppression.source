@@ -16,9 +16,22 @@
   (eval x)
 ; ^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
 (declaim (mallet:suppress-function :all named also-named))
-  (defun named (x) (if x x) (eval x))
-;                  ^^^^^^^^ missing-else warning: Use 'when' or 'unless' instead of 'if' without else clause
-;                           ^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+(defun named (x) (if x x) (eval x))
+(declaim (mallet:suppress-function :no-eval named-eval)
+         (mallet:suppress-function :missing-else named-if))
+(defun named-eval (x) (eval x))
+(defun named-if (x) (if x x))
+(declaim (mallet:disable :all))
+(if x (eval x))
+(declaim (mallet:enable :all))
+(declaim (mallet:disable :no-eval :missing-else))
+(if x (eval x))
+(declaim (mallet:enable :no-eval :missing-else))
+(locally (declare (mallet:suppress :all)) (if x (eval x)))
+(locally (declare (mallet:suppress :no-eval :missing-else)) (if x (eval x)))
+  (if x (eval x))
+; ^^^^^^^^^^^^^^^ missing-else warning: Use 'when' or 'unless' instead of 'if' without else clause
+;       ^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
 (defun inner (x)
   (declaim (mallet:suppress-next :all))
   (if x (eval x))
