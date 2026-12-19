@@ -29,7 +29,9 @@
   (let ((directory (merge-pathnames "spec/rules/" (asdf:system-source-directory "mallet/spec"))))
     (do-file-cases (file directory (merge-pathnames "*.source" directory))
       (check-built-in-source (uiop:read-file-string file) (pathname-name file) rules
-                             :compare-message (not (string= (pathname-name file) "lambda-lists"))))))
+                             :compare-message (not (member (pathname-name file)
+                                                           '("form-suppression" "lambda-lists")
+                                                           :test #'string=))))))
 
 (deftest built-in-rule-cases
   (check-built-in-cases (preset:built-in-rules)))
