@@ -8,17 +8,18 @@
                     (#:fix #:mallet/core/rule/template)
                     (#:reference #:mallet/core/analysis/function-reference)
                     (#:project #:mallet/core/analysis/project)
+                    (#:packages #:mallet/core/analysis/package-table)
                     (#:lambdas #:mallet/core/analysis/lambda-list))
   (:import-from #:mallet/core/rule/match #:make-match)
   (:import-from #:mallet/core/rule/template #:rule-error #:invalid-rule #:map-template)
   (:export #:make-rule #:rule #:rule-name #:rule-match #:rule-message #:rule-help
            #:rule-severity #:rule-dialect #:rule-files #:rule-inside #:rule-not-inside #:rule-at
-           #:make-text-rule #:make-tree-rule #:run-file-check #:rule-code-p
-           #:rule-category #:rule-option #:with-rule-options
+           #:make-text-rule #:make-package-rule #:make-tree-rule #:run-file-check
+           #:rule-code-p #:rule-category #:rule-option #:with-rule-options
            #:with-rule-severity #:rule-option-declared-p
            #:rule-project-index #:exported-symbol-p #:test-package-p
            #:function-reference #:function-reference-name #:function-reference-packages
-           #:lambda-list #:lambda-list-matcher #:any-of #:any-of-matchers
+           #:lambda-list #:lambda-list-matcher #:package-matcher #:any-of #:any-of-matchers
            #:diagnostic #:make-diagnostic #:diagnostic-rule-name #:diagnostic-severity #:diagnostic-message
            #:diagnostic-location #:diagnostic-help #:diagnostic-start #:diagnostic-end #:diagnostic-edits
            #:edit #:make-edit #:edit-start #:edit-end #:edit-replacement #:edit-template-captures
@@ -63,8 +64,11 @@ to include DESTRUCTURING-BIND lambda lists."
     (invalid-rule "Expected lambda-list keyword names and optional :INCLUDING-DESTRUCTURING"))
   (make-lambda-list (mapcar #'string-upcase keywords) (not (null context))))
 
+(defstruct (package-matcher (:constructor make-package-matcher (check)))
+  (check nil :type (or null function) :read-only t))
+
 (deftype rule-matcher ()
-  '(or pat:pattern function-reference lambda-list-matcher))
+  '(or pat:pattern function-reference lambda-list-matcher package-matcher))
 
 (defstruct (any-of (:constructor make-any-of (matchers)))
   (matchers nil :type list :read-only t))
@@ -214,6 +218,18 @@ to include DESTRUCTURING-BIND lambda lists."
               :options (declared-options name options)
               :text-check check))
 
+(defun make-package-rule (name severity category check &key options)
+  "Construct a rule whose CHECK takes the rule and a top-level package entry."
+  (check-type name string)
+  (check-type severity rule-severity)
+  (check-type category rule-category)
+  (check-type check function)
+  (unless (proper-list-p options)
+    (invalid-rule "Rule ~A needs a list of option declarations" name))
+  (%make-rule :name name :base-severity severity :category category
+              :options (declared-options name options)
+              :match (make-package-matcher check)))
+
 (defun make-tree-rule (name severity category files check)
   "Construct a rule whose CHECK takes the rule, syntax tree and path."
   (check-type name string)
@@ -230,7 +246,9 @@ to include DESTRUCTURING-BIND lambda lists."
     ((rule-text-check rule) (funcall (rule-text-check rule) rule source))))
 
 (defun rule-code-p (rule)
-  (not (null (or (rule-when rule) (rule-tree-check rule)))))
+  (not (null (or (rule-when rule)
+                 (rule-tree-check rule)
+                 (package-matcher-p (rule-match rule))))))
 
 (defstruct diagnostic
   (rule-name "" :type string :read-only t)
@@ -273,6 +291,7 @@ to include DESTRUCTURING-BIND lambda lists."
 (defun alternative-binds-p (alternative name test &optional template-p)
   (etypecase alternative
     (pat:pattern (pattern-binds-p alternative name test))
+    (package-matcher nil)
     (lambda-list-matcher
      (or (funcall test name "?LAMBDA-LIST")
          (and template-p (funcall test name "?CONTEXT"))))
@@ -424,9 +443,10 @@ Set PROJECT-INDEX to T to query project facts from WHEN."
     (every (lambda (char) (char= char #\*)) (subseq glob pattern))))
 
 (defun eligible-file-p (rule path)
-  (when (rule-text-check rule)
+  (when (or (rule-text-check rule) (package-matcher-p (rule-match rule)))
     (let ((type (pathname-type (uiop:parse-native-namestring path))))
-      (return-from eligible-file-p (or (null type) (string-equal type "lisp")))))
+      (return-from eligible-file-p
+        (or (null type) (string-equal type "lisp")))))
   (let ((files (rule-files rule))
         (name (subseq path (1+ (or (position #\/ path :from-end t) -1)))))
     (or (null files)
@@ -453,6 +473,9 @@ Set PROJECT-INDEX to T to query project facts from WHEN."
     (lambda-list-matcher
      (or (gethash :lambda-list cache)
          (setf (gethash :lambda-list cache) (lambdas:build-table tree resolver analysis))))
+    (package-matcher
+     (or (gethash :package-table cache)
+         (setf (gethash :package-table cache) (packages:build-table tree))))
     (pat:pattern alternative)
     (function-reference
      (let ((key (reference-key alternative)))
@@ -528,6 +551,14 @@ Set PROJECT-INDEX to T to query project facts from WHEN."
 
 (defun try-alternative (alternative prepared rule node resolver analysis diagnostics priority source
                          project-index)
+  (when (package-matcher-p alternative)
+    (let ((entry (gethash node prepared)))
+      (when entry
+        (dolist (finding (funcall (package-matcher-check alternative) rule entry))
+          (let ((span (cons (diagnostic-start finding) (diagnostic-end finding))))
+            (setf (gethash span diagnostics) (cons priority finding))))
+        (return-from try-alternative t)))
+    (return-from try-alternative nil))
   (multiple-value-bind (target match via)
       (match-at-node alternative prepared node resolver analysis (rule-dialect rule))
     (when target

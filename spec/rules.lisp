@@ -5,6 +5,7 @@
   (:import-from #:mallet/spec/file-cases #:call-timed #:do-file-cases #:source-marks)
   (:import-from #:mallet/spec/layer-check #:core-files #:form-operator #:tree-nodes)
   (:local-nicknames (#:lint #:mallet/core/engine/lint)
+                    (#:corpus-diff #:mallet/tools/corpus-diff)
                     (#:source #:mallet/core/source/text)
                     (#:suppression #:mallet/core/engine/suppression)
                     (#:rule #:mallet/core/rule/rule)
@@ -57,6 +58,52 @@
         (dolist (instance instances)
           (ok (eq category (rule:rule-category instance)))
           (ok (eq severity (rule:rule-severity instance))))))))
+
+(defparameter *package-rule-names*
+  '("no-package-use" "missing-package-docstring" "one-package-per-file"))
+
+(deftest package-rule-cases
+  (let ((rules (mapcan #'preset:find-built-in-rules *package-rule-names*))
+        (directory (asdf:system-relative-pathname "mallet/spec" "spec/rules/package/")))
+    (do-file-cases (file directory (merge-pathnames "*.source" directory))
+      (check-built-in-source (uiop:read-file-string file) (pathname-name file) rules
+                             :compare-message nil))))
+
+(defun check-package-rule-parity (directory)
+  (let (status
+        (errors (make-string-output-stream)))
+    (let* ((report (with-output-to-string (*standard-output*)
+                     (let ((*error-output* errors))
+                       (setf status (corpus-diff:main
+                                     (append '("list" "." "accepted") *package-rule-names*)
+                                     directory)))))
+           (lines (uiop:split-string report :separator '(#\Newline)))
+           (stderr (get-output-stream-string errors)))
+      (ok (eql 0 status) report)
+      (ok (equal "" stderr) stderr)
+      (dolist (expected '("old diagnostics 7" "new diagnostics 7" "message differences 0"))
+        (ok (member expected lines :test #'string=)
+            (format nil "Expected ~S in report:~%~A" expected report))))))
+
+(deftest package-rule-parity
+  (call-timed "package-rule-parity"
+    (lambda ()
+      (uiop:with-temporary-file (:pathname unique :prefix "mallet-package-parity-")
+        (let ((directory (uiop:ensure-directory-pathname
+                          (concatenate 'string (namestring unique) "-root")))
+              (fixtures (asdf:system-relative-pathname "mallet/spec" "spec/rules/package/"))
+              (files '("defpackage.lisp" "define-package.lisp")))
+          (unwind-protect
+               (progn
+                 (with-open-file (out (ensure-directories-exist (merge-pathnames "list" directory))
+                                      :direction :output)
+                   (format out "~{~A~%~}" files))
+                 (with-open-file (out (merge-pathnames "accepted" directory) :direction :output))
+                 (dolist (file files)
+                   (uiop:copy-file (merge-pathnames (concatenate 'string file ".source") fixtures)
+                                   (merge-pathnames file directory)))
+                 (check-package-rule-parity directory))
+            (uiop:delete-directory-tree directory :validate t :if-does-not-exist :ignore)))))))
 
 (deftest suppression-fixtures-over-ported-rules
   (let ((rules (preset:built-in-rules)))
