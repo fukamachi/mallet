@@ -35,7 +35,6 @@ cffi-20260101-git/grovel/grovel.lisp 643:11 runtime-intern warning new unqualifi
 cffi-20260101-git/src/c2ffi/generator.lisp 294:23 runtime-intern warning new unqualified-intern
 cffi-20260101-git/src/c2ffi/generator.lisp 309:2 missing-otherwise warning old reader-conditional-ambiguity
 cffi-20260101-git/src/c2ffi/generator.lisp 638:43 runtime-intern warning new unqualified-intern
-cffi-20260101-git/src/cffi-abcl.lisp 601:11 missing-otherwise warning new old-read-eval-recovery
 cffi-20260101-git/src/cffi-allegro.lisp 101:34 no-eval warning old reader-conditional-ambiguity
 cffi-20260101-git/src/cffi-allegro.lisp 103:25 no-eval warning old reader-conditional-ambiguity
 cffi-20260101-git/src/cffi-allegro.lisp 176:55 no-eval warning new unquote-inside-quote
@@ -161,10 +160,6 @@ iterate-release-d27d7ff4-git/ext/trivial-backtrace/dev/map-backtrace.lisp 95:7 n
 iterate-release-d27d7ff4-git/iterate-test.lisp 1019:10 missing-else warning new old-read-eval-recovery
 iterate-release-d27d7ff4-git/iterate.lisp 1044:30 progn-in-conditional info old reader-conditional-ambiguity
 iterate-release-d27d7ff4-git/iterate.lisp 1154:2 runtime-intern warning new unqualified-intern
-iterate-release-d27d7ff4-git/iterate.lisp 1665:22 missing-else warning new custom-reader-dispatch
-iterate-release-d27d7ff4-git/iterate.lisp 2079:1 missing-else warning old custom-reader-dispatch
-iterate-release-d27d7ff4-git/iterate.lisp 2137:4 missing-else warning old custom-reader-dispatch
-iterate-release-d27d7ff4-git/iterate.lisp 2179:2 missing-else warning old custom-reader-dispatch
 iterate-release-d27d7ff4-git/iterate.lisp 2527:25 missing-else warning new backquote-template-form
 iterate-release-d27d7ff4-git/iterate.lisp 2564:7 missing-else warning new backquote-template-form
 iterate-release-d27d7ff4-git/iterate.lisp 2741:13 missing-else warning new backquote-template-form
@@ -174,17 +169,9 @@ iterate-release-d27d7ff4-git/iterate.lisp 3045:23 missing-else warning new backq
 iterate-release-d27d7ff4-git/iterate.lisp 3072:25 missing-else warning new backquote-template-form
 iterate-release-d27d7ff4-git/iterate.lisp 3082:25 missing-else warning new backquote-template-form
 iterate-release-d27d7ff4-git/iterate.lisp 3256:6 missing-else warning new backquote-template-form
-iterate-release-d27d7ff4-git/iterate.lisp 3421:2 missing-else warning old custom-reader-dispatch
-iterate-release-d27d7ff4-git/iterate.lisp 3425:7 no-eval warning old custom-reader-dispatch
-iterate-release-d27d7ff4-git/iterate.lisp 3431:14 missing-else warning old custom-reader-dispatch
-iterate-release-d27d7ff4-git/iterate.lisp 3510:5 missing-else warning old custom-reader-dispatch
-iterate-release-d27d7ff4-git/iterate.lisp 3517:7 missing-else warning old custom-reader-dispatch
-iterate-release-d27d7ff4-git/iterate.lisp 3520:25 missing-else warning old custom-reader-dispatch
 iterate-release-d27d7ff4-git/iterate.lisp 3646:2 runtime-intern warning new unqualified-intern
 iterate-release-d27d7ff4-git/iterate.lisp 437:3 missing-else warning old reader-conditional-ambiguity
 iterate-release-d27d7ff4-git/iterate.lisp 504:4 runtime-intern warning new unqualified-intern
-iterate-release-d27d7ff4-git/iterate.lisp 988:46 missing-else warning new custom-reader-dispatch
-iterate-release-d27d7ff4-git/iterate.lisp 995:46 missing-else warning new custom-reader-dispatch
 iterate-release-d27d7ff4-git/test.lisp 79:39 runtime-intern warning new unqualified-intern
 mgl-pax-20260101-git/autoload/autoload.lisp 121:2 no-ignore-errors warning old reader-conditional-ambiguity
 mgl-pax-20260101-git/dref/src/base/extension-api.lisp 328:6 runtime-intern warning new unqualified-intern

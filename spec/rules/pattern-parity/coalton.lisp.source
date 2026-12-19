@@ -12,3 +12,8 @@
   (define value (lisp Boolean () True))
   (progn (define (nested x) (lisp Boolean (x) x))))
 ;                           ^^^^^^^^^^^^^^^^^^^^ coalton-missing-to-boolean warning: Use to-boolean to convert a Lisp boolean to a Coalton Boolean
+(coalton:coalton-toplevel
+  (lisp Boolean () (string= "to-boolean" (read-line))))
+; ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ coalton-missing-to-boolean warning
+(#:coalton-toplevel (lisp Boolean () nil))
+;                   ^^^^^^^^^^^^^^^^^^^^^ coalton-missing-to-boolean warning

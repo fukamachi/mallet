@@ -1,0 +1,25 @@
+  (progn (eval :before) #h(eval :hidden) (eval :after))
+;        ^^^^^^^^^^^^^^ no-eval warning
+;                                        ^^^^^^^^^^^^^ no-eval warning
+  (progn #$ (eval :hidden) #L(eval :hidden) (eval :after))
+;                                           ^^^^^^^^^^^^^ no-eval warning
+  (progn #$ x (eval :after-atom))
+;             ^^^^^^^^^^^^^^^^^^ no-eval warning
+  (eval :between)
+; ^^^^^^^^^^^^^^^ no-eval warning
+  (progn (list #h) (eval :after-close))
+;                  ^^^^^^^^^^^^^^^^^^^ no-eval warning
+  (eval :next)
+; ^^^^^^^^^^^^ no-eval warning
+  (progn #2'x (eval :after))
+;             ^^^^^^^^^^^^^ no-eval warning
+  (progn #2C(1 2) (eval :after))
+;                 ^^^^^^^^^^^^^ no-eval warning
+  (progn #h(#2'x #2C(1 2)) (eval :after))
+;                          ^^^^^^^^^^^^^ no-eval warning
+  (progn #0\a #2B1 #2O7 #2Xf #2:token (eval :after))
+;                                     ^^^^^^^^^^^^^ no-eval warning
+  (progn #2| ignored |# #2S(example) #2P"file" #2.nil (eval :after))
+;                                                     ^^^^^^^^^^^^^ no-eval warning
+  (progn #h(#2+(and) nil #2-(or) nil) (eval :after))
+;                                     ^^^^^^^^^^^^^ no-eval warning

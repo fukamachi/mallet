@@ -1,0 +1,2 @@
+#-(or) (defpackage #:broken #h(1 . 2 3))
+(in-package #:broken)

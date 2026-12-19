@@ -1,0 +1,7 @@
+(progn #h(1 . 2 3)
+  "(defpackage #:string)"
+  #?/literal(defpackage #:regex)/
+  #| (defpackage #:comment) |#
+  defpackage)
+  (in-package #:broken)
+; ^^^^^^^^^^^^^^^^^^^^^ one-package-per-file info

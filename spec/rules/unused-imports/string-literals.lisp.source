@@ -1,0 +1,8 @@
+(defpackage #:string-literals
+  (:import-from #:library "READY" "FORWARDED" "LATER" "PREFIX:EXPORTED")
+;                         ^^^^^^^ unused-imported-symbols warning
+  (:export "FORWARDED"))
+(in-package "STRING-LITERALS")
+(format t "ready")
+(export "LATER")
+(cl:export '("PREFIX:EXPORTED"))

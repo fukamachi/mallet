@@ -5,7 +5,9 @@
                     (#:rule #:mallet/core/rule/rule)
                     (#:source #:mallet/core/source/text)
                     (#:reader #:mallet/core/syntax/reader)
-                    (#:node #:mallet/core/syntax/node))
+                    (#:node #:mallet/core/syntax/node)
+                    (#:walk #:mallet/core/rules/form-walk)
+                    (#:errors #:mallet/core/rules/error-usage))
   (:export #:main #:compare-corpus #:diagnostic))
 (in-package #:mallet/tools/corpus-diff)
 
@@ -119,6 +121,7 @@
   (lines 0)
   (old 0)
   (new 0)
+  (colon-error-strings 0)
   (classes (make-hash-table :test #'equal))
   (messages nil)
   (passed t))
@@ -179,6 +182,22 @@
                                 :test #'equal))))
                new))))
 
+(defun colon-error-string-locations (tree source)
+  (let ((locations (make-hash-table :test #'equal)))
+    (labels ((visit (node)
+               (when (eq :list (node:node-kind node))
+                 (destructuring-bind (&optional head argument &rest extra) (walk:form-elements node)
+                   (declare (ignore extra))
+                   (when (and (errors:cl-error-call-p head) argument
+                              (eq :string (node:node-kind argument))
+                              (find #\: (node:node-value argument)))
+                     (setf (gethash (location-key source (node:node-start (walk:form-location node)))
+                                    locations)
+                           t))))
+               (mapc #'visit (node:node-children node))))
+      (visit tree))
+    locations))
+
 (defun compare-diagnostics (path old new text accepted totals)
   (let* ((remaining new)
          (unmatched
@@ -197,25 +216,38 @@
                             (totals-messages totals))
                  else collect finding))
          (tree nil)
-         (source nil))
-    (dolist (finding old-only)
-      (let ((partner
-              (when (member "lambda-list-location"
-                            (gethash (difference-key path (car finding) "old") accepted)
-                            :test #'equal)
-                (unless tree
-                  (setf tree (reader:read-source text)
-                        source (source:make-source text)))
-                (location-partner path finding remaining accepted tree source))))
+         (source nil)
+         (colon-errors nil))
+    (labels ((load-tree ()
+               (unless tree
+                 (setf tree (reader:read-source text)
+                       source (source:make-source text))))
+             (colon-error-string-p (key)
+               (let ((space (position #\Space key)))
+                 (when (string= key "error-without-custom-condition"
+                                :start1 (1+ space) :end1 (position #\Space key :from-end t))
+                   (unless colon-errors
+                     (load-tree)
+                     (setf colon-errors (colon-error-string-locations tree source)))
+                   (gethash (subseq key 0 space) colon-errors)))))
+      (dolist (finding old-only)
+        (let ((partner
+                (when (member "lambda-list-location"
+                              (gethash (difference-key path (car finding) "old") accepted)
+                              :test #'equal)
+                  (load-tree)
+                  (location-partner path finding remaining accepted tree source))))
+          (cond
+            (partner
+             (setf remaining (remove partner remaining :test #'eq :count 1))
+             (report-difference path (car finding) "old" accepted totals "lambda-list-location")
+             (report-difference path (car partner) "new" accepted totals "lambda-list-location"))
+            (t
+             (report-difference path (car finding) "old" accepted totals)))))
+      (dolist (finding remaining)
         (cond
-          (partner
-           (setf remaining (remove partner remaining :test #'eq :count 1))
-           (report-difference path (car finding) "old" accepted totals "lambda-list-location")
-           (report-difference path (car partner) "new" accepted totals "lambda-list-location"))
-          (t
-           (report-difference path (car finding) "old" accepted totals)))))
-    (dolist (finding remaining)
-      (report-difference path (car finding) "new" accepted totals))))
+          ((colon-error-string-p (car finding)) (incf (totals-colon-error-strings totals)))
+          (t (report-difference path (car finding) "new" accepted totals)))))))
 
 (defun compare-file (file path rules config accepted totals old-engine new-engine)
   (multiple-value-bind (old old-ok)
@@ -238,9 +270,9 @@
 (defun report-summary (totals)
   (when (totals-messages totals)
     (format t "Messages that differ:~%~{  ~A~%~}" (reverse (totals-messages totals))))
-  (format t "Summary:~%files ~D~%lines ~D~%old diagnostics ~D~%new diagnostics ~D~%message differences ~D~%differences by class:~%"
+  (format t "Summary:~%files ~D~%lines ~D~%old diagnostics ~D~%new diagnostics ~D~%message differences ~D~%Accepted error calls with colon in string literal ~D~%differences by class:~%"
           (totals-files totals) (totals-lines totals) (totals-old totals)
-          (totals-new totals) (length (totals-messages totals)))
+          (totals-new totals) (length (totals-messages totals)) (totals-colon-error-strings totals))
   (let ((classes (totals-classes totals)))
     (dolist (class (sort (alexandria:hash-table-keys classes) #'string<))
       (format t "  ~A ~D~%" class (gethash class classes)))))

@@ -582,11 +582,12 @@ Set PROJECT-INDEX to T to query project facts from WHEN."
 (defun deferred-package-matcher-p (alternative)
   (and (package-matcher-p alternative) (package-matcher-symbol-uses alternative)))
 
-(defun package-nickname-used-p (entry uses nickname)
-  (uses:nickname-used-p uses nickname (packages:package-entry-code-start entry)))
+(defun package-nickname-used-p (entry uses nickname &optional (raw-name nickname) symbol-designator-p)
+  (uses:nickname-used-p uses nickname (packages:package-entry-code-start entry)
+                        raw-name symbol-designator-p))
 
-(defun package-import-used-p (entry uses name)
-  (uses:name-used-p uses name (packages:package-entry-code-start entry)))
+(defun package-import-used-p (entry uses name &optional (raw-name name))
+  (uses:name-used-p uses name (packages:package-entry-code-start entry) raw-name))
 
 (defun record-package-findings (findings diagnostics priority)
   (dolist (finding findings)

@@ -2,15 +2,15 @@
   (:use #:cl)
   (:local-nicknames (#:text #:mallet/core/source/text))
   (:export #:whitespace-p #:block-comment-end #:line-comment-end #:line-comment-marker
-           #:comment-placement))
+           #:comment-placement #:escaped-text-end #:raw-package-marker #:preserved-token-name))
 (in-package #:mallet/core/syntax/trivia)
 
 (defun whitespace-p (char)
   (member char '(#\Space #\Tab #\Newline #\Return #\Page)))
 
-(defun block-comment-end (text start limit)
+(defun block-comment-end (text delimiter limit)
   (loop with depth = 1
-        for position from (+ start 2) below (1- limit)
+        for position from (1+ delimiter) below (1- limit)
         for char = (char text position)
         for next = (char text (1+ position))
         do (cond
@@ -41,3 +41,33 @@
                          :start (- start column) :end start)
         :trailing
         :own-line)))
+
+
+(defun escaped-text-end (text start end delimiter)
+  (loop for index from (1+ start) below end
+        for char = (char text index)
+        do (cond
+             ((char= char #\\) (incf index))
+             ((char= char delimiter) (return (values (1+ index) t))))
+        finally (return end)))
+
+(defun raw-package-marker (text start end)
+  (loop with escaped = nil
+        for index from start below end
+        for char = (char text index)
+        do (case char
+             (#\\ (incf index))
+             (#\| (setf escaped (not escaped)))
+             (#\: (unless escaped (return index))))))
+
+(defun preserved-token-name (text &optional (start 0) (end (length text)))
+  (with-output-to-string (out)
+    (loop for index from start below end
+          for char = (char text index)
+          do (case char
+               (#\\
+                (incf index)
+                (when (< index end)
+                  (write-char (char text index) out)))
+               (#\|)
+               (otherwise (write-char char out))))))

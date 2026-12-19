@@ -49,11 +49,13 @@
                  (= end (trivia:line-comment-end text start))
                  (= marker (trivia:line-comment-marker text start end))))
            (symbol
-            (and (eq marker :block)
-                 (<= (+ start 2) end)
-                 (string= "#|" text :start2 start :end2 (+ start 2))
-                 (= end (or (trivia:block-comment-end text start (length text))
-                            (length text)))))))))
+            (let ((delimiter (position-if-not #'digit-char-p text :start (1+ start) :end end)))
+              (and (eq marker :block)
+                   (char= (char text start) #\#)
+                   delimiter
+                   (char= (char text delimiter) #\|)
+                   (= end (or (trivia:block-comment-end text delimiter (length text))
+                              (length text))))))))))
 
 (defun comments-by-parent (tree source)
   (let ((table (make-hash-table :test 'eq)))

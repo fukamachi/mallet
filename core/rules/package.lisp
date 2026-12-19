@@ -31,7 +31,7 @@
 (defun no-package-use (rule entry)
   (when (rule:package-entry-definition-p entry)
     (let ((allowed (rule:rule-option rule :allow)))
-      (loop for arguments in (rule:package-clauses entry ":USE")
+      (loop for arguments in (rule:package-clauses entry "USE")
             for finding = (check-use-clause rule arguments allowed)
             when finding collect finding))))
 
@@ -49,30 +49,48 @@
                    "File uses in-package without a defpackage in the same file; each file should define its own package"))))
 
 (defun unused-local-nicknames (rule entry uses)
-  (loop for arguments in (rule:package-clauses entry ":LOCAL-NICKNAMES")
+  (loop for arguments in (rule:package-clauses entry "LOCAL-NICKNAMES")
         append (loop for pair in arguments
                      for operands = (rule:package-operand-children pair)
                      when (= 2 (length operands))
                        append (destructuring-bind (name package) operands
-                                (let ((nickname (rule:legacy-designator name)))
-                                  (unless (rule:package-nickname-used-p entry uses nickname)
+                                (let ((nickname (rule:designator-spelling name)))
+                                  (unless (rule:package-nickname-used-p
+                                           entry uses
+                                           (unless (eq :none (rule:node-marker name)) nickname)
+                                           (if (eq :uninterned (rule:node-marker name))
+                                               nickname
+                                               (rule:designator-name name))
+                                           (eq :symbol (rule:node-kind name)))
                                     (list (finding rule (rule:package-operand-location pair)
                                                    (format nil "Local nickname '~A' (for ~A) is unused"
-                                                           nickname (rule:legacy-designator package))
+                                                           nickname (rule:designator-spelling package))
                                                    (rule:node-end pair)))))))))
 
+(defun same-designator-p (left right)
+  (and (eq (eq :none (rule:node-marker left)) (eq :none (rule:node-marker right)))
+       (string-equal (rule:designator-spelling left) (rule:designator-spelling right))))
+
+(defun import-used-p (entry uses symbol)
+  (let ((name (rule:designator-name symbol))
+        (spelling (rule:designator-spelling symbol)))
+    (rule:package-import-used-p
+     entry uses
+     (when (or (eq :string (rule:node-kind symbol))
+               (and (eq :uninterned (rule:node-marker symbol)) (string-equal name spelling)))
+       spelling)
+     (if (eq :uninterned (rule:node-marker symbol)) spelling name))))
+
 (defun unused-imported-symbols (rule entry uses)
-  (let ((exports (mapcar #'rule:legacy-designator
-                         (apply #'append (rule:package-clauses entry ":EXPORT")))))
-    (loop for (package . symbols) in (rule:package-clauses entry ":IMPORT-FROM")
-          for source = (rule:legacy-designator package)
+  (let ((exports (apply #'append (rule:package-clauses entry "EXPORT"))))
+    (loop for (package . symbols) in (rule:package-clauses entry "IMPORT-FROM")
+          for source = (rule:designator-spelling package)
           append (loop for symbol in symbols
-                       for name = (rule:legacy-designator symbol)
-                       unless (or (member name exports :test #'string-equal)
-                                  (rule:package-import-used-p entry uses name))
+                       unless (or (member symbol exports :test #'same-designator-p)
+                                  (import-used-p entry uses symbol))
                          collect (finding rule (rule:package-operand-location symbol)
                                           (format nil "Imported symbol '~A' from ~A is unused"
-                                                  (rule:unqualified-name name) source)
+                                                  (rule:designator-name symbol) source)
                                           (rule:node-end symbol))))))
 
 (defparameter *package-rules*

@@ -145,4 +145,12 @@ run_diff 0 progn-in-conditional
 expect_line 'old diagnostics 5'
 expect_line 'new diagnostics 5'
 
+printf '%s\n' '(error "Failed: ~A" x)' '(error "Failed ~A" x)' > colon-error.lisp
+printf '%s\n' colon-error.lisp > list
+: > accepted
+run_diff 0 error-without-custom-condition
+expect_line 'Accepted error calls with colon in string literal 1'
+expect_line 'old diagnostics 1'
+expect_line 'new diagnostics 2'
+
 echo 'PASS: core corpus diff command'

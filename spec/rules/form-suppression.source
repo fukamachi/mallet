@@ -88,3 +88,6 @@
 (locally (declare (mallet:suppress "some:no-eval")) (eval x))
 #+(not mallet) (declaim (mallet:suppress-next :no-eval))
 (eval x)
+(current:declaim (mallet:suppress-next :no-eval))
+  (eval x)
+; ^^^^^^^^ no-eval warning

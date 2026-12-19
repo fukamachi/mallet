@@ -26,11 +26,15 @@
         collect (rule-spec::diagnostic-mark diagnostic source)))
 
 (defun check-built-in-source (source path rules &key (compare-message t))
-  (let ((expected (loop for mark in (source-marks source)
-                        collect (rule-spec::expected-diagnostic mark :compare-message compare-message)))
-        (actual (loop for mark in (built-in-diagnostic-marks source path rules)
-                      collect (if compare-message mark (subseq mark 0 4)))))
-    (ok (equal expected actual) (format nil "Expected ~S, observed ~S" expected actual))))
+  (let* ((expected (loop for mark in (source-marks source)
+                         collect (rule-spec::expected-diagnostic mark :compare-message compare-message
+                                                                       :message-optional t)))
+         (marks (built-in-diagnostic-marks source path rules))
+         (actual (loop for mark in marks
+                       for remaining = expected then (rest remaining)
+                       collect (if (= (length (first remaining)) 4) (subseq mark 0 4) mark))))
+    (ok (equal expected actual) (format nil "Expected ~S, observed ~S" expected actual))
+    marks))
 
 (defparameter *asdf-rule-metadata*
   '(("asdf-if-feature-keyword" :correctness :warning)
@@ -180,8 +184,12 @@
   (let ((rules (mapcan #'preset:find-built-in-rules *unused-import-rule-names*))
         (directory (asdf:system-relative-pathname "mallet/spec" "spec/rules/unused-imports/")))
     (do-file-cases (file directory (merge-pathnames "*.source" directory))
-      (check-built-in-source (uiop:read-file-string file) (pathname-name file) rules
-                             :compare-message nil))))
+      (let* ((path (pathname-name file))
+             (marks (check-built-in-source (uiop:read-file-string file) path rules
+                                           :compare-message nil)))
+        (when (string= "unreadable.lisp" path)
+          (let ((nickname (find "unused-local-nicknames" marks :key #'third :test #'string=)))
+            (ok (and nickname (search "unused:whole" (fifth nickname))))))))))
 
 (deftest unused-import-rule-parity
   (run-package-rule-parity "unused-import-rule-parity" "spec/rules/unused-imports/"
@@ -252,6 +260,10 @@
 (defparameter *text-rule-names*
   '("trailing-whitespace" "no-tabs" "missing-final-newline"
     "line-length" "consecutive-blank-lines"))
+
+(deftest unreadable-text-rule-parity
+  (run-package-rule-parity "unreadable-text-rule-parity" "spec/rules/text/"
+                           *text-rule-names* '("unreadable.lisp") 4))
 
 (defun text-rules ()
   (loop for name in *text-rule-names*

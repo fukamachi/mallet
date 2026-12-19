@@ -14,7 +14,7 @@
                 #:package-entry-form #:package-entry-kind #:package-entry-operator-name
                 #:package-entry-definition-p #:package-entry-name #:package-entry-documented-p
                 #:package-entry-preceded-by-definition-p #:package-clauses #:package-operand-name
-                #:package-operand-location #:package-operand-children #:legacy-designator #:unqualified-name)
+                #:package-operand-location #:package-operand-children #:designator-spelling #:designator-name #:designator-prefix)
   (:import-from #:mallet/core/analysis/project #:test-framework-p)
   (:import-from #:mallet/core/rule/template #:template)
   (:import-from #:mallet/core/rule/pattern #:pattern #:pattern-error)
@@ -22,19 +22,19 @@
   (:import-from #:mallet/core/syntax/node
                 #:node-kind #:node-start #:node-end #:node-text #:node-name #:node-value
                 #:node-children #:node-parent #:node-marker #:node-prefix-end
-                #:dotted-list-dot #:tree-comment-ends)
+                #:keyword-named-p #:dotted-list-dot #:tree-comment-ends)
   (:export #:make-rule #:make-text-rule #:make-package-rule #:make-tree-rule #:define-rule #:pattern
            #:function-reference #:lambda-list #:binding-match #:any-of #:template
            #:package-entry-form #:package-entry-kind #:package-entry-operator-name
            #:package-entry-definition-p #:package-entry-name #:package-entry-documented-p
            #:package-entry-preceded-by-definition-p #:package-clauses #:package-operand-name
-           #:package-operand-location #:package-operand-children #:test-framework-p #:legacy-designator #:unqualified-name
+           #:package-operand-location #:package-operand-children #:test-framework-p #:designator-spelling #:designator-name #:designator-prefix
            #:package-nickname-used-p #:package-import-used-p
            #:capture #:read-rules #:run-rule #:exported-symbol-p #:test-package-p
            #:rule-name #:rule-category #:rule-severity #:rule-option #:with-rule-options
            #:node-kind #:node-start #:node-end #:node-text #:node-name #:node-value
            #:node-children #:node-parent #:node-marker #:node-prefix-end
-           #:dotted-list-dot #:tree-comment-ends
+           #:keyword-named-p #:dotted-list-dot #:tree-comment-ends
            #:diagnostic #:make-diagnostic #:diagnostic-rule-name #:diagnostic-severity
            #:diagnostic-message #:diagnostic-help #:diagnostic-start #:diagnostic-end
            #:diagnostic-edits #:edit #:make-edit #:edit-start #:edit-end #:edit-replacement

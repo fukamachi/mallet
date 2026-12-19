@@ -3,7 +3,7 @@
   (:local-nicknames (#:node #:mallet/core/syntax/node))
   (:export #:project-index #:make-project-index #:index-packages
            #:exported-symbol-p #:test-package-p #:test-framework-p
-           #:legacy-children #:legacy-feature-operand #:package-definition-p))
+           #:legacy-children #:legacy-feature-operand #:package-definition-p #:symbol-named-p))
 (in-package #:mallet/core/analysis/project)
 
 (defstruct project-index
@@ -22,29 +22,23 @@
 
 (defun exported-symbol-p (index package-name symbol-name)
   (check-type index (or null project-index))
-  (let ((package-key (normalize-name (string package-name)))
-        (symbol-key (normalize-name (string symbol-name))))
-    (when index
-      (let ((exports (gethash package-key (project-index-exports index))))
-        (and exports (gethash symbol-key exports))))))
+  (when index
+    (let ((exports (gethash (string-upcase package-name) (project-index-exports index))))
+      (when exports (gethash (string-upcase symbol-name) exports)))))
 
 (defun test-package-p (index package-name)
   (check-type index (or null project-index))
-  (let ((key (normalize-name (string package-name))))
-    (when index
-      (gethash key (project-index-test-packages index)))))
+  (when index
+    (gethash (string-upcase package-name) (project-index-test-packages index))))
 
 (defun designator (node)
-  (when node
-    (case (node:node-kind node)
-      (:string (node:node-value node))
-      (:symbol
-       (let ((name (node:node-name node)))
-         (cond
-           ((eq :keyword (node:node-marker node)) (concatenate 'string ":" name))
-           ((member (node:node-marker node) '(:none :external :internal))
-            (concatenate 'string (or (node:node-prefix node) "CURRENT") ":" name))
-           (t name)))))))
+  (case (and node (node:node-kind node))
+    (:string (string-upcase (node:node-value node)))
+    (:symbol (normalize-name (node:node-name node)))))
+
+(defun symbol-named-p (node name)
+  (and node (eq :symbol (node:node-kind node))
+       (string-equal name (designator node))))
 
 (defun legacy-feature-operand (node)
   (when (char= #\+ (char (node:node-text node) 1))
@@ -64,25 +58,25 @@
           (node:node-children node)))
 
 (defun package-definition-p (head)
-  (and head (not (uiop:string-prefix-p ":" head))
-       (member (normalize-name head) '("DEFPACKAGE" "DEFINE-PACKAGE") :test #'equal)))
+  (and head (eq :symbol (node:node-kind head))
+       (case (node:node-marker head)
+         (:keyword nil)
+         (:uninterned (not (uiop:string-prefix-p ":" (node:node-name head))))
+         (otherwise t))
+       (member (designator head) '("DEFPACKAGE" "DEFINE-PACKAGE") :test #'equal)))
 
 (defun index-package-clause (index package-name exports clause)
   (when (eq :list (node:node-kind clause))
     (destructuring-bind (&optional option &rest arguments) (legacy-children clause)
-      (let ((key (designator option)))
-        (cond
-          ((string-equal key ":export")
-           (dolist (argument arguments)
-             (let ((name (designator argument)))
-               (when name
-                 (setf (gethash (normalize-name name) exports) t)))))
-          ((or (string-equal key ":use") (string-equal key ":import-from"))
-           (when (some (lambda (argument)
-                         (let ((name (designator argument)))
-                           (and name (test-framework-p (normalize-name name)))))
-                       (if (string-equal key ":use") arguments (list (first arguments))))
-             (setf (gethash package-name (project-index-test-packages index)) t))))))))
+      (cond
+        ((node:keyword-named-p option "EXPORT")
+         (dolist (argument arguments)
+           (let ((name (designator argument)))
+             (when name (setf (gethash name exports) t)))))
+        ((or (node:keyword-named-p option "USE") (node:keyword-named-p option "IMPORT-FROM"))
+         (when (some (lambda (argument) (test-framework-p (designator argument)))
+                     (if (node:keyword-named-p option "USE") arguments (list (first arguments))))
+           (setf (gethash package-name (project-index-test-packages index)) t)))))))
 
 (defun index-packages (index tree)
   (check-type index project-index)
@@ -90,10 +84,9 @@
   (dolist (form (legacy-children tree))
     (when (eq :list (node:node-kind form))
       (destructuring-bind (&optional operator package &rest clauses) (legacy-children form)
-        (let ((name (designator package)))
-          (when (and name (package-definition-p (designator operator)))
-            (let* ((package-name (normalize-name name))
-                   (packages (project-index-exports index))
+        (let ((package-name (designator package)))
+          (when (and package-name (package-definition-p operator))
+            (let* ((packages (project-index-exports index))
                    (exports (or (gethash package-name packages)
                                 (setf (gethash package-name packages) (make-hash-table :test #'equal)))))
               (dolist (clause clauses)
