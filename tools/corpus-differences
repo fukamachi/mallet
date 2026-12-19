@@ -80,6 +80,10 @@ cffi-20260101-git/uffi-compat/uffi-compat.lisp 255:60 no-eval warning new unquot
 cffi-20260101-git/uffi-compat/uffi-compat.lisp 271:28 no-eval warning new unquote-inside-quote
 cffi-20260101-git/uffi-compat/uffi-compat.lisp 494:4 missing-else warning old reader-conditional-ambiguity
 cffi-20260101-git/uffi-compat/uffi-compat.lisp 497:4 progn-in-conditional info old reader-conditional-ambiguity
+cffi-20260101-git/toolchain/bundle.lisp 294:0 no-allow-other-keys warning old lambda-list-location
+cffi-20260101-git/toolchain/bundle.lisp 318:0 no-allow-other-keys warning old lambda-list-location
+cffi-20260101-git/toolchain/bundle.lisp 296:40 no-allow-other-keys warning new lambda-list-location
+cffi-20260101-git/toolchain/bundle.lisp 319:33 no-allow-other-keys warning new lambda-list-location
 cl-ppcre-20250622-git/api.lisp 101:4 missing-else warning old reader-conditional-ambiguity
 cl-ppcre-20250622-git/api.lisp 103:4 missing-else warning old reader-conditional-ambiguity
 cl-ppcre-20250622-git/api.lisp 105:4 missing-else warning old reader-conditional-ambiguity

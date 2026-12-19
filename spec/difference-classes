@@ -18,4 +18,3 @@ variable-named-case: The old missing-otherwise rule interprets a binding or para
 binding-named-unintern: The old runtime-unintern rule interprets a LET binding named UNINTERN as a call to COMMON-LISP:UNINTERN.
 lambda-list-location: Both engines report the same lambda-list diagnostic, at the top-level form in the old engine and at the lambda list inside that form in the new core.
 macrolet-local-function-mention: The binding table treats names mentioned in a MACROLET definition as uses of local functions, even in quoted data. The old rule missed mentions in quoted data.
-allow-other-keys-lambda-list-location: For nested definitions, the old no-allow-other-keys rule can report the enclosing form's position. The new core reports the start of the lambda list.
