@@ -185,3 +185,13 @@
                     (:exported-only :yes) (:max "0.5")))
       (ok (option-error-p (lambda () (apply #'mallet/rule:with-rule-options instance pair))
                           (rule:rule-name instance) (first pair))))))
+
+(deftest explicit-severity-over-option-severity
+  (let ((instance
+          (first (rule:read-rules
+                  "(define-rule option-severity (:match (cl:values)) (:message \"x\") (:severity :info)
+                     (:options (:strict boolean nil :severity :error)))"))))
+    (ok (eq :error (rule:rule-severity (mallet/rule:with-rule-options instance :strict t))))
+    (ok (eq :warning (rule:rule-severity
+                      (mallet/rule:with-rule-options (rule:with-rule-severity instance :warning)
+                                                     :strict t))))))

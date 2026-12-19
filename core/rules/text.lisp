@@ -75,6 +75,6 @@
   (list (rule:make-text-rule "trailing-whitespace" :warning #'trailing-whitespace)
         (rule:make-text-rule "no-tabs" :warning #'no-tabs)
         (rule:make-text-rule "missing-final-newline" :warning #'missing-final-newline)
-        (rule:make-text-rule "line-length" :info #'line-length :options '((:max (integer 1) 100)))
+        (rule:make-text-rule "line-length" :info #'line-length :options '((:max (integer 0) 100)))
         (rule:make-text-rule "consecutive-blank-lines" :info #'consecutive-blank-lines
-                             :options '((:max (integer 1) 2)))))
+                             :options '((:max (integer 0) 2)))))

@@ -18,7 +18,7 @@ TESTS_FAILED=0
 # Get script directory
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-CLI="$PROJECT_DIR/bin/mallet"
+CLI="${MALLET_TEST_CORE:-$PROJECT_DIR/bin/mallet}"
 FIXTURES="$SCRIPT_DIR/fixtures"
 FIXTURES_CONFIG="$FIXTURES/.mallet.lisp"
 CLEAN_DIR="$FIXTURES/clean"
@@ -691,7 +691,7 @@ else
 fi
 
 # F3: --all and --none together must surface the conflict at the process level.
-# This asserts the bin/mallet process boundary — not just the parse-args unit level —
+# This asserts the CLI process boundary — not just the parse-args unit level —
 # so a violating implementation that adds rejection only to parse-args while leaving
 # the process path with last-wins silent behavior is caught here.
 test_start "--all --none exits 3 with message naming both flags"

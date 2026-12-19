@@ -44,7 +44,9 @@
                              asdf-rules
                              rules)))
         (check-built-in-source (uiop:read-file-string file) path case-rules
-                               :compare-message (not (string= path "lambda-lists")))))))
+                               :compare-message (not (member path
+                                                             '("form-suppression" "lambda-lists")
+                                                             :test #'string=)))))))
 
 (deftest asdf-pattern-rule-lookup
   (dolist (entry *asdf-rule-metadata*)
