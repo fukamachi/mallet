@@ -1,6 +1,7 @@
 (defpackage #:mallet/core/rule/rule
   (:use #:cl)
   (:local-nicknames (#:node #:mallet/core/syntax/node)
+                    (#:source #:mallet/core/source/text)
                     (#:reader #:mallet/core/syntax/reader)
                     (#:pat #:mallet/core/rule/pattern)
                     (#:matcher #:mallet/core/rule/match)
@@ -12,12 +13,12 @@
   (:import-from #:mallet/core/rule/template #:rule-error #:invalid-rule #:map-template)
   (:export #:make-rule #:rule #:rule-name #:rule-match #:rule-message #:rule-help
            #:rule-severity #:rule-dialect #:rule-files #:rule-inside #:rule-not-inside #:rule-at
-           #:rule-code-p #:rule-category #:rule-option #:with-rule-options
+           #:make-text-rule #:rule-text-check #:rule-code-p #:rule-category #:rule-option #:with-rule-options
            #:rule-project-index #:exported-symbol-p #:test-package-p
            #:function-reference #:function-reference-name #:function-reference-packages
            #:lambda-list #:lambda-list-matcher #:any-of #:any-of-matchers
            #:diagnostic #:make-diagnostic #:diagnostic-rule-name #:diagnostic-severity #:diagnostic-message
-           #:diagnostic-help #:diagnostic-start #:diagnostic-end #:diagnostic-edits
+           #:diagnostic-location #:diagnostic-help #:diagnostic-start #:diagnostic-end #:diagnostic-edits
            #:edit #:make-edit #:edit-start #:edit-end #:edit-replacement #:edit-template-captures
            #:run-rule #:rule-error #:read-rules
            #:alternatives #:eligible-file-p #:prepare-matcher #:try-alternative
@@ -93,6 +94,7 @@ to include DESTRUCTURING-BIND lambda lists."
   (at nil :type (or null string) :read-only t)
   (fix nil :type (or null fix:fix-template) :read-only t)
   (when nil :type (or null function) :read-only t)
+  (text-check nil :type (or null function) :read-only t)
   (project-index nil :type boolean :read-only t))
 
 (defun proper-list-p (value)
@@ -173,7 +175,19 @@ to include DESTRUCTURING-BIND lambda lists."
                 :options (rule-options rule) :option-values values
                 :dialect (rule-dialect rule) :files (rule-files rule) :inside (rule-inside rule)
                 :not-inside (rule-not-inside rule) :at (rule-at rule) :fix (rule-fix rule)
-                :when (rule-when rule) :project-index (rule-project-index rule))))
+                :when (rule-when rule) :text-check (rule-text-check rule)
+                :project-index (rule-project-index rule))))
+
+(defun make-text-rule (name severity check &key options)
+  "Construct a format rule whose CHECK takes the rule and source and returns diagnostics."
+  (check-type name string)
+  (check-type severity rule-severity)
+  (check-type check function)
+  (unless (proper-list-p options)
+    (invalid-rule "Rule ~A needs a list of option declarations" name))
+  (%make-rule :name name :base-severity severity :category :format
+              :options (declared-options name options)
+              :text-check check))
 
 (defun rule-code-p (rule)
   (not (null (rule-when rule))))
@@ -185,7 +199,14 @@ to include DESTRUCTURING-BIND lambda lists."
   (help nil :type (or string null) :read-only t)
   (start 0 :type (integer 0) :read-only t)
   (end 0 :type (integer 0) :read-only t)
-  (edits nil :type list :read-only t))
+  (edits nil :type list :read-only t)
+  (reported-line nil :type (or null (integer 0)) :read-only t))
+
+(defun diagnostic-location (diagnostic source)
+  (let ((reported-line (diagnostic-reported-line diagnostic)))
+    (if reported-line
+        (values reported-line 0)
+        (source:offset-line-column source (diagnostic-start diagnostic)))))
 
 (defstruct edit
   (start 0 :type (integer 0) :read-only t)
@@ -204,7 +225,10 @@ to include DESTRUCTURING-BIND lambda lists."
                      (some (lambda (part) (pattern-binds-p part name test)) parts))))))
 
 (defun alternatives (match)
-  (if (typep match 'any-of) (any-of-matchers match) (list match)))
+  (etypecase match
+    (null nil)
+    (any-of (any-of-matchers match))
+    (rule-matcher (list match))))
 
 (defun alternative-binds-p (alternative name test &optional template-p)
   (etypecase alternative
@@ -360,6 +384,9 @@ Set PROJECT-INDEX to T to query project facts from WHEN."
     (every (lambda (char) (char= char #\*)) (subseq glob pattern))))
 
 (defun eligible-file-p (rule path)
+  (when (rule-text-check rule)
+    (let ((type (pathname-type (uiop:parse-native-namestring path))))
+      (return-from eligible-file-p (or (null type) (string-equal type "lisp")))))
   (let ((files (rule-files rule))
         (name (subseq path (1+ (or (position #\/ path :from-end t) -1)))))
     (or (null files) (some (lambda (glob) (glob-matches-p glob name)) files))))
@@ -476,6 +503,9 @@ Set PROJECT-INDEX to T to query project facts from WHEN."
   (check-type analysis hash-table)
   (check-type path (or string pathname))
   (when (eligible-file-p rule (if (pathnamep path) (namestring path) path))
+    (when (rule-text-check rule)
+      (return-from run-rule
+        (funcall (rule-text-check rule) rule (node:node-text tree))))
     (let* ((diagnostics (make-hash-table :test #'equal))
            (source (node:node-text tree))
            (alternatives (alternatives (rule-match rule)))

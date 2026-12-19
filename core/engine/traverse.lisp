@@ -11,7 +11,8 @@
         (diagnostics (make-hash-table :test #'eq))
         (count 0))
     (dolist (rule rules)
-      (setf (gethash rule diagnostics) (make-hash-table :test #'equal)))
+      (when (rule:rule-match rule)
+        (setf (gethash rule diagnostics) (make-hash-table :test #'equal))))
     (labels ((check-node (node)
                (let ((matched-rule nil))
                  (dolist (candidate (index:candidates index node))
@@ -31,5 +32,8 @@
       (visit tree)
       (mapc #'check-node (node:tree-comments tree)))
     (values (loop for rule in rules
-                  nconc (rule:collected-diagnostics (gethash rule diagnostics)))
+                  for text-check = (rule:rule-text-check rule)
+                  nconc (if text-check
+                            (funcall text-check rule source)
+                            (rule:collected-diagnostics (gethash rule diagnostics))))
             count)))

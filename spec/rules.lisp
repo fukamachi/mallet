@@ -10,6 +10,8 @@
                     (#:rule #:mallet/core/rule/rule)
                     (#:node #:mallet/core/syntax/node)
                     (#:reader #:mallet/core/syntax/reader)
+                    (#:rule #:mallet/core/rule/rule)
+                    (#:text-format #:mallet/core/app/text-format)
                     (#:rule-spec #:mallet/spec/rule)
                     (#:preset #:mallet/core/rules/preset)
                     (#:lambdas #:mallet/core/analysis/lambda-list)))
@@ -90,6 +92,69 @@
             (funcall #'cl:unintern s p)
             (apply #'cl:unintern args))"
          "runtime-intern-only" rules)))))
+
+(defparameter *text-rule-names*
+  '("trailing-whitespace" "no-tabs" "missing-final-newline"
+    "line-length" "consecutive-blank-lines"))
+
+(defun text-rules ()
+  (loop for name in *text-rule-names*
+        append (preset:find-built-in-rules name)))
+
+(defun text-findings (source rules &optional (path "example.lisp"))
+  (mapcar (lambda (finding)
+            (list (rule:diagnostic-start finding) (rule:diagnostic-rule-name finding)))
+          (lint:lint source path rules)))
+
+(deftest text-rule-parity
+  (let ((rules (text-rules)))
+    (ok (= 5 (length rules)))
+    (ok (null (text-findings "" rules)))
+    (ok (equal '((1 "missing-final-newline")) (text-findings "x" rules)))
+    (ok (equal '((1 "missing-final-newline")) (text-findings "x" rules "example.Lisp")))
+    (dolist (entry (list (cons "x" "  0:1 ") (cons (format nil "x~%y") "  1:1 ")))
+      (let* ((source (car entry))
+             (diagnostics (lint:lint source "example.lisp" rules)))
+        (ok (search (cdr entry)
+                    (text-format:format-text-file "example.lisp" source diagnostics)))))
+    (let ((consecutive (first (preset:find-built-in-rules :consecutive-blank-lines)))
+          (line-length (first (preset:find-built-in-rules :line-length))))
+      (when (and consecutive line-length)
+        (let ((configured (list (rule:with-rule-options consecutive :max 1)
+                                (rule:with-rule-options line-length :max 3)
+                                (first (preset:find-built-in-rules :trailing-whitespace)))))
+          (ok (equal '((0 "line-length"))
+                     (text-findings (format nil ";x ~C~%~C~%~C~%" #\Return #\Return #\Return)
+                                    configured)))
+          (ok (null (text-findings (format nil "x~%~%~%") configured))))))
+    (let ((source (format nil "\"x~C ~%~%~%y\"~%#|z~C ~%~%~%w|#~%" #\Tab #\Tab)))
+      (ok (equal '((2 "no-tabs") (2 "trailing-whitespace")
+                   (6 "consecutive-blank-lines")
+                   (13 "no-tabs") (13 "trailing-whitespace")
+                   (17 "consecutive-blank-lines"))
+                 (text-findings source
+                                (mapcar (lambda (rule)
+                                          (if (string= (rule-name rule) "consecutive-blank-lines")
+                                              (rule:with-rule-options rule :max 1)
+                                              rule))
+                                        rules)))))))
+
+(deftest text-rules-read-source-once
+  (call-timed "text-rules-read-source-once"
+    (lambda ()
+      (let ((rules (text-rules))
+            (read-source (fdefinition 'reader:read-source))
+            (calls 0))
+        (unwind-protect
+             (progn
+               (setf (fdefinition 'reader:read-source)
+                     (lambda (&rest args)
+                       (incf calls)
+                       (apply read-source args)))
+               (ok (= 2 (length (lint:lint (format nil "x~C~%" #\Tab)
+                                           "example.lisp" rules))))
+               (ok (= calls 1)))
+          (setf (fdefinition 'reader:read-source) read-source))))))
 
 (defparameter *built-in-rule-names*
   '("no-eval" "runtime-intern" "runtime-unintern" "no-ignore-errors"
@@ -295,11 +360,20 @@
                    ("redundant-progn" :style :warning)
                    ("missing-otherwise" :style :warning)
                    ("wrong-otherwise" :correctness :error)
+                   ("trailing-whitespace" :format :warning)
+                   ("no-tabs" :format :warning)
+                   ("missing-final-newline" :format :warning)
+                   ("line-length" :format :info)
+                   ("consecutive-blank-lines" :format :info)
                    ("mixed-optional-and-key" :correctness :error)
                    ("no-allow-other-keys" :practice :warning)))
     (destructuring-bind (name category severity &optional alias) entry
       (multiple-value-bind (instances alias-p) (preset:find-built-in-rules name)
-        (let ((expected (remove name (preset:built-in-rules) :key #'rule-name :test-not #'string=)))
+        (let ((expected (if (member name *text-rule-names* :test #'string=)
+                            (and (= 1 (length instances))
+                                 (string= name (rule-name (first instances)))
+                                 instances)
+                            (remove name (preset:built-in-rules) :key #'rule-name :test-not #'string=))))
           (ok (and expected (equal expected instances)) name)
           (ok (null alias-p))
           (dolist (instance instances)

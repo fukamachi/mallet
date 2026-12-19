@@ -61,7 +61,9 @@
   (let* ((mallet/engine:*apply-suppressions*
            (null (mallet/suppression:parse-comment-directives
                   (uiop:read-file-string file :external-format :utf-8))))
-         (mallet/parser:*report-recovered-parse-errors* t)
+         (mallet/parser:*report-recovered-parse-errors*
+           (not (every (lambda (rule) (eq :text (mallet/rules:rule-type rule)))
+                       (mallet/config:config-rules config))))
          (violations (mallet:lint-file file :config config))
          (failure (find-if (lambda (violation)
                              (member (mallet:violation-rule violation)
@@ -83,7 +85,7 @@
   (let ((source (source:make-source text)))
     (loop for finding in (lint:lint text path rules)
           collect (multiple-value-bind (line column)
-                      (source:offset-line-column source (rule:diagnostic-start finding))
+                      (rule:diagnostic-location finding source)
                     (diagnostic line column (rule:diagnostic-rule-name finding)
                                 (rule:diagnostic-severity finding)
                                 (rule:diagnostic-message finding))))))
@@ -205,11 +207,9 @@
     (return-from main 1))
   (destructuring-bind (list-file root accepted &rest names) arguments
     (let* ((rule-names (remove-duplicates names :test #'string= :from-end t))
-           (built-in (preset:built-in-rules))
            (rules (loop for name in rule-names
-                        for matches = (remove-if-not (lambda (rule)
-                                                      (string= name (rule:rule-name rule)))
-                                                    built-in)
+                        for matches = (remove name (preset:find-built-in-rules name)
+                                              :key #'rule:rule-name :test-not #'string=)
                         unless matches
                           do (format *error-output* "Unknown rule name: ~A~%" name)
                              (return-from main 1)

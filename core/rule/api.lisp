@@ -2,7 +2,7 @@
   (:use #:cl)
   (:local-nicknames (#:rule #:mallet/core/rule/rule))
   (:import-from #:mallet/core/rule/rule
-                #:make-rule #:rule-name #:rule-category #:rule-severity #:rule-option #:with-rule-options
+                #:make-rule #:make-text-rule #:rule-name #:rule-category #:rule-severity #:rule-option #:with-rule-options
                 #:function-reference #:lambda-list #:any-of #:read-rules #:run-rule #:rule-error
                 #:exported-symbol-p #:test-package-p
                 #:diagnostic #:make-diagnostic #:diagnostic-rule-name #:diagnostic-severity
@@ -14,7 +14,7 @@
   (:import-from #:mallet/core/syntax/node
                 #:node-kind #:node-start #:node-end #:node-text #:node-name #:node-value
                 #:node-children #:node-parent)
-  (:export #:make-rule #:define-rule #:pattern #:function-reference #:lambda-list #:any-of #:template
+  (:export #:make-rule #:make-text-rule #:define-rule #:pattern #:function-reference #:lambda-list #:any-of #:template
            #:capture #:read-rules #:run-rule #:exported-symbol-p #:test-package-p
            #:rule-name #:rule-category #:rule-severity #:rule-option #:with-rule-options
            #:node-kind #:node-start #:node-end #:node-text #:node-name #:node-value
