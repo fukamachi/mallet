@@ -212,6 +212,7 @@
    (:file "core/analysis/symbol-resolve" :depends-on ("core/syntax/node"))
    (:file "core/analysis/project" :depends-on ("core/syntax/node"))
    (:file "core/analysis/package-table" :depends-on ("core/analysis/project"))
+   (:file "core/analysis/symbol-use" :depends-on ("core/analysis/package-table"))
    (:file "core/analysis/shape" :depends-on ("core/syntax/node"))
    (:file "core/analysis/cl-shapes" :depends-on ("core/analysis/shape" "core/analysis/symbol-resolve"
                                                                   "core/syntax/feature"))
@@ -225,7 +226,7 @@
    (:file "core/rule/rule" :depends-on ("core/rule/match" "core/analysis/function-reference"
                                       "core/analysis/lambda-list" "core/analysis/region"
                                       "core/syntax/reader" "core/rule/template"
-                                      "core/source/text" "core/analysis/package-table"))
+                                      "core/source/text" "core/analysis/symbol-use"))
    (:file "core/rule/api" :depends-on ("core/rule/rule"))
    (:file "core/engine/index" :depends-on ("core/rule/rule"))
    (:file "core/engine/traverse" :depends-on ("core/engine/index"))

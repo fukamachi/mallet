@@ -9,6 +9,7 @@
                     (#:reference #:mallet/core/analysis/function-reference)
                     (#:project #:mallet/core/analysis/project)
                     (#:packages #:mallet/core/analysis/package-table)
+                    (#:uses #:mallet/core/analysis/symbol-use)
                     (#:lambdas #:mallet/core/analysis/lambda-list))
   (:import-from #:mallet/core/rule/match #:make-match)
   (:import-from #:mallet/core/rule/template #:rule-error #:invalid-rule #:map-template)
@@ -27,6 +28,8 @@
            #:rule-option-error #:rule-option-error-reason #:rule-option-error-option
            #:alternatives #:eligible-file-p #:prepare-matcher #:try-alternative
            #:collected-diagnostics #:diagnostic-before-p
+           #:deferred-package-matcher-p #:finish-package-matcher
+           #:package-nickname-used-p #:package-import-used-p
            #:invalid-rule #:alternative-binds-p #:*data-clause-keys* #:clause-arguments-p))
 (in-package #:mallet/core/rule/rule)
 
@@ -64,8 +67,9 @@ to include DESTRUCTURING-BIND lambda lists."
     (invalid-rule "Expected lambda-list keyword names and optional :INCLUDING-DESTRUCTURING"))
   (make-lambda-list (mapcar #'string-upcase keywords) (not (null context))))
 
-(defstruct (package-matcher (:constructor make-package-matcher (check)))
-  (check nil :type (or null function) :read-only t))
+(defstruct (package-matcher (:constructor make-package-matcher (check symbol-uses)))
+  (check nil :type (or null function) :read-only t)
+  (symbol-uses nil :type boolean :read-only t))
 
 (deftype rule-matcher ()
   '(or pat:pattern function-reference lambda-list-matcher package-matcher))
@@ -218,8 +222,9 @@ to include DESTRUCTURING-BIND lambda lists."
               :options (declared-options name options)
               :text-check check))
 
-(defun make-package-rule (name severity category check &key options)
-  "Construct a rule whose CHECK takes the rule and a top-level package entry."
+(defun make-package-rule (name severity category check &key options symbol-uses)
+  "Construct a rule whose CHECK takes the rule and a top-level package entry.
+With SYMBOL-USES, CHECK also receives the file's symbol-use table after traversal."
   (check-type name string)
   (check-type severity rule-severity)
   (check-type category rule-category)
@@ -228,7 +233,7 @@ to include DESTRUCTURING-BIND lambda lists."
     (invalid-rule "Rule ~A needs a list of option declarations" name))
   (%make-rule :name name :base-severity severity :category category
               :options (declared-options name options)
-              :match (make-package-matcher check)))
+              :match (make-package-matcher check (not (null symbol-uses)))))
 
 (defun make-tree-rule (name severity category files check)
   "Construct a rule whose CHECK takes the rule, syntax tree and path."
@@ -549,14 +554,35 @@ Set PROJECT-INDEX to T to query project facts from WHEN."
        (setf (matcher:match-project-index match) project-index))
      (funcall (rule-when rule) match))))
 
+(defun deferred-package-matcher-p (alternative)
+  (and (package-matcher-p alternative) (package-matcher-symbol-uses alternative)))
+
+(defun package-nickname-used-p (entry uses nickname)
+  (uses:nickname-used-p uses nickname (packages:package-entry-code-start entry)))
+
+(defun package-import-used-p (entry uses name)
+  (uses:name-used-p uses name (packages:package-entry-code-start entry)))
+
+(defun record-package-findings (findings diagnostics priority)
+  (dolist (finding findings)
+    (let ((span (cons (diagnostic-start finding) (diagnostic-end finding))))
+      (setf (gethash span diagnostics) (cons priority finding)))))
+
+(defun finish-package-matcher (alternative prepared rule uses diagnostics priority)
+  (maphash (lambda (node entry)
+             (declare (ignore node))
+             (when (packages:package-entry-code-start entry)
+               (record-package-findings (funcall (package-matcher-check alternative) rule entry uses)
+                                        diagnostics priority)))
+           prepared))
+
 (defun try-alternative (alternative prepared rule node resolver analysis diagnostics priority source
                          project-index)
   (when (package-matcher-p alternative)
     (let ((entry (gethash node prepared)))
-      (when entry
-        (dolist (finding (funcall (package-matcher-check alternative) rule entry))
-          (let ((span (cons (diagnostic-start finding) (diagnostic-end finding))))
-            (setf (gethash span diagnostics) (cons priority finding))))
+      (when (and entry (not (deferred-package-matcher-p alternative)))
+        (record-package-findings (funcall (package-matcher-check alternative) rule entry)
+                                 diagnostics priority)
         (return-from try-alternative t)))
     (return-from try-alternative nil))
   (multiple-value-bind (target match via)
@@ -587,18 +613,22 @@ Set PROJECT-INDEX to T to query project facts from WHEN."
            (prepared (mapcar (lambda (alternative)
                                (prepare-matcher alternative tree resolver analysis cache))
                              alternatives)))
-      (labels ((check-node (node)
-                 (loop for alternative in alternatives
-                       for prepared-matcher in prepared
-                       for priority from 0
-                       thereis (try-alternative alternative prepared-matcher rule node resolver analysis
-                                                diagnostics priority source project-index)))
-               (visit (node)
-                 (check-node node)
-                 (dolist (child (node:node-children node))
-                   (visit child))))
-        (visit tree)
-        (mapc #'check-node (node:tree-comments tree)))
+      (flet ((check-node (node)
+               (loop for alternative in alternatives
+                     for prepared-matcher in prepared
+                     for priority from 0
+                     thereis (try-alternative alternative prepared-matcher rule node resolver analysis
+                                              diagnostics priority source project-index))))
+        (let ((uses (uses:walk-nodes tree #'check-node
+                                     :collect-symbol-uses (some #'deferred-package-matcher-p
+                                                                alternatives))))
+          (mapc #'check-node (node:tree-comments tree))
+          (loop for alternative in alternatives
+                for prepared-matcher in prepared
+                for priority from 0
+                when (deferred-package-matcher-p alternative)
+                  do (finish-package-matcher alternative prepared-matcher rule uses
+                                             diagnostics priority))))
       (sort (collected-diagnostics diagnostics) #'diagnostic-before-p))))
 
 (defun data-keyword (node choices)

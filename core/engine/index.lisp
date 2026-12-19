@@ -4,7 +4,7 @@
                     (#:pat #:mallet/core/rule/pattern)
                     (#:rule #:mallet/core/rule/rule))
   (:export #:build-index #:candidates #:candidate-rule #:candidate-matcher
-           #:candidate-prepared #:candidate-priority))
+           #:candidate-prepared #:candidate-priority #:rule-index-deferred))
 (in-package #:mallet/core/engine/index)
 
 (defstruct (candidate (:constructor make-candidate (rule matcher prepared priority order)))
@@ -14,10 +14,11 @@
   priority
   order)
 
-(defstruct (rule-index (:constructor make-rule-index (heads fallback node-buckets)))
+(defstruct (rule-index (:constructor make-rule-index (heads fallback node-buckets deferred)))
   heads
   fallback
-  node-buckets)
+  node-buckets
+  deferred)
 
 (defun symbol-head-names (pattern)
   (case (pat:pattern-kind pattern)
@@ -41,6 +42,7 @@
         (node-buckets (make-hash-table :test #'eq))
         (analysis-cache (make-hash-table :test #'equal))
         (fallback nil)
+        (deferred nil)
         (order 0))
     (dolist (rule rules)
       (loop for matcher in (rule:alternatives (rule:rule-match rule))
@@ -56,12 +58,14 @@
                       (names (dolist (name names) (push candidate (gethash name heads))))
                       (t (push candidate fallback)))))
                  ((or rule:function-reference rule:lambda-list-matcher rule:package-matcher)
-                  (maphash (lambda (node target)
-                             (declare (ignore target))
-                             (push candidate (gethash node node-buckets)))
-                           (candidate-prepared candidate))))))
+                  (cond
+                    ((rule:deferred-package-matcher-p matcher) (push candidate deferred))
+                    (t (maphash (lambda (node target)
+                                  (declare (ignore target))
+                                  (push candidate (gethash node node-buckets)))
+                                (candidate-prepared candidate))))))))
     (make-rule-index (restore-bucket-order heads) (nreverse fallback)
-                     (restore-bucket-order node-buckets))))
+                     (restore-bucket-order node-buckets) (nreverse deferred))))
 
 (defun node-head-name (node)
   (when (eq :list (node:node-kind node))
