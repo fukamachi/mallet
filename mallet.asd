@@ -234,7 +234,14 @@
    (:file "core/rules/text" :depends-on ("core/rule/api"))
    (:file "core/rules/package" :depends-on ("core/rule/api"))
    (:file "core/rules/asdf" :depends-on ("core/rule/api"))
-   (:module "core/rules" :depends-on ("core/rules/text" "core/rules/package" "core/rules/asdf")
+   (:file "core/rules/form-walk" :depends-on ("core/rule/api"))
+   (:file "core/rules/naming" :depends-on ("core/rules/form-walk"))
+   (:file "core/rules/coalton" :depends-on ("core/rules/form-walk"))
+   (:file "core/rules/error-usage" :depends-on ("core/rules/form-walk"))
+   (:file "core/rules/interned-package-symbol" :depends-on ("core/rules/form-walk"))
+   (:module "core/rules" :depends-on ("core/rules/text" "core/rules/package" "core/rules/asdf"
+                                    "core/rules/naming" "core/rules/coalton"
+                                    "core/rules/error-usage" "core/rules/interned-package-symbol")
     :components
     ((:file "preset")
      (:static-file "no-eval.mallet.lisp")

@@ -69,6 +69,32 @@
       (check-built-in-source (uiop:read-file-string file) (pathname-name file) rules
                              :compare-message nil))))
 
+(defparameter *pattern-parity-rules*
+  '(("coalton-missing-to-boolean" :correctness :warning)
+    ("coalton-missing-declare" :practice :warning)
+    ("error-without-custom-condition" :practice :warning "error-with-string-only")
+    ("special-variable-naming" :style :info)
+    ("constant-naming" :style :info)
+    ("defpackage-interned-symbol" :style :info "interned-package-symbol")))
+
+(deftest pattern-parity-cases
+  (let ((rules (mapcan #'preset:find-built-in-rules (mapcar #'first *pattern-parity-rules*)))
+        (directory (asdf:system-relative-pathname "mallet/spec" "spec/rules/pattern-parity/")))
+    (do-file-cases (file directory (merge-pathnames "*.source" directory))
+      (check-built-in-source (uiop:read-file-string file) (pathname-name file) rules))))
+
+(deftest pattern-parity-lookup
+  (dolist (entry *pattern-parity-rules*)
+    (destructuring-bind (name category severity &optional alias) entry
+      (let ((rules (preset:find-built-in-rules name)))
+        (ok (= 1 (length rules)) name)
+        (dolist (rule rules)
+          (ok (eq category (rule:rule-category rule)))
+          (ok (eq severity (rule:rule-severity rule))))
+        (when alias
+          (ok (equal (list rules t)
+                     (multiple-value-list (preset:find-built-in-rules alias)))))))))
+
 (defun check-package-rule-parity (directory)
   (let (status
         (errors (make-string-output-stream)))
