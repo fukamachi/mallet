@@ -25,16 +25,38 @@
                       collect (if compare-message mark (subseq mark 0 4)))))
     (ok (equal expected actual) (format nil "Expected ~S, observed ~S" expected actual))))
 
-(defun check-built-in-cases (rules)
-  (let ((directory (merge-pathnames "spec/rules/" (asdf:system-source-directory "mallet/spec"))))
-    (do-file-cases (file directory (merge-pathnames "*.source" directory))
-      (check-built-in-source (uiop:read-file-string file) (pathname-name file) rules
-                             :compare-message (not (member (pathname-name file)
-                                                           '("form-suppression" "lambda-lists")
-                                                           :test #'string=))))))
+(defparameter *asdf-rule-metadata*
+  '(("asdf-if-feature-keyword" :correctness :warning)
+    ("asdf-secondary-system-name" :correctness :warning)
+    ("asdf-component-strings" :practice :warning)
+    ("asdf-reader-conditional" :practice :info)))
 
 (deftest built-in-rule-cases
-  (check-built-in-cases (preset:built-in-rules)))
+  (let ((directory (asdf:system-relative-pathname "mallet/spec" "spec/rules/"))
+        (rules (preset:built-in-rules))
+        (asdf-rules (loop for (name) in *asdf-rule-metadata*
+                          append (preset:find-built-in-rules name))))
+    (do-file-cases (file directory (merge-pathnames "*.source" directory))
+      (let* ((path (pathname-name file))
+             (stem (pathname-name (pathname path)))
+             (case-rules (if (or (assoc stem *asdf-rule-metadata* :test #'equal)
+                                 (equal stem "asdf-pattern-rules"))
+                             asdf-rules
+                             rules)))
+        (check-built-in-source (uiop:read-file-string file) path case-rules
+                               :compare-message (not (member path
+                                                             '("form-suppression" "lambda-lists")
+                                                             :test #'string=)))))))
+
+(deftest asdf-pattern-rule-lookup
+  (dolist (entry *asdf-rule-metadata*)
+    (destructuring-bind (name category severity) entry
+      (multiple-value-bind (instances alias-p) (preset:find-built-in-rules name)
+        (ok (null alias-p))
+        (ok (= 1 (length instances)))
+        (dolist (instance instances)
+          (ok (eq category (rule:rule-category instance)))
+          (ok (eq severity (rule:rule-severity instance))))))))
 
 (deftest suppression-fixtures-over-ported-rules
   (let ((rules (preset:built-in-rules)))

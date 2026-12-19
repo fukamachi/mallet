@@ -1,0 +1,8 @@
+(defsystem "asdf-if-feature-keyword"
+  :if-feature (:and :unix pkg:SBCL)
+;                         ^^^^^^^^ asdf-if-feature-keyword warning: Feature symbol "sbcl" should be a keyword (e.g., :sbcl)
+  :depends-on ((:feature :unix "dep") (:feature linux "other"))
+;                                               ^^^^^ asdf-if-feature-keyword warning: Feature symbol "linux" should be a keyword (e.g., :linux)
+  :components ((:module "dir" :components ((:file "main" :if-feature unix)
+;                                                                    ^^^^ asdf-if-feature-keyword warning: Feature symbol "unix" should be a keyword (e.g., :unix)
+                                           (:file "other" :if-feature (:unknown ignored))))))

@@ -13,7 +13,8 @@
   (:import-from #:mallet/core/rule/template #:rule-error #:invalid-rule #:map-template)
   (:export #:make-rule #:rule #:rule-name #:rule-match #:rule-message #:rule-help
            #:rule-severity #:rule-dialect #:rule-files #:rule-inside #:rule-not-inside #:rule-at
-           #:make-text-rule #:rule-text-check #:rule-code-p #:rule-category #:rule-option #:with-rule-options
+           #:make-text-rule #:make-tree-rule #:run-file-check #:rule-code-p
+           #:rule-category #:rule-option #:with-rule-options
            #:with-rule-severity #:rule-option-declared-p
            #:rule-project-index #:exported-symbol-p #:test-package-p
            #:function-reference #:function-reference-name #:function-reference-packages
@@ -97,6 +98,7 @@ to include DESTRUCTURING-BIND lambda lists."
   (at nil :type (or null string) :read-only t)
   (fix nil :type (or null fix:fix-template) :read-only t)
   (when nil :type (or null function) :read-only t)
+  (tree-check nil :type (or null function) :read-only t)
   (text-check nil :type (or null function) :read-only t)
   (project-index nil :type boolean :read-only t))
 
@@ -212,8 +214,23 @@ to include DESTRUCTURING-BIND lambda lists."
               :options (declared-options name options)
               :text-check check))
 
+(defun make-tree-rule (name severity category files check)
+  "Construct a rule whose CHECK takes the rule, syntax tree and path."
+  (check-type name string)
+  (check-type severity rule-severity)
+  (check-type category rule-category)
+  (check-type files list)
+  (check-type check function)
+  (%make-rule :name name :base-severity severity :category category
+              :files files :tree-check check))
+
+(defun run-file-check (rule tree source path)
+  (cond
+    ((rule-tree-check rule) (funcall (rule-tree-check rule) rule tree path))
+    ((rule-text-check rule) (funcall (rule-text-check rule) rule source))))
+
 (defun rule-code-p (rule)
-  (not (null (rule-when rule))))
+  (not (null (or (rule-when rule) (rule-tree-check rule)))))
 
 (defstruct diagnostic
   (rule-name "" :type string :read-only t)
@@ -412,7 +429,11 @@ Set PROJECT-INDEX to T to query project facts from WHEN."
       (return-from eligible-file-p (or (null type) (string-equal type "lisp")))))
   (let ((files (rule-files rule))
         (name (subseq path (1+ (or (position #\/ path :from-end t) -1)))))
-    (or (null files) (some (lambda (glob) (glob-matches-p glob name)) files))))
+    (or (null files)
+        (if (rule-tree-check rule)
+            (some (lambda (glob) (glob-matches-p (string-downcase glob) (string-downcase name)))
+                  files)
+            (some (lambda (glob) (glob-matches-p glob name)) files)))))
 
 (defun reference-key (matcher)
   (cons (function-reference-name matcher)
@@ -526,9 +547,8 @@ Set PROJECT-INDEX to T to query project facts from WHEN."
   (check-type analysis hash-table)
   (check-type path (or string pathname))
   (when (eligible-file-p rule (if (pathnamep path) (namestring path) path))
-    (when (rule-text-check rule)
-      (return-from run-rule
-        (funcall (rule-text-check rule) rule (node:node-text tree))))
+    (unless (rule-match rule)
+      (return-from run-rule (run-file-check rule tree (node:node-text tree) path)))
     (let* ((diagnostics (make-hash-table :test #'equal))
            (source (node:node-text tree))
            (alternatives (alternatives (rule-match rule)))
