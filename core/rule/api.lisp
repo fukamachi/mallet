@@ -2,7 +2,8 @@
   (:use #:cl)
   (:local-nicknames (#:rule #:mallet/core/rule/rule))
   (:import-from #:mallet/core/rule/rule
-                #:make-rule #:make-text-rule #:make-package-rule #:rule-name #:rule-category #:rule-severity #:rule-option #:with-rule-options
+                #:make-rule #:make-text-rule #:make-package-rule #:make-tree-rule
+                #:rule-name #:rule-category #:rule-severity #:rule-option #:with-rule-options
                 #:function-reference #:lambda-list #:any-of #:read-rules #:run-rule #:rule-error
                 #:exported-symbol-p #:test-package-p
                 #:diagnostic #:make-diagnostic #:diagnostic-rule-name #:diagnostic-severity
@@ -19,8 +20,9 @@
   (:import-from #:mallet/core/rule/match #:capture)
   (:import-from #:mallet/core/syntax/node
                 #:node-kind #:node-start #:node-end #:node-text #:node-name #:node-value
-                #:node-children #:node-parent)
-  (:export #:make-rule #:make-text-rule #:make-package-rule #:define-rule #:pattern #:function-reference #:lambda-list #:any-of #:template
+                #:node-children #:node-parent #:node-marker #:node-prefix-end)
+  (:export #:make-rule #:make-text-rule #:make-package-rule #:make-tree-rule #:define-rule #:pattern
+           #:function-reference #:lambda-list #:any-of #:template
            #:package-entry-form #:package-entry-kind #:package-entry-operator-name
            #:package-entry-definition-p #:package-entry-name #:package-entry-documented-p
            #:package-entry-preceded-by-definition-p #:package-clauses #:package-operand-name
@@ -28,7 +30,7 @@
            #:capture #:read-rules #:run-rule #:exported-symbol-p #:test-package-p
            #:rule-name #:rule-category #:rule-severity #:rule-option #:with-rule-options
            #:node-kind #:node-start #:node-end #:node-text #:node-name #:node-value
-           #:node-children #:node-parent
+           #:node-children #:node-parent #:node-marker #:node-prefix-end
            #:diagnostic #:make-diagnostic #:diagnostic-rule-name #:diagnostic-severity
            #:diagnostic-message #:diagnostic-help #:diagnostic-start #:diagnostic-end
            #:diagnostic-edits #:edit #:make-edit #:edit-start #:edit-end #:edit-replacement

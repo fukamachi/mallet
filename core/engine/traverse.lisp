@@ -6,7 +6,7 @@
   (:export #:walk-rules))
 (in-package #:mallet/core/engine/traverse)
 
-(defun walk-rules (tree source resolver analysis rules &optional project-index)
+(defun walk-rules (tree source resolver analysis rules path &optional project-index)
   (let ((index (index:build-index rules tree resolver analysis))
         (diagnostics (make-hash-table :test #'eq))
         (count 0))
@@ -32,8 +32,7 @@
       (visit tree)
       (mapc #'check-node (node:tree-comments tree)))
     (values (loop for rule in rules
-                  for text-check = (rule:rule-text-check rule)
-                  nconc (if text-check
-                            (funcall text-check rule source)
-                            (rule:collected-diagnostics (gethash rule diagnostics))))
+                  nconc (if (rule:rule-match rule)
+                            (rule:collected-diagnostics (gethash rule diagnostics))
+                            (rule:run-file-check rule tree source path)))
             count)))

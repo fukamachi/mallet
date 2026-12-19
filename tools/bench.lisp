@@ -79,21 +79,20 @@
                       :suppression (aref totals 3) :nodes nodes :suppressions suppressions)))))))
 
 (defun time-rules (files rules)
-  (let ((totals (make-hash-table :test #'equal))
-        (path nil))
+  (let ((totals (make-hash-table :test #'equal)))
     (call-with-replacement
      'traverse:walk-rules
-     (lambda (tree source resolver analysis enabled)
+     (lambda (tree source resolver analysis enabled path &optional project-index)
        (declare (ignore source enabled))
        (loop for rule in rules
              for start = (monotonic-time)
-             do (rule:run-rule rule tree resolver analysis path)
+             do (rule:run-rule rule tree resolver analysis path :project-index project-index)
                 (incf (gethash (rule:rule-name rule) totals 0) (- (monotonic-time) start)))
        (values nil 0))
      (lambda ()
        (dolist (file files)
-         (setf path (uiop:native-namestring file))
-         (lint:lint (uiop:read-file-string file :external-format :utf-8) path rules))))
+         (lint:lint (uiop:read-file-string file :external-format :utf-8)
+                    (uiop:native-namestring file) rules))))
     (dolist (name (remove-duplicates (mapcar #'rule:rule-name rules) :test #'equal :from-end t))
       (format t "Rule seconds: ~A ~,6F~%" name (seconds (gethash name totals))))))
 

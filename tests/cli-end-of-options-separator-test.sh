@@ -13,7 +13,7 @@ TEMP_DIR=$(mktemp -d)
 _cache="$PROJECT_DIR/.cache"
 export ASDF_OUTPUT_TRANSLATIONS="(:output-translations (t (\"$_cache/\" :implementation)) :ignore-inherited-configuration)"
 
-trap "rm -rf $TEMP_DIR" EXIT
+trap 'rm -rf "$TEMP_DIR"' EXIT
 
 RED='\033[0;31m'
 GREEN='\033[0;32m'

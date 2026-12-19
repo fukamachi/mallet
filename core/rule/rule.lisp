@@ -14,7 +14,9 @@
   (:import-from #:mallet/core/rule/template #:rule-error #:invalid-rule #:map-template)
   (:export #:make-rule #:rule #:rule-name #:rule-match #:rule-message #:rule-help
            #:rule-severity #:rule-dialect #:rule-files #:rule-inside #:rule-not-inside #:rule-at
-           #:make-text-rule #:make-package-rule #:rule-text-check #:rule-code-p #:rule-category #:rule-option #:with-rule-options
+           #:make-text-rule #:make-package-rule #:make-tree-rule #:run-file-check
+           #:rule-code-p #:rule-category #:rule-option #:with-rule-options
+           #:with-rule-severity #:rule-option-declared-p
            #:rule-project-index #:exported-symbol-p #:test-package-p
            #:function-reference #:function-reference-name #:function-reference-packages
            #:lambda-list #:lambda-list-matcher #:package-matcher #:any-of #:any-of-matchers
@@ -22,6 +24,7 @@
            #:diagnostic-location #:diagnostic-help #:diagnostic-start #:diagnostic-end #:diagnostic-edits
            #:edit #:make-edit #:edit-start #:edit-end #:edit-replacement #:edit-template-captures
            #:run-rule #:rule-error #:read-rules
+           #:rule-option-error #:rule-option-error-reason #:rule-option-error-option
            #:alternatives #:eligible-file-p #:prepare-matcher #:try-alternative
            #:collected-diagnostics #:diagnostic-before-p
            #:invalid-rule #:alternative-binds-p #:*data-clause-keys* #:clause-arguments-p))
@@ -82,15 +85,16 @@ to include DESTRUCTURING-BIND lambda lists."
   '(member :correctness :suspicious :cleanliness :style :practice :format :metrics))
 
 (defstruct (rule (:constructor %make-rule)
-                 (:copier nil))
+                 (:copier %copy-rule))
   (name "" :type string :read-only t)
   (match nil :type (or null rule-matcher any-of) :read-only t)
   (message "" :type string :read-only t)
   (help nil :type (or string null) :read-only t)
   (base-severity :info :type rule-severity :read-only t)
+  (severity-override nil :type list)
   (category nil :type (or null rule-category) :read-only t)
   (options nil :type list :read-only t)
-  (option-values nil :type list :read-only t)
+  (option-values nil :type list)
   (dialect '(:common-lisp) :type list :read-only t)
   (files nil :type list :read-only t)
   (inside nil :type (or null pat:pattern) :read-only t)
@@ -98,6 +102,7 @@ to include DESTRUCTURING-BIND lambda lists."
   (at nil :type (or null string) :read-only t)
   (fix nil :type (or null fix:fix-template) :read-only t)
   (when nil :type (or null function) :read-only t)
+  (tree-check nil :type (or null function) :read-only t)
   (text-check nil :type (or null function) :read-only t)
   (project-index nil :type boolean :read-only t))
 
@@ -117,13 +122,22 @@ to include DESTRUCTURING-BIND lambda lists."
       (mapcar (lambda (name) (if (stringp name) (copy-seq name) name)) value)
       value))
 
+(define-condition rule-option-error (rule-error)
+  ((reason :initarg :reason :reader rule-option-error-reason)
+   (option :initarg :option :reader rule-option-error-option)))
+
+(defun invalid-rule-option (reason option control &rest arguments)
+  (error 'rule-option-error :reason reason :option option
+         :detail (apply #'format nil control arguments)))
+
 (defun checked-option-value (rule-name option-name type value)
   (unless (if (eq type :names)
               (and (proper-list-p value)
                    (every (lambda (name) (typep name '(or string symbol character))) value))
               (typep value type))
     (let ((*print-circle* t))
-      (invalid-rule "Rule ~A option ~S expects ~S, got ~S" rule-name option-name type value)))
+      (invalid-rule-option :invalid-option-value option-name
+                           "Rule ~A option ~S expects ~S, got ~S" rule-name option-name type value)))
   (copy-option-value value))
 
 (defun declared-options (rule-name options)
@@ -139,9 +153,14 @@ to include DESTRUCTURING-BIND lambda lists."
           (list name (if (consp type) (copy-list type) type)
                 (checked-option-value rule-name name type default) severity))))
 
-(defun option-declaration (rule name)
+(defun option-declaration (rule name &optional (errorp t))
   (or (assoc name (rule-options rule))
-      (invalid-rule "Rule ~A has no option ~S" (rule-name rule) name)))
+      (when errorp
+        (invalid-rule-option :unknown-option name "Rule ~A has no option ~S" (rule-name rule) name))))
+
+(defun rule-option-declared-p (rule name)
+  (check-type rule rule)
+  (not (null (option-declaration rule name nil))))
 
 (defun option-value (rule declaration)
   (let ((override (assoc (first declaration) (rule-option-values rule))))
@@ -153,14 +172,24 @@ to include DESTRUCTURING-BIND lambda lists."
   (copy-option-value (option-value rule (option-declaration rule name))))
 
 (defun rule-severity (rule)
-  (let ((base (rule-base-severity rule)))
-    (if (eq base :info)
-        (or (loop for declaration in (rule-options rule)
-                  for severity = (fourth declaration)
-                  when (and severity (option-value rule declaration))
-                    return severity)
-            base)
-        base)))
+  (let ((base (rule-base-severity rule))
+        (override (rule-severity-override rule)))
+    (cond
+      (override (first override))
+      ((eq base :info)
+       (or (loop for declaration in (rule-options rule)
+                 for severity = (fourth declaration)
+                 when (and severity (option-value rule declaration))
+                   return severity)
+           base))
+      (t base))))
+
+(defun with-rule-severity (rule severity)
+  "Return a copy with the explicit config severity, including legacy nonstandard values."
+  (check-type rule rule)
+  (let ((copy (%copy-rule rule)))
+    (setf (rule-severity-override copy) (list severity))
+    copy))
 
 (defun with-rule-options (rule &rest overrides)
   "Return a rule with the given option name/value pairs applied."
@@ -169,18 +198,14 @@ to include DESTRUCTURING-BIND lambda lists."
     (loop for (name . arguments) on overrides by #'cddr
           for declaration = (option-declaration rule name)
           do (unless arguments
-               (invalid-rule "Rule ~A option ~S needs a value" (rule-name rule) name))
+               (invalid-rule-option :missing-option-value name
+                                    "Rule ~A option ~S needs a value" (rule-name rule) name))
              (let ((value (checked-option-value (rule-name rule) name
                                                 (second declaration) (first arguments))))
                (setf values (acons name value (remove name values :key #'car)))))
-    (%make-rule :name (rule-name rule) :match (rule-match rule)
-                :message (rule-message rule) :help (rule-help rule)
-                :base-severity (rule-base-severity rule) :category (rule-category rule)
-                :options (rule-options rule) :option-values values
-                :dialect (rule-dialect rule) :files (rule-files rule) :inside (rule-inside rule)
-                :not-inside (rule-not-inside rule) :at (rule-at rule) :fix (rule-fix rule)
-                :when (rule-when rule) :text-check (rule-text-check rule)
-                :project-index (rule-project-index rule))))
+    (let ((copy (%copy-rule rule)))
+      (setf (rule-option-values copy) values)
+      copy)))
 
 (defun make-text-rule (name severity check &key options)
   "Construct a format rule whose CHECK takes the rule and source and returns diagnostics."
@@ -205,8 +230,25 @@ to include DESTRUCTURING-BIND lambda lists."
               :options (declared-options name options)
               :match (make-package-matcher check)))
 
+(defun make-tree-rule (name severity category files check)
+  "Construct a rule whose CHECK takes the rule, syntax tree and path."
+  (check-type name string)
+  (check-type severity rule-severity)
+  (check-type category rule-category)
+  (check-type files list)
+  (check-type check function)
+  (%make-rule :name name :base-severity severity :category category
+              :files files :tree-check check))
+
+(defun run-file-check (rule tree source path)
+  (cond
+    ((rule-tree-check rule) (funcall (rule-tree-check rule) rule tree path))
+    ((rule-text-check rule) (funcall (rule-text-check rule) rule source))))
+
 (defun rule-code-p (rule)
-  (or (not (null (rule-when rule))) (package-matcher-p (rule-match rule))))
+  (not (null (or (rule-when rule)
+                 (rule-tree-check rule)
+                 (package-matcher-p (rule-match rule))))))
 
 (defstruct diagnostic
   (rule-name "" :type string :read-only t)
@@ -407,7 +449,11 @@ Set PROJECT-INDEX to T to query project facts from WHEN."
         (or (null type) (string-equal type "lisp")))))
   (let ((files (rule-files rule))
         (name (subseq path (1+ (or (position #\/ path :from-end t) -1)))))
-    (or (null files) (some (lambda (glob) (glob-matches-p glob name)) files))))
+    (or (null files)
+        (if (rule-tree-check rule)
+            (some (lambda (glob) (glob-matches-p (string-downcase glob) (string-downcase name)))
+                  files)
+            (some (lambda (glob) (glob-matches-p glob name)) files)))))
 
 (defun reference-key (matcher)
   (cons (function-reference-name matcher)
@@ -532,9 +578,8 @@ Set PROJECT-INDEX to T to query project facts from WHEN."
   (check-type analysis hash-table)
   (check-type path (or string pathname))
   (when (eligible-file-p rule (if (pathnamep path) (namestring path) path))
-    (when (rule-text-check rule)
-      (return-from run-rule
-        (funcall (rule-text-check rule) rule (node:node-text tree))))
+    (unless (rule-match rule)
+      (return-from run-rule (run-file-check rule tree (node:node-text tree) path)))
     (let* ((diagnostics (make-hash-table :test #'equal))
            (source (node:node-text tree))
            (alternatives (alternatives (rule-match rule)))

@@ -1,0 +1,11 @@
+#+sbcl (in-package #:asdf-user)
+(defsystem "asdf-reader-conditional"
+  #+asdf3 :description #+asdf3 "#+string"
+  :components ((:file "main")
+               #+sbcl (:file "sbcl")
+;              ^^ asdf-reader-conditional info: Reader conditional #+ found in defsystem; use :if-feature or (:feature ...) instead
+               #-windows (:file "unix")
+;              ^^ asdf-reader-conditional info: Reader conditional #- found in defsystem; use :if-feature or (:feature ...) instead
+               #| #+comment |#)
+  :around-compile (lambda (fn) #+sbcl (funcall fn))
+  :perform (test-op (o c) #-sbcl (values)))

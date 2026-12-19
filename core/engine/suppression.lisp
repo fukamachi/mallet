@@ -130,7 +130,7 @@
                       (head (first children))
                       (operator (when head (node:node-name head))))
                  (when (and (eq (node:node-kind form) :list) operator)
-                   (when (equal operator "DEFUN")
+                   (when (member operator '("DEFUN" "DEFMACRO" "DEFMETHOD") :test #'equal)
                      (dolist (entry (gethash (function-key (second children)) functions))
                        (add-target entry form)))
                    (loop for declaration in (declaration-body operator children)

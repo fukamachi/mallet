@@ -96,10 +96,10 @@
   ;; (~5x smaller). The :before method on program-op still runs and sets
   ;; *image-entry-point* from :entry-point above.
   :perform (program-op (op c)
-            (uiop:dump-image (asdf:output-file op c)
-                             :executable t
-                             #+sb-core-compression :compression
-                             #+sb-core-compression t)))
+            (dump-image (output-file op c)
+                        :executable t
+                        #+sb-core-compression :compression
+                        #+sb-core-compression t)))
 
 (defsystem "mallet/tests"
   :depends-on ("mallet"
@@ -201,7 +201,7 @@
   :perform (test-op (o c) (symbol-call :rove '#:run c)))
 
 (defsystem "mallet/core"
-  :depends-on ("eclector")
+  :depends-on ("eclector" "trivial-glob")
   :components
   ((:file "core/source/text")
    (:file "core/syntax/trivia" :depends-on ("core/source/text"))
@@ -233,7 +233,8 @@
    (:file "core/engine/lint" :depends-on ("core/engine/traverse" "core/engine/suppression"))
    (:file "core/rules/text" :depends-on ("core/rule/api"))
    (:file "core/rules/package" :depends-on ("core/rule/api"))
-   (:module "core/rules" :depends-on ("core/rules/text" "core/rules/package")
+   (:file "core/rules/asdf" :depends-on ("core/rule/api"))
+   (:module "core/rules" :depends-on ("core/rules/text" "core/rules/package" "core/rules/asdf")
     :components
     ((:file "preset")
      (:static-file "no-eval.mallet.lisp")
@@ -254,6 +255,7 @@
                             (loop for child in (component-children component)
                                   when (typep child 'static-file)
                                     collect (component-pathname child)))))
+   (:file "core/app/config" :depends-on ("core/rules"))
    (:file "core/app/fix-plan" :depends-on ("core/analysis/cl-shapes" "core/analysis/layout"
                                          "core/rule/rule" "core/syntax/reader"))
    (:file "core/app/text-format" :depends-on ("core/source/text" "core/rule/rule"))
@@ -265,6 +267,7 @@
   :depends-on ("mallet/core" "mallet/core-corpus-diff" "rove")
   :components
   ((:file "spec/source")
+   (:file "spec/config")
    (:file "spec/file-cases")
    (:file "spec/syntax" :depends-on ("spec/file-cases"))
    (:file "spec/layer-check")

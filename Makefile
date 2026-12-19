@@ -42,13 +42,7 @@ test-unit:
 test-cli:
 	@echo ""
 	@echo "Running CLI integration tests..."
-	@./tests/cli-integration-test.sh
-	@./tests/cli-exit-code-test.sh
-	@./tests/cli-config-validation-errors-test.sh
-	@./tests/cli-end-of-options-separator-test.sh
-	@./tests/cli-format-fix-option-handling-test.sh
-	@./tests/cli-src-zero-violations-test.sh
-	@./tests/test-infrastructure-hygiene-test.sh
+	@sh tests/run-cli-tests.sh
 
 test-spec:
 	@sh tests/spec-test.sh

@@ -11,7 +11,8 @@ fi
 
 exec 3>&1 4>&2
 status=0
-startup_output=$(qlot exec sbcl --noinform --non-interactive \
+startup_output=$(sbcl --noinform --no-sysinit --no-userinit --non-interactive \
+    --load .qlot/setup.lisp \
     --eval '(let ((package (find-package "QLOT/LOCAL-INIT/SETUP")))
               (when package
                 (setf (symbol-value (find-symbol "*PROJECT-ROOT*" package)) (uiop:getcwd))))' \

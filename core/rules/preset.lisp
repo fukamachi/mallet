@@ -19,6 +19,7 @@
   (check-type name (or string symbol))
   (multiple-value-bind (canonical alias-p) (canonical-rule-name name)
     (values (loop for rule in (append *built-in-rules*
+                                   mallet/core/rules/asdf:*asdf-rules*
                                    mallet/core/rules/text:*text-rules*
                                    mallet/core/rules/package:*package-rules*)
                   when (string-equal canonical (rule-name rule))
