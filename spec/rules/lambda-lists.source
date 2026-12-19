@@ -34,3 +34,8 @@
 (coalton:coalton-toplevel (defun f (&optional x &key y &allow-other-keys)))
 
 (defmethod f () (quote &allow-other-keys))
+
+(progn
+  (defun f (&key x &allow-other-keys) x)
+;          ^^^^^^^^^^^^^^^^^^^^^^^^^^ no-allow-other-keys warning
+  nil)

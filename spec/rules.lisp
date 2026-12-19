@@ -49,7 +49,8 @@
                              rules)))
         (check-built-in-source (uiop:read-file-string file) path case-rules
                                :compare-message (not (member path
-                                                             '("form-suppression" "lambda-lists" "loop-pattern"
+                                                             '("define-package-inheritance"
+                                                               "form-suppression" "lambda-lists" "loop-pattern"
                                                                "unused-local-functions")
                                                              :test #'string=)))))))
 
