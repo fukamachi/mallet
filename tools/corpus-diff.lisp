@@ -3,8 +3,10 @@
   (:local-nicknames (#:lint #:mallet/core/engine/lint)
                     (#:preset #:mallet/core/rules/preset)
                     (#:rule #:mallet/core/rule/rule)
-                    (#:source #:mallet/core/source/text))
-  (:export #:main))
+                    (#:source #:mallet/core/source/text)
+                    (#:reader #:mallet/core/syntax/reader)
+                    (#:node #:mallet/core/syntax/node))
+  (:export #:main #:compare-corpus #:diagnostic))
 (in-package #:mallet/tools/corpus-diff)
 
 (defun data-lines (file)
@@ -28,7 +30,19 @@
           (let ((ordered (nreverse fields)))
             (values (cons (subseq entry 0 end) (format nil "~{~A~^ ~}" (butlast ordered)))
                     (car (last ordered))
-                    (second ordered))))))))
+                    (second ordered)
+                    (fourth ordered))))))))
+
+(defun valid-class-entry-p (class name side)
+  (cond
+    ((member class '("data-keyword-case" "variable-named-case") :test #'equal)
+     (and (equal side "old") (equal name "missing-otherwise")))
+    ((equal class "binding-named-unintern")
+     (and (equal side "old") (equal name "runtime-unintern")))
+    ((equal class "lambda-list-location")
+     (and (member side '("old" "new") :test #'equal)
+          (member name '("mixed-optional-and-key" "no-allow-other-keys") :test #'equal)))
+    (t t)))
 
 (defun read-accepted (file rule-names)
   (let* ((root (asdf:system-source-directory "mallet/core-corpus-diff"))
@@ -37,16 +51,26 @@
          (accepted (make-hash-table :test #'equal))
          (valid t))
     (dolist (entry (data-lines file))
-      (multiple-value-bind (difference class name) (accepted-fields entry)
+      (multiple-value-bind (difference class name side) (accepted-fields entry)
         (cond
           ((not (member class classes :test #'equal))
            (format t "unknown class ~A~%" entry)
            (setf valid nil))
           ((member name rule-names :test #'equal)
-           (push class (gethash difference accepted))))))
+           (cond
+             ((valid-class-entry-p class name side)
+              (push class (gethash difference accepted)))
+             (t
+              (format t "invalid class entry ~A~%" entry)
+              (setf valid nil)))))))
     (values accepted valid)))
 
 (defun diagnostic (line column name severity message)
+  (check-type line integer)
+  (check-type column integer)
+  (check-type name string)
+  (check-type severity (or string symbol))
+  (check-type message string)
   (cons (format nil "~D:~D ~A ~A" line column name (string-downcase severity))
         message))
 
@@ -109,50 +133,107 @@
       (setf (totals-passed totals) nil)
       (values nil nil))))
 
-(defun report-difference (path key side accepted totals)
-  (let* ((difference (cons path (format nil "~A ~A" key side)))
-         (class (pop (gethash difference accepted))))
+(defun difference-key (path key side)
+  (cons path (format nil "~A ~A" key side)))
+
+(defun report-difference (path key side accepted totals &optional required-class)
+  (let* ((difference (difference-key path key side))
+         (classes (gethash difference accepted))
+         (class (or required-class
+                    (find-if-not (lambda (class) (equal class "lambda-list-location")) classes))))
+    (when class
+      (setf (gethash difference accepted) (remove class classes :test #'equal :count 1)))
     (unless class
       (setf (totals-passed totals) nil))
     (incf (gethash (or class "unclassified") (totals-classes totals) 0))
     (format t "~A ~A ~A~%" path (cdr difference) (or class "unclassified"))))
 
-(defun compare-diagnostics (path old new accepted totals)
+(defun location-key (source offset)
+  (multiple-value-bind (line column) (source:offset-line-column source offset)
+    (format nil "~D:~D" line column)))
+
+(defun location-before-offset-p (key source offset)
+  (let* ((colon (position #\: key))
+         (line (parse-integer key :end colon))
+         (column (parse-integer key :start (1+ colon) :end (position #\Space key))))
+    (multiple-value-bind (end-line end-column) (source:offset-line-column source offset)
+      (or (< line end-line) (and (= line end-line) (< column end-column))))))
+
+(defun location-partner (path old new accepted tree source)
+  (let* ((key (car old))
+         (space (position #\Space key))
+         (start (subseq key 0 space))
+         (form (find start (node:node-children tree) :test #'equal
+                     :key (lambda (node) (location-key source (node:node-start node))))))
+    (when form
+      (find-if (lambda (finding)
+                 (let* ((new-key (car finding))
+                        (new-space (position #\Space new-key)))
+                   (and (equal (cdr old) (cdr finding))
+                        (string= key new-key :start1 space :start2 new-space)
+                        (not (string= start new-key :end2 new-space))
+                        (not (location-before-offset-p new-key source (node:node-start form)))
+                        (location-before-offset-p new-key source (node:node-end form))
+                        (member "lambda-list-location"
+                                (gethash (difference-key path new-key "new") accepted)
+                                :test #'equal))))
+               new))))
+
+(defun compare-diagnostics (path old new text accepted totals)
   (let* ((remaining new)
          (unmatched
            (loop for finding in old
                  if (member finding remaining :test #'equal)
                    do (setf remaining (remove finding remaining :test #'equal :count 1))
-                 else collect finding)))
-    (dolist (finding unmatched)
-      (let ((match (assoc (car finding) remaining :test #'equal)))
+                 else collect finding))
+         (old-only
+           (loop for finding in unmatched
+                 for match = (assoc (car finding) remaining :test #'equal)
+                 if match
+                   do (setf remaining (remove match remaining :test #'eq :count 1))
+                      (report-difference path (car finding) "message" accepted totals)
+                      (push (format nil "~A ~A old ~S new ~S"
+                                    path (car finding) (cdr finding) (cdr match))
+                            (totals-messages totals))
+                 else collect finding))
+         (tree nil)
+         (source nil))
+    (dolist (finding old-only)
+      (let ((partner
+              (when (member "lambda-list-location"
+                            (gethash (difference-key path (car finding) "old") accepted)
+                            :test #'equal)
+                (unless tree
+                  (setf tree (reader:read-source text)
+                        source (source:make-source text)))
+                (location-partner path finding remaining accepted tree source))))
         (cond
-          (match
-           (setf remaining (remove match remaining :test #'eq :count 1))
-           (report-difference path (car finding) "message" accepted totals)
-           (push (format nil "~A ~A old ~S new ~S"
-                         path (car finding) (cdr finding) (cdr match))
-                 (totals-messages totals)))
-          (t (report-difference path (car finding) "old" accepted totals)))))
+          (partner
+           (setf remaining (remove partner remaining :test #'eq :count 1))
+           (report-difference path (car finding) "old" accepted totals "lambda-list-location")
+           (report-difference path (car partner) "new" accepted totals "lambda-list-location"))
+          (t
+           (report-difference path (car finding) "old" accepted totals)))))
     (dolist (finding remaining)
       (report-difference path (car finding) "new" accepted totals))))
 
-(defun compare-file (file path rules config accepted totals)
+(defun compare-file (file path rules config accepted totals old-engine new-engine)
   (multiple-value-bind (old old-ok)
-      (run-engine "old" path totals (lambda () (old-diagnostics file config)))
+      (run-engine "old" path totals (lambda () (funcall old-engine file config)))
     (when (eq old-ok :skipped)
       (return-from compare-file :skipped))
     (incf (totals-files totals))
-    (multiple-value-bind (new new-ok)
-        (run-engine "new" path totals
-                    (lambda ()
-                      (let ((text (uiop:read-file-string file :external-format :utf-8)))
+    (let ((text nil))
+      (multiple-value-bind (new new-ok)
+          (run-engine "new" path totals
+                      (lambda ()
+                        (setf text (uiop:read-file-string file :external-format :utf-8))
                         (incf (totals-lines totals) (count #\Newline text))
-                        (new-diagnostics text path rules))))
-      (incf (totals-old totals) (length old))
-      (incf (totals-new totals) (length new))
-      (when (and old-ok new-ok)
-        (compare-diagnostics path old new accepted totals)))))
+                        (funcall new-engine text path rules)))
+        (incf (totals-old totals) (length old))
+        (incf (totals-new totals) (length new))
+        (when (and old-ok new-ok)
+          (compare-diagnostics path old new text accepted totals))))))
 
 (defun report-summary (totals)
   (when (totals-messages totals)
@@ -178,7 +259,16 @@
       (format t "stale ~A~%" entry)
       (setf (totals-passed totals) nil))))
 
-(defun compare-corpus (list-file root accepted-file directory rule-names rules)
+(defun compare-corpus (list-file root accepted-file directory rule-names rules
+                       &key (old-engine #'old-diagnostics) (new-engine #'new-diagnostics))
+  (check-type list-file pathname)
+  (check-type root pathname)
+  (check-type accepted-file pathname)
+  (check-type directory pathname)
+  (check-type rule-names list)
+  (check-type rules list)
+  (check-type old-engine function)
+  (check-type new-engine function)
   (let ((config (mallet:make-config
                  :rules (loop for name in rule-names
                               collect (mallet:make-rule
@@ -191,7 +281,8 @@
                  (path (uiop:native-namestring (uiop:enough-pathname file root))))
             (cond
               ((uiop:file-exists-p file)
-               (when (eq (compare-file file path rules config accepted totals) :skipped)
+               (when (eq (compare-file file path rules config accepted totals old-engine new-engine)
+                         :skipped)
                  (setf (gethash path skipped) t)))
               (t
                (format t "missing ~A~%" path)
