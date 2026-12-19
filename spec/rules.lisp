@@ -21,11 +21,14 @@
                     (#:region #:mallet/core/analysis/region)))
 (in-package #:mallet/spec/rules)
 
+(defun built-in-diagnostic-marks (source path rules)
+  (loop for diagnostic in (lint:lint source path rules)
+        collect (rule-spec::diagnostic-mark diagnostic source)))
+
 (defun check-built-in-source (source path rules &key (compare-message t))
   (let ((expected (loop for mark in (source-marks source)
                         collect (rule-spec::expected-diagnostic mark :compare-message compare-message)))
-        (actual (loop for diagnostic in (lint:lint source path rules)
-                      for mark = (rule-spec::diagnostic-mark diagnostic source)
+        (actual (loop for mark in (built-in-diagnostic-marks source path rules)
                       collect (if compare-message mark (subseq mark 0 4)))))
     (ok (equal expected actual) (format nil "Expected ~S, observed ~S" expected actual))))
 
@@ -74,6 +77,28 @@
       (check-built-in-source (uiop:read-file-string file) (pathname-name file) rules
                              :compare-message nil))))
 
+(defparameter *reader-gap-rule-names*
+  (append *package-rule-names*
+          '("no-eval" "unused-imported-symbols" "unused-local-nicknames")))
+
+(deftest reader-gap-package-cases
+  (let ((rules (mapcan #'preset:find-built-in-rules *reader-gap-rule-names*))
+        (directory (asdf:system-relative-pathname "mallet/spec" "spec/rules/reader-gaps/")))
+    (do-file-cases (file directory (merge-pathnames "*.source" directory))
+      (check-built-in-source (uiop:read-file-string file) (pathname-name file) rules
+                             :compare-message nil))))
+
+(deftest reader-gap-skipped-or-parity
+  (call-timed "reader-gap-skipped-or-parity"
+    (lambda ()
+      (let ((rules (mapcan #'preset:find-built-in-rules *reader-gap-rule-names*))
+            (directory (asdf:system-relative-pathname "mallet/spec" "spec/rules/reader-gaps/")))
+        (flet ((diagnostics (file)
+                 (built-in-diagnostic-marks
+                  (uiop:read-file-string (merge-pathnames file directory)) "example.lisp" rules)))
+          (ok (equal (diagnostics "without-conditional.lisp.source")
+                     (diagnostics "skipped-or.lisp.source"))))))))
+
 (defparameter *pattern-parity-rules*
   '(("coalton-missing-to-boolean" :correctness :warning)
     ("coalton-missing-declare" :practice :warning)
@@ -118,14 +143,13 @@
         (ok (member expected lines :test #'string=)
             (format nil "Expected ~S in report:~%~A" expected report))))))
 
-(defun run-package-rule-parity (case-name fixture-directory rules diagnostic-count)
+(defun run-package-rule-parity (case-name fixture-directory rules files diagnostic-count)
   (call-timed case-name
     (lambda ()
       (uiop:with-temporary-file (:pathname unique :prefix "mallet-package-parity-")
         (let ((directory (uiop:ensure-directory-pathname
                           (concatenate 'string (namestring unique) "-root")))
-              (fixtures (asdf:system-relative-pathname "mallet/spec" fixture-directory))
-              (files '("defpackage.lisp" "define-package.lisp")))
+              (fixtures (asdf:system-relative-pathname "mallet/spec" fixture-directory)))
           (unwind-protect
                (progn
                  (with-open-file (out (ensure-directories-exist (merge-pathnames "list" directory))
@@ -139,7 +163,15 @@
             (uiop:delete-directory-tree directory :validate t :if-does-not-exist :ignore)))))))
 
 (deftest package-rule-parity
-  (run-package-rule-parity "package-rule-parity" "spec/rules/package/" *package-rule-names* 7))
+  (run-package-rule-parity "package-rule-parity" "spec/rules/package/" *package-rule-names*
+                           '("defpackage.lisp" "define-package.lisp") 7))
+
+(deftest reader-gap-engine-parity
+  (run-package-rule-parity "reader-gap-engine-parity" "spec/rules/reader-gaps/"
+                           *reader-gap-rule-names*
+                           '("skipped-token-1.lisp" "skipped-token-2.lisp" "skipped-token-3.lisp"
+                             "skipped-list-1.lisp" "skipped-list-2.lisp" "skipped-list-3.lisp")
+                           18))
 
 (defparameter *unused-import-rule-names*
   '("unused-local-nicknames" "unused-imported-symbols"))
@@ -153,7 +185,8 @@
 
 (deftest unused-import-rule-parity
   (run-package-rule-parity "unused-import-rule-parity" "spec/rules/unused-imports/"
-                           *unused-import-rule-names* 4))
+                           *unused-import-rule-names*
+                           '("defpackage.lisp" "define-package.lisp") 4))
 
 (deftest suppression-fixtures-over-ported-rules
   (let ((rules (preset:built-in-rules)))

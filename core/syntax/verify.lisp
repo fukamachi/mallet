@@ -91,7 +91,7 @@
           do (setf start right))
     (values (unless (clean-span start end) :non-whitespace-gap) comments)))
 
-(defun verify-children (node text comments)
+(defun verify-children (node text comments comment-ends)
   (let ((start (node:node-prefix-end node))
         (end (or (node:node-close-start node) (node:node-end node))))
     (unless start
@@ -101,12 +101,13 @@
       (return-from verify-children :delimiters))
     (loop with offset = start
           with previous = nil
+          with dot = (when (eq (node:node-kind node) :list)
+                       (node:dotted-list-dot (node:node-children node) comment-ends))
           for rest on (node:node-children node)
           for child = (first rest)
           for left = (node:node-start child)
           for right = (node:node-end child)
-          for dot-allowed = (and (eq (node:node-kind node) :list)
-                                 previous (null (rest rest)))
+          for dot-allowed = (and dot (<= offset dot) (< dot left))
           unless (and (eq (node:node-parent child) node)
                       (not (eq (node:node-kind child) :comment))
                       (<= offset left) (< left right) (<= right end))
@@ -131,12 +132,13 @@
     (return-from verify-tree (values :root tree)))
   (multiple-value-bind (comments invalid) (comments-by-parent tree (text:make-source text))
     (when invalid (return-from verify-tree (values :comment invalid)))
-    (loop with pending = (list tree)
+    (loop with comment-ends = (node:tree-comment-ends tree)
+          with pending = (list tree)
           while pending
           for node = (pop pending)
           for problem = (cond
                           ((not (valid-text-p node text)) :text)
-                          (t (verify-children node text (nreverse (gethash node comments)))))
+                          (t (verify-children node text (nreverse (gethash node comments)) comment-ends)))
           when problem do (return-from verify-tree (values problem node))
           do (remhash node comments)
              (dolist (child (node:node-children node))
