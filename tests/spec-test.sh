@@ -38,7 +38,7 @@ sbcl --noinform --no-sysinit --no-userinit --non-interactive \
 cat "$spec_output"
 LC_ALL=C awk '
     /^Summary:$/ ||
-    /^TOTAL [0-9]+ tests: [0-9]+ passed, [0-9]+ failed, [0-9]+ skipped \([0-9]+\.[0-9][0-9]s\)  log: (.*\/)?[^\/[:space:]]+$/ { summary = NR }
+    /^(;;; Computing Hangul syllable names)?TOTAL [0-9]+ tests: [0-9]+ passed, [0-9]+ failed, [0-9]+ skipped \([0-9]+\.[0-9][0-9]s\)  log: (.*\/)?[^\/[:space:]]+$/ { summary = NR }
     /^Spec cases ran in [0-9]+\.[0-9][0-9][0-9] seconds$/ {
         if (!summary || wall_line) invalid = 1
         wall_line = NR

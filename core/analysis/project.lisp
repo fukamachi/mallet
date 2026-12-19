@@ -3,7 +3,7 @@
   (:local-nicknames (#:node #:mallet/core/syntax/node))
   (:export #:project-index #:make-project-index #:index-packages
            #:exported-symbol-p #:test-package-p #:test-framework-p
-           #:legacy-children #:package-definition-p))
+           #:legacy-children #:legacy-feature-operand #:package-definition-p))
 (in-package #:mallet/core/analysis/project)
 
 (defstruct project-index
@@ -46,12 +46,15 @@
             (concatenate 'string (or (node:node-prefix node) "CURRENT") ":" name))
            (t name)))))))
 
+(defun legacy-feature-operand (node)
+  (when (char= #\+ (char (node:node-text node) 1))
+    (second (node:node-children node))))
+
 (defun legacy-operand (node)
   (cond
     ((null node) nil)
     ((eq :feature (node:node-kind node))
-     (when (char= #\+ (char (node:node-text node) 1))
-       (legacy-operand (second (node:node-children node)))))
+     (legacy-operand (legacy-feature-operand node)))
     (t node)))
 
 (defun legacy-children (node)

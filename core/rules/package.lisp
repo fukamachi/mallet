@@ -48,8 +48,39 @@
     (list (finding rule (rule:package-entry-form entry)
                    "File uses in-package without a defpackage in the same file; each file should define its own package"))))
 
+(defun unused-local-nicknames (rule entry uses)
+  (loop for arguments in (rule:package-clauses entry ":LOCAL-NICKNAMES")
+        append (loop for pair in arguments
+                     for operands = (rule:package-operand-children pair)
+                     when (= 2 (length operands))
+                       append (destructuring-bind (name package) operands
+                                (let ((nickname (rule:legacy-designator name)))
+                                  (unless (rule:package-nickname-used-p entry uses nickname)
+                                    (list (finding rule (rule:package-operand-location pair)
+                                                   (format nil "Local nickname '~A' (for ~A) is unused"
+                                                           nickname (rule:legacy-designator package))
+                                                   (rule:node-end pair)))))))))
+
+(defun unused-imported-symbols (rule entry uses)
+  (let ((exports (mapcar #'rule:legacy-designator
+                         (apply #'append (rule:package-clauses entry ":EXPORT")))))
+    (loop for (package . symbols) in (rule:package-clauses entry ":IMPORT-FROM")
+          for source = (rule:legacy-designator package)
+          append (loop for symbol in symbols
+                       for name = (rule:legacy-designator symbol)
+                       unless (or (member name exports :test #'string-equal)
+                                  (rule:package-import-used-p entry uses name))
+                         collect (finding rule (rule:package-operand-location symbol)
+                                          (format nil "Imported symbol '~A' from ~A is unused"
+                                                  (rule:unqualified-name name) source)
+                                          (rule:node-end symbol))))))
+
 (defparameter *package-rules*
   (list (rule:make-package-rule "no-package-use" :warning :practice #'no-package-use
                                 :options '((:allow :names nil)))
         (rule:make-package-rule "missing-package-docstring" :info :style #'missing-package-docstring)
-        (rule:make-package-rule "one-package-per-file" :info :style #'one-package-per-file)))
+        (rule:make-package-rule "one-package-per-file" :info :style #'one-package-per-file)
+        (rule:make-package-rule "unused-local-nicknames" :warning :cleanliness #'unused-local-nicknames
+                                :symbol-uses t)
+        (rule:make-package-rule "unused-imported-symbols" :warning :cleanliness #'unused-imported-symbols
+                                :symbol-uses t)))
