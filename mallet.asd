@@ -231,7 +231,8 @@
    (:file "core/engine/suppression" :depends-on ("core/rule/api" "core/analysis/region"))
    (:file "core/engine/lint" :depends-on ("core/engine/traverse" "core/engine/suppression"))
    (:file "core/rules/text" :depends-on ("core/rule/api"))
-   (:module "core/rules" :depends-on ("core/rules/text")
+   (:file "core/rules/asdf" :depends-on ("core/rule/api"))
+   (:module "core/rules" :depends-on ("core/rules/text" "core/rules/asdf")
     :components
     ((:file "preset")
      (:static-file "no-eval.mallet.lisp")

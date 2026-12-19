@@ -26,7 +26,7 @@ PROJECT-INDEX supplies the cross-file facts available to opted-in rules."
                         when (rule:eligible-file-p rule path)
                           collect rule)))
     (multiple-value-bind (diagnostics count)
-        (apply #'traverse:walk-rules tree source resolver analysis enabled
+        (apply #'traverse:walk-rules tree source resolver analysis enabled path
                (when project-index (list project-index)))
       (multiple-value-bind (filtered suppressions)
           (suppression:apply-form-suppressions tree analysis diagnostics)
