@@ -230,7 +230,8 @@
                                       "core/syntax/reader" "core/rule/template"
                                       "core/source/text" "core/analysis/symbol-use"
                                       "core/analysis/definition"))
-   (:file "core/rule/api" :depends-on ("core/rule/rule"))
+   (:file "core/analysis/metrics" :depends-on ("core/analysis/definition"))
+   (:file "core/rule/api" :depends-on ("core/rule/rule" "core/analysis/metrics"))
    (:file "core/engine/index" :depends-on ("core/rule/rule"))
    (:file "core/engine/traverse" :depends-on ("core/engine/index"))
    (:file "core/engine/suppression" :depends-on ("core/rule/api" "core/analysis/region"))
@@ -239,13 +240,14 @@
    (:file "core/rules/package" :depends-on ("core/rule/api"))
    (:file "core/rules/asdf" :depends-on ("core/rule/api"))
    (:file "core/rules/form-walk" :depends-on ("core/rule/api"))
+   (:file "core/rules/metrics" :depends-on ("core/rules/form-walk"))
    (:file "core/rules/docstring" :depends-on ("core/rules/form-walk"))
    (:file "core/rules/naming" :depends-on ("core/rules/form-walk"))
    (:file "core/rules/coalton" :depends-on ("core/rules/form-walk"))
    (:file "core/rules/error-usage" :depends-on ("core/rules/form-walk"))
    (:file "core/rules/interned-package-symbol" :depends-on ("core/rules/form-walk"))
    (:module "core/rules" :depends-on ("core/rules/text" "core/rules/package" "core/rules/asdf"
-                                    "core/rules/docstring" "core/rules/naming" "core/rules/coalton"
+                                    "core/rules/docstring" "core/rules/metrics" "core/rules/naming" "core/rules/coalton"
                                     "core/rules/error-usage" "core/rules/interned-package-symbol")
     :components
     ((:file "preset")

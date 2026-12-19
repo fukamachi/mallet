@@ -6,7 +6,7 @@
            #:node-children #:node-text #:node-prefix #:node-marker #:node-name #:node-value
            #:keyword-named-p #:node-recovery-heads #:node-recovery-text
            #:map-interpolation-forms #:map-interpolation-tokens
-           #:tree-comments #:node-comment-placement #:node-comment-attachment
+           #:tree-comments #:nested-block-comment-p #:node-comment-placement #:node-comment-attachment
            #:node-prefix-end #:node-close-start #:node-start-column #:node-text-before
            #:node-text-before-close #:node-feature-condition #:dotted-list-dot #:tree-comment-ends))
 (in-package #:mallet/core/syntax/node)
@@ -118,6 +118,12 @@
 
 (defun node-text (node)
   (subseq (text:source-text (node-source node)) (node-start node) (node-end node)))
+
+(defun nested-block-comment-p (node)
+  (when (eq :block (node-marker node))
+    (let* ((text (node-text node))
+           (opening (position #\| text)))
+      (search "#|" text :start2 (1+ opening)))))
 
 (defun node-recovery-text (node)
   (when (or (node-recovery-start node) (node-recovery-end node))

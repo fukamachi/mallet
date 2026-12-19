@@ -5,7 +5,7 @@
                     (#:packages #:mallet/core/analysis/package-table))
   (:export #:build-table #:definition-form #:definition-kind #:definition-name
            #:definition-docstring-required-p #:definition-documented-p
-           #:definition-exported-p))
+           #:definition-exported-p #:build-metric-table #:definition-complexity-p))
 (in-package #:mallet/core/analysis/definition)
 
 (defstruct definition
@@ -15,7 +15,8 @@
   (package nil :read-only t)
   (export-name nil :read-only t)
   (docstring-required-p nil :read-only t)
-  (documented-p nil :read-only t))
+  (documented-p nil :read-only t)
+  (complexity-p nil :read-only t))
 
 (defun legacy-string (node)
   (when (and node
@@ -124,3 +125,59 @@
   (let ((package (definition-package entry))
         (name (definition-export-name entry)))
     (and package name (project:exported-symbol-p project-index package name))))
+
+(defun coalton-function-name (parts)
+  (and (string-equal "DEFINE" (legacy-name (first parts)))
+       (first (list-elements (second parts)))))
+
+(defun build-metric-table (tree)
+  "Index the function scopes measured by the metric rules."
+  (let ((table (make-hash-table :test #'eq))
+        (comment-ends (node:tree-comment-ends tree)))
+    (labels ((record (form kind name complexity-p)
+               (setf (gethash form table)
+                     (make-definition :form form :kind kind :name name
+                                      :complexity-p complexity-p)))
+             (visit (form complexity-p)
+               (case (node:node-kind form)
+                 (:list
+                  (let* ((parts (list-elements form))
+                         (head (legacy-name (first parts)))
+                         (kind (definition-kind-for-head (first parts)))
+                         (cl-function (member kind '(:defun :defmacro :defmethod :defgeneric)))
+                         (coalton-name (coalton-function-name parts)))
+                    (unless (or (string-equal head "QUOTE")
+                                (node:dotted-list-dot (node:node-children form) comment-ends))
+                      (cond
+                        (cl-function
+                         (record form kind (or (legacy-name (second parts)) "CL:LAMBDA")
+                                 (eq complexity-p t)))
+                        (coalton-name
+                         (record form :coalton-function (string-upcase (legacy-name coalton-name))
+                                 (eq complexity-p :coalton))))
+                      (cond
+                        ((member head '("FLET" "LABELS") :test #'string-equal)
+                         (dolist (local (list-elements (second parts)))
+                           (let ((binding (list-elements local)))
+                             (when binding
+                               (record local :local-function
+                                       (or (legacy-name (first binding)) "CL:LAMBDA")
+                                       (eq complexity-p t)))))
+                         (dolist (body (cddr parts)) (visit body complexity-p)))
+                        (t
+                         (let ((child-complexity
+                                 (cond
+                                   ((string-equal head "COALTON-TOPLEVEL")
+                                    (when (eq complexity-p t) :coalton))
+                                   (cl-function nil)
+                                   ((eq complexity-p :coalton)
+                                    (when coalton-name :coalton))
+                                   (t complexity-p))))
+                           (dolist (child (rest parts))
+                             (visit child child-complexity))))))))
+                 ((:backquote :unquote :unquote-splicing :function)
+                  (dolist (child (node:node-children form))
+                    (visit child complexity-p))))))
+      (dolist (form (project:legacy-children tree))
+        (visit form t)))
+    table))

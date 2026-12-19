@@ -23,6 +23,7 @@
                                    mallet/core/rules/text:*text-rules*
                                    mallet/core/rules/package:*package-rules*
                                    mallet/core/rules/docstring:*docstring-rules*
+                                   mallet/core/rules/metrics:*metric-rules*
                                    mallet/core/rules/naming:*naming-rules*
                                    mallet/core/rules/coalton:*coalton-rules*
                                    mallet/core/rules/error-usage:*error-rules*

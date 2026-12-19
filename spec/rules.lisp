@@ -633,3 +633,90 @@
               (ok (equal (list expected t)
                          (multiple-value-list (preset:find-built-in-rules alias))))))))))
   (ok (equal '(nil nil) (multiple-value-list (preset:find-built-in-rules :no-such-rule)))))
+
+(defun check-metric-parity (name file options)
+  (let* ((rules (preset:find-built-in-rules name))
+         (config (mallet:make-config
+                  :rules (list (apply #'mallet:make-rule
+                                      (intern (string-upcase name) :keyword) options))))
+         (expected (corpus-diff::old-diagnostics file config))
+         (actual (corpus-diff::new-diagnostics
+                  (uiop:read-file-string file :external-format :utf-8)
+                  "metric.lisp"
+                  (mapcar (lambda (rule)
+                            (apply #'rule:with-rule-options rule options))
+                          rules))))
+    (ok (= 1 (length rules)) name)
+    (setf expected (stable-sort expected #'string< :key #'car)
+          actual (stable-sort actual #'string< :key #'car))
+    (ok (equal expected actual)
+        (format nil "~A ~S on ~A: expected ~S, observed ~S"
+                name options (file-namestring file) expected actual))))
+
+(deftest metric-rule-parity
+  (dolist (entry '(("function-length" "function-length")
+                   ("function-length" "function-length-coalton")
+                   ("cyclomatic-complexity" "cyclomatic-complexity")
+                   ("cyclomatic-complexity" "coalton-cyclomatic-complexity")
+                   ("comment-ratio" "comment-ratio")))
+    (destructuring-bind (name fixture) entry
+      (check-metric-parity name
+                           (asdf:system-relative-pathname
+                            "mallet/spec" (format nil "tests/fixtures/violations/~A.lisp" fixture))
+                           nil)))
+  (let ((source (asdf:system-relative-pathname "mallet/spec" "spec/rules/metrics/options.source")))
+    (uiop:with-temporary-file (:pathname file :type "lisp")
+      (uiop:copy-file source file)
+      (dolist (entry '(("function-length" :max 3)
+                       ("function-length" :max 4)
+                       ("cyclomatic-complexity" :max 1)
+                       ("cyclomatic-complexity" :max 1 :variant :standard)
+                       ("comment-ratio")
+                       ("comment-ratio" :max 0.2d0)
+                       ("comment-ratio" :max 0.3d0 :min-lines 4)
+                       ("comment-ratio" :max 0.3d0 :include-docstrings t)
+                       ("comment-ratio" :max 0.3d0)))
+        (check-metric-parity (first entry) file (rest entry))))))
+
+(deftest metric-local-function-position-parity
+  (let ((source (asdf:system-relative-pathname
+                 "mallet/spec" "spec/rules/metrics/local-function-position.source")))
+    (uiop:with-temporary-file (:pathname file :type "lisp")
+      (uiop:copy-file source file)
+      (check-metric-parity "function-length" file '(:max 2)))))
+
+(deftest metric-reader-conditional-parity
+  (let ((source (asdf:system-relative-pathname
+                 "mallet/spec" "spec/rules/metrics/reader-conditional.source")))
+    (uiop:with-temporary-file (:pathname file :type "lisp")
+      (uiop:copy-file source file)
+      (check-metric-parity "function-length" file nil)
+      (check-metric-parity "comment-ratio" file nil))))
+
+(deftest metric-block-comment-line-endings
+  (let ((source (asdf:system-relative-pathname
+                 "mallet/spec" "spec/rules/metrics/flat-block-comment.source")))
+    (uiop:with-temporary-file (:pathname file :type "lisp")
+      (uiop:copy-file source file)
+      (check-metric-parity "comment-ratio" file nil)
+      (with-open-file (stream file :direction :output :if-exists :supersede)
+        (loop for char across (uiop:read-file-string source)
+              when (char= char #\Newline) do (write-char #\Return stream)
+              do (write-char char stream)))
+      (check-metric-parity "comment-ratio" file nil)
+      (check-metric-parity "function-length" file '(:max 3)))))
+
+(deftest metric-nested-block-comment
+  (let* ((file (asdf:system-relative-pathname
+                "mallet/spec" "spec/rules/metrics/nested-block-comment.source"))
+         (text (uiop:read-file-string file))
+         (findings (corpus-diff::new-diagnostics
+                    text "metric.lisp" (preset:find-built-in-rules "comment-ratio")))
+         (counts (mallet/rule:map-metric-definitions
+                  (lambda (definition source kinds)
+                    (multiple-value-bind (code comments)
+                        (mallet/rule:metric-line-counts definition source kinds nil)
+                      (list comments (+ code comments))))
+                  (reader:read-source text) :count-lines t)))
+    (ok (equal '("1:0 comment-ratio info") (mapcar #'car findings)))
+    (ok (equal '((6 8)) counts))))

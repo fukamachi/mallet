@@ -149,8 +149,19 @@
                                        (list 2 0 rule "warning" "Colon message"))
                                  1 nil)))
 
+(defun check-nested-block-comment-class (directory)
+  (let ((file (asdf:system-relative-pathname
+               "mallet/core-corpus-diff" "spec/rules/metrics/nested-block-comment.source"))
+        (rule "comment-ratio")
+        (entry "example.lisp 1:0 comment-ratio info new nested-block-comment"))
+    (check-source-comparison directory (uiop:read-file-lines file) 0 (list rule) entry)
+    (check-diagnostic-comparison directory '("(list \"#| #| |# |#\")" "#| flat |# #| flat |#")
+                                 nil (list (list 1 0 rule "info" "New diagnostic"))
+                                 1 (list entry))))
+
 (let ((directory (uiop:parse-native-namestring (uiop:getenv "MALLET_CORPUS_TEST_DIR"))))
   (check-message-differences directory)
   (check-old-only-classes directory)
   (check-location-class directory)
-  (check-colon-error-exception directory))
+  (check-colon-error-exception directory)
+  (check-nested-block-comment-class directory))
