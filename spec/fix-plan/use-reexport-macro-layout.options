@@ -1,0 +1,6 @@
+(100 nil
+ ("(in-package #:p)
+   (defmacro defwork (a b &body body) body)"
+  "(defpackage #:probe-origin (:use #:cl) (:export #:probe-testing))
+   (in-package #:probe-origin)
+   (defmacro probe-testing (description &body body) body)"))

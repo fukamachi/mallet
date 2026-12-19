@@ -1,0 +1,14 @@
+(100 nil
+ ("#+sbcl (defmacro defguard (&whole whole first &environment env &optional (second nil) &body body)
+    (error \"Never evaluate linted code.\"))"
+  "#-sbcl (defmacro defguard (&whole whole first &environment env &optional (second nil) &body body)
+    (error \"Never evaluate linted code.\"))
+   #+nil (defmacro defdead (a b &body body) body)
+   #+(or) (defmacro defdead (a b &body body) body)
+   #+(and sbcl (not sbcl)) (defmacro defdead (a b &body body) body)
+   #+sbcl (defmacro defconflict (a b &body body) body)
+   #-sbcl (defmacro defreverse (a b c &body body) body)"
+  "#-sbcl (defmacro defconflict (a b c &body body) body)
+   #+sbcl (defmacro defreverse (a b &body body) body)
+   #+sbcl (defmacro defparam (a #+sbcl b #-sbcl ignored-too #+nil ignored &body body) body)
+   (defmacro defvariant (a #+sbcl b &body body) body)"))

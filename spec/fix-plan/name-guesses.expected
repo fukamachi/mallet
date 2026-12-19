@@ -1,0 +1,43 @@
+(progn
+  (deftest sample
+    (first-step 1)
+    (second-step 1))
+  (with-demo binding
+    (first-step 1)
+    (second-step 1))
+  (without-demo binding
+    (first-step 1)
+    (second-step 1))
+  (do-demo binding
+    (first-step 1)
+    (second-step 1))
+  (default-demo a
+                b
+                c
+                d
+                e
+                f
+                g
+                h
+                i
+                j)
+  (definition-demo a
+                   b
+                   c
+                   d
+                   e
+                   f
+                   g
+                   h
+                   i
+                   j)
+  (definer-demo a
+                b
+                c
+                d
+                e
+                f
+                g
+                h
+                i
+                j))

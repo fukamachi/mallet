@@ -1,0 +1,135 @@
+(define-rule probe-0 (:match (cl:progn 0)) (:message "probe") (:severity :info)
+  (:fix (defun work (a &optional ;; split
+    (b long-default-name)) (work 917))))
+(define-rule probe-1 (:match (cl:progn 1)) (:message "probe") (:severity :info)
+  (:fix (defmacro work (a &optional ;; split
+    (b long-default-name)) (work 917))))
+(define-rule probe-2 (:match (cl:progn 2)) (:message "probe") (:severity :info)
+  (:fix (deftype work (a &optional ;; split
+    (b long-default-name)) (work 917))))
+(define-rule probe-3 (:match (cl:progn 3)) (:message "probe") (:severity :info)
+  (:fix (define-compiler-macro work (a &optional ;; split
+    (b long-default-name)) (work 917))))
+(define-rule probe-4 (:match (cl:progn 4)) (:message "probe") (:severity :info)
+  (:fix (define-modify-macro work (a &optional ;; split
+    (b long-default-name)) combine)))
+(define-rule probe-5 (:match (cl:progn 5)) (:message "probe") (:severity :info)
+  (:fix (define-setf-expander work (a &optional ;; split
+    (b long-default-name)) (work 917))))
+(define-rule probe-6 (:match (cl:progn 6)) (:message "probe") (:severity :info)
+  (:fix (defgeneric work (a &optional ;; split
+    b) (:documentation "work"))))
+(define-rule probe-7 (:match (cl:progn 7)) (:message "probe") (:severity :info)
+  (:fix (defsetf work (a &optional ;; split
+    (b long-default-name)) (store) (work 917))))
+(define-rule probe-8 (:match (cl:progn 8)) (:message "probe") (:severity :info)
+  (:fix (defmethod work :around ((a thing) &optional ;; split
+    (b long-default-name)) (work 917))))
+(define-rule probe-9 (:match (cl:progn 9)) (:message "probe") (:severity :info)
+  (:fix (lambda (a &rest ;; split
+    rest) (work 917))))
+(define-rule probe-10 (:match (cl:progn 10)) (:message "probe") (:severity :info)
+  (:fix (defmacro work (a &body ;; split
+    body) (work 917))))
+(define-rule probe-11 (:match (cl:progn 11)) (:message "probe") (:severity :info)
+  (:fix (destructuring-bind (a &key ;; split
+    b) args (work 917))))
+(define-rule probe-12 (:match (cl:progn 12)) (:message "probe") (:severity :info)
+  (:fix (lambda (a &aux ;; split
+    (b 1)) (work 917))))
+(define-rule probe-13 (:match (cl:progn 13)) (:message "probe") (:severity :info)
+  (:fix (lambda (a &rest rest ;; split
+    &key b) (work 917))))
+(define-rule probe-14 (:match (cl:progn 14)) (:message "probe") (:severity :info)
+  (:fix (flet ((local (a &optional ;; split
+ (b 1)) (work 917))) (local))))
+(define-rule probe-15 (:match (cl:progn 15)) (:message "probe") (:severity :info)
+  (:fix (labels ((local (a &optional ;; split
+ (b 1)) (work 917))) (local))))
+(define-rule probe-16 (:match (cl:progn 16)) (:message "probe") (:severity :info)
+  (:fix (macrolet ((local (a &optional ;; split
+ (b 1)) (work 917))) (local))))
+(define-rule probe-17 (:match (cl:progn 17)) (:message "probe") (:severity :info)
+  (:fix (multiple-value-bind (a ;; split
+ b) (values 1 2) (work 917))))
+(define-rule probe-18 (:match (cl:progn 18)) (:message "probe") (:severity :info)
+  (:fix (defmacro work ((a &optional ;; split
+ b)) (work 917))))
+(define-rule probe-19 (:match (cl:progn 19)) (:message "probe") (:severity :info)
+  (:fix (defgeneric work (a &optional b) (:method :around (a &optional ;; split
+ b) (work 917)))))
+(define-rule probe-20 (:match (cl:progn 20)) (:message "probe") (:severity :info)
+  (:fix (defstruct (work (:constructor make-work (a &aux ;; split
+ (b 1)))) a b)))
+(define-rule probe-21 (:match (cl:progn 21)) (:message "probe") (:severity :info)
+  (:fix (function (lambda (x) (print 917) ;; split
+ (list x) (identity x) (values x) x))))
+(define-rule probe-22 (:match (cl:progn 22)) (:message "probe") (:severity :info)
+  (:fix #'(lambda (x) (print 917) ;; split
+ (list x))))
+(define-rule probe-23 (:match (cl:progn 23)) (:message "probe") (:severity :info)
+  (:fix (cl:function (lambda (x) (print 917) ;; split
+ (list x)))))
+(define-rule probe-24 (:match (cl:progn 24)) (:message "probe") (:severity :info)
+  (:fix (progn (function (lambda (x) ;; split
+ (list x))))))
+(define-rule probe-25 (:match (cl:progn 25)) (:message "probe") (:severity :info)
+  (:fix (deftype example ;; split
+ nil)))
+(define-rule probe-26 (:match (cl:progn 26)) (:message "probe") (:severity :info)
+  (:fix (deftype example ;; split
+ ())))
+(define-rule probe-27 (:match (cl:progn 27)) (:message "probe") (:severity :info)
+  (:fix (deftype example ;; split
+ parameters)))
+(define-rule probe-28 (:match (cl:progn 28)) (:message "probe") (:severity :info)
+  (:fix (defun example ;; split
+ nil (work 917))))
+(define-rule probe-29 (:match (cl:progn 29)) (:message "probe") (:severity :info)
+  (:fix (defmacro example ;; split
+ nil)))
+(define-rule probe-30 (:match (cl:progn 30)) (:message "probe") (:severity :info)
+  (:fix (define-compiler-macro example ;; split
+ nil)))
+(define-rule probe-31 (:match (cl:progn 31)) (:message "probe") (:severity :info)
+  (:fix (define-modify-macro example ;; split
+ nil combine)))
+(define-rule probe-32 (:match (cl:progn 32)) (:message "probe") (:severity :info)
+  (:fix (define-setf-expander example ;; split
+ nil)))
+(define-rule probe-33 (:match (cl:progn 33)) (:message "probe") (:severity :info)
+  (:fix (defgeneric example ;; split
+ nil)))
+(define-rule probe-34 (:match (cl:progn 34)) (:message "probe") (:severity :info)
+  (:fix (defmethod example :around ;; split
+ nil)))
+(define-rule probe-35 (:match (cl:progn 35)) (:message "probe") (:severity :info)
+  (:fix (lambda ;; split
+ nil)))
+(define-rule probe-36 (:match (cl:progn 36)) (:message "probe") (:severity :info)
+  (:fix (destructuring-bind ;; split
+ nil args)))
+(define-rule probe-37 (:match (cl:progn 37)) (:message "probe") (:severity :info)
+  (:fix (prog ;; split
+ nil)))
+(define-rule probe-38 (:match (cl:progn 38)) (:message "probe") (:severity :info)
+  (:fix (prog* ;; split
+ nil)))
+(define-rule probe-39 (:match (cl:progn 39)) (:message "probe") (:severity :info)
+  (:fix (flet ((local ;; split
+ nil)) (local))))
+(define-rule probe-40 (:match (cl:progn 40)) (:message "probe") (:severity :info)
+  (:fix (labels ((local ;; split
+ nil)) (local))))
+(define-rule probe-41 (:match (cl:progn 41)) (:message "probe") (:severity :info)
+  (:fix (macrolet ((local ;; split
+ nil)) (local))))
+(define-rule probe-42 (:match (cl:progn 42)) (:message "probe") (:severity :info)
+  (:fix (macrolet ((;; definition
+                  repeat (x) (work x))) (repeat 917))))
+(define-rule probe-43 (:match (cl:progn 43)) (:message "probe") (:severity :info)
+  (:fix (flet ((;; definition
+                  repeat (x) (work x))) (repeat 917))))
+(define-rule probe-44 (:match (cl:progn 44)) (:message "probe") (:severity :info)
+  (:fix (labels ((;; definition
+                  repeat (x) (work x))) (repeat 917))))

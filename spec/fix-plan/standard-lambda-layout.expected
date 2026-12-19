@@ -1,0 +1,138 @@
+(defun work (a &optional ;; split
+                 (b long-default-name))
+  (work 917))
+(defmacro work (a &optional ;; split
+                    (b long-default-name))
+  (work 917))
+(deftype work (a &optional ;; split
+                   (b long-default-name))
+  (work 917))
+(define-compiler-macro work (a &optional ;; split
+                                 (b long-default-name))
+  (work 917))
+(define-modify-macro work (a &optional ;; split
+                               (b long-default-name))
+  combine)
+(define-setf-expander work (a &optional ;; split
+                                (b long-default-name))
+  (work 917))
+(defgeneric work (a &optional ;; split
+                      b)
+  (:documentation "work"))
+(defsetf work (a &optional ;; split
+                   (b long-default-name)) (store)
+  (work 917))
+(defmethod work :around ((a thing) &optional ;; split
+                                     (b long-default-name))
+  (work 917))
+(lambda (a &rest ;; split
+             rest)
+  (work 917))
+(defmacro work (a &body ;; split
+                    body)
+  (work 917))
+(destructuring-bind (a &key ;; split
+                         b) args
+  (work 917))
+(lambda (a &aux ;; split
+             (b 1))
+  (work 917))
+(lambda (a &rest
+             rest ;; split
+         &key
+           b)
+  (work 917))
+(flet ((local (a &optional ;; split
+                   (b 1))
+         (work 917)))
+  (local))
+(labels ((local (a &optional ;; split
+                     (b 1))
+           (work 917)))
+  (local))
+(macrolet ((local (a &optional ;; split
+                       (b 1))
+             (work 917)))
+  (local))
+(multiple-value-bind (a ;; split
+                      b) (values 1 2)
+  (work 917))
+(defmacro work ((a &optional ;; split
+                     b))
+  (work 917))
+(defgeneric work (a &optional b)
+  (:method :around (a &optional ;; split
+                        b)
+    (work 917)))
+(defstruct (work
+            (:constructor make-work (a &aux ;; split
+                                         (b 1))))
+  a
+  b)
+(function (lambda (x)
+  (print 917) ;; split
+  (list x)
+  (identity x)
+  (values x)
+  x))
+#'(lambda (x)
+    (print 917) ;; split
+    (list x))
+(cl:function
+ (lambda (x)
+   (print 917) ;; split
+   (list x)))
+(progn
+  (function (lambda (x) ;; split
+    (list x))))
+(deftype example ;; split
+  nil)
+(deftype example ;; split
+    ())
+(deftype example ;; split
+  parameters)
+(defun example ;; split
+  nil
+  (work 917))
+(defmacro example ;; split
+  nil)
+(define-compiler-macro example ;; split
+  nil)
+(define-modify-macro example ;; split
+  nil
+  combine)
+(define-setf-expander example ;; split
+  nil)
+(defgeneric example ;; split
+  nil)
+(defmethod example :around ;; split
+  nil)
+(lambda ;; split
+  nil)
+(destructuring-bind ;; split
+  nil args)
+(prog ;; split
+  nil)
+(prog* ;; split
+  nil)
+(flet ((local ;; split
+         nil))
+  (local))
+(labels ((local ;; split
+           nil))
+  (local))
+(macrolet ((local ;; split
+             nil))
+  (local))
+(macrolet ((;; definition
+               repeat (x)
+             (work x)))
+  (repeat 917))
+(flet ((;; definition
+           repeat (x)
+         (work x)))
+  (repeat 917))
+(labels ((;; definition
+             repeat (x)
+           (work x)))
+  (repeat 917))

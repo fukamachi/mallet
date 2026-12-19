@@ -1,0 +1,201 @@
+(block done
+  (finish)
+  (return))
+(ccase key
+  (one 1)
+  (two 2))
+(ecase key
+  (one 1)
+  (two 2))
+(typecase item
+  (string 1)
+  (symbol 2))
+(etypecase item
+  (string 1)
+  (symbol 2))
+(ctypecase item
+  (string 1)
+  (symbol 2))
+(catch tag
+  (work)
+  (finish))
+(defvar *one*
+  (initial)
+  "Description.")
+(defparameter *two*
+  (initial)
+  "Description.")
+(defconstant +three+
+  (initial)
+  "Description.")
+(defclass thing
+    (parent)
+  ((slot))
+  (:metaclass standard-class))
+(define-condition failure
+    (error)
+  ((reason))
+  (:report report-failure))
+(define-modify-macro adjust (x)
+  change)
+(define-setf-expander place (x)
+  (expand x))
+(defsetf place (x) (new)
+  (expand x new))
+(defsetf place update
+  "Description.")
+(deftype small ()
+  (integer 0 9))
+(defmethod work :around ((x thing))
+  (inspect x)
+  (call-next-method))
+(defpackage #:example
+  (:use #:cl)
+  (:export #:thing))
+(eval-when (:execute)
+  (work)
+  (finish))
+(if ready
+    (work)
+    (wait))
+(let* ((x 1))
+  (work x)
+  (finish x))
+(restart-bind ((retry #'retry))
+  (work)
+  (finish))
+(locally (declare (optimize speed))
+  (work)
+  (finish))
+(multiple-value-call #'list
+  (work)
+  (finish))
+(multiple-value-prog1 (work)
+  (inspect)
+  (finish))
+(multiple-value-setq (x y)
+  (pair))
+(pprint-logical-block (s items)
+  (write-item s))
+(print-unreadable-object (item stream)
+  (write-item stream))
+(prog ((x 1))
+ start
+   (work x)
+   (go start))
+(prog* ((x 1))
+ start
+   (work x)
+   (go start))
+(prog1 (work)
+  (inspect)
+  (finish))
+(prog2 (prepare) (work)
+  (inspect)
+  (finish))
+(progv names values
+  (work)
+  (finish))
+(return
+  (work))
+(return-from done
+  (work))
+(tagbody
+ start
+   (work)
+   (go start))
+(throw tag
+  (problem))
+(unwind-protect (work)
+  (cleanup)
+  (finish))
+(with-compilation-unit (:override t)
+  (work)
+  (finish))
+(with-condition-restarts problem restarts
+  (work)
+  (finish))
+(with-output-to-string (stream)
+  (write-item stream)
+  (finish stream))
+(with-standard-io-syntax
+  (work)
+  (finish))
+(dolist (x ;; iteration spec
+          (items) ;; optional result
+         (result))
+  (work x))
+(unwind-protect ;; protected form
+     (work)
+  (cleanup))
+(defstruct (thing
+            (:include parent ;; inherited slot
+             (x 2)))
+  (slot 0 ;; slot option
+   :type
+   integer))
+(defclass widget
+    (base ;; parent
+     other)
+  ((x) ;; next slot
+   (y))
+  (:default-initargs :x ;; option value
+   1))
+(define-condition failure
+    (error ;; parent
+     other)
+  ((x) ;; next slot
+   (y))
+  (:default-initargs :x ;; option value
+   1))
+(restart-case (work)
+  (;; name
+    retry ;; lambda
+      (value)
+    (work value)))
+(progn
+  (multiple-value-bind (x ;; var
+                        y) (values 1 2)
+    x)
+  (with-accessors ((one one) ;; binding
+                   (two two)) thing
+    one)
+  (with-slots (x ;; slot
+               y) thing
+    x)
+  (with-condition-restarts (make-condition 'error ;; option
+                            :example
+                            t) restarts
+    (work)))
+(progn
+  (with-compilation-unit (:override t ;; key
+                          :policy
+                          nil)
+    (work))
+  (print-unreadable-object (item stream ;; option
+                            :type
+                            t)
+    (work))
+  (do ((x 0 (1+ x))) ((done) (first) ;; termination results
+                      (second))
+    (work))
+  (do* ((x 0 (1+ x))) ((done) (first) ;; termination results
+                       (second))
+    (work)))
+(progn
+  (let* ((x ;; init
+           (work)))
+    x)
+  (handler-bind ((error ;; handler
+                   #'report))
+    (work))
+  (restart-bind ((retry ;; function
+                   #'retry))
+    (work))
+  (restart-bind ((retry #'retry ;; keyword
+                   :report-function
+                        #'report))
+    (work))
+  (symbol-macrolet ((x ;; expansion
+                      (work)))
+    x))

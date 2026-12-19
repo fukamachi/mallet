@@ -1,7 +1,7 @@
 (defpackage #:mallet/core/syntax/feature
   (:use #:cl)
   (:export #:make-symbol-token #:symbol-token #:symbol-token-name
-           #:expression-condition #:guard-condition))
+           #:expression-condition #:guard-condition #:condition-possible-p))
 (in-package #:mallet/core/syntax/feature)
 
 (defstruct (symbol-token (:constructor make-symbol-token (package name)))
@@ -43,3 +43,35 @@
                  (negated-p (list :not condition))
                  (t condition))))
     (if outer (list :and outer guard) guard)))
+
+(defun condition-possible-p (condition)
+  (check-type condition (or list (eql :invalid-feature-expression)))
+  (labels ((satisfy (form expected bindings next)
+             (cond
+               ((null form) (and expected (funcall next bindings)))
+               ((eq form :invalid-feature-expression) nil)
+               (t
+                (destructuring-bind (operator &rest operands) form
+                  (ecase operator
+                    (:feature
+                     (let ((known (assoc operands bindings :test #'equal)))
+                       (cond
+                         ((member operands '(("KEYWORD" "NIL") ("COMMON-LISP" "NIL") ("CL" "NIL"))
+                                  :test #'equal)
+                          (and (not expected) (funcall next bindings)))
+                         (known
+                          (and (eq expected (cdr known)) (funcall next bindings)))
+                         (t (funcall next (acons operands expected bindings))))))
+                    (:not (satisfy (first operands) (not expected) bindings next))
+                    ((:and :or)
+                     (if (eq expected (eq operator :and))
+                         (satisfy-all operands expected bindings next)
+                         (some (lambda (operand) (satisfy operand expected bindings next))
+                               operands))))))))
+           (satisfy-all (forms expected bindings next)
+             (if forms
+                 (satisfy (first forms) expected bindings
+                          (lambda (updated)
+                            (satisfy-all (rest forms) expected updated next)))
+                 (funcall next bindings))))
+    (satisfy condition t nil (constantly t))))
