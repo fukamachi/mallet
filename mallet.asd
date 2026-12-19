@@ -217,13 +217,14 @@
                                                                   "core/syntax/feature"))
    (:file "core/analysis/layout" :depends-on ("core/syntax/node" "core/analysis/cl-shapes"))
    (:file "core/analysis/region" :depends-on ("core/analysis/cl-shapes"))
+   (:file "core/analysis/binding" :depends-on ("core/analysis/region"))
    (:file "core/analysis/lambda-list" :depends-on ("core/analysis/region"))
    (:file "core/analysis/function-reference" :depends-on ("core/analysis/region"))
    (:file "core/rule/pattern" :depends-on ("core/syntax/reader" "core/analysis/symbol-resolve"))
    (:file "core/rule/match" :depends-on ("core/rule/pattern" "core/analysis/region"))
    (:file "core/rule/template" :depends-on ("core/rule/pattern" "core/syntax/trivia"))
    (:file "core/rule/rule" :depends-on ("core/rule/match" "core/analysis/function-reference"
-                                      "core/analysis/lambda-list" "core/analysis/region"
+                                      "core/analysis/lambda-list" "core/analysis/binding" "core/analysis/region"
                                       "core/syntax/reader" "core/rule/template"
                                       "core/source/text" "core/analysis/package-table"))
    (:file "core/rule/api" :depends-on ("core/rule/rule"))
@@ -255,7 +256,8 @@
      (:static-file "missing-otherwise.mallet.lisp")
      (:static-file "wrong-otherwise.mallet.lisp")
      (:static-file "mixed-optional-and-key.mallet.lisp")
-     (:static-file "no-allow-other-keys.mallet.lisp"))
+     (:static-file "no-allow-other-keys.mallet.lisp")
+     (:static-file "unused-local-functions.mallet.lisp"))
     :perform (load-op :after (operation component)
                (declare (ignore operation))
                (symbol-call :mallet/core/rules/preset :load-built-in-rules
