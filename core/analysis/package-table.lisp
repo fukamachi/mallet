@@ -6,7 +6,8 @@
            #:package-entry-definition-p #:package-entry-name #:package-entry-operator-name
            #:package-entry-documented-p
            #:package-entry-preceded-by-definition-p #:package-clauses #:package-operand-name
-           #:package-operand-location))
+           #:package-operand-location #:package-entry-code-start
+           #:legacy-designator #:unqualified-name #:package-operand-children))
 (in-package #:mallet/core/analysis/package-table)
 
 (defstruct package-entry
@@ -15,26 +16,29 @@
   operator
   designator
   clauses
-  preceded-by-definition-p)
+  preceded-by-definition-p
+  code-start)
+
+(defun preserved-token-name (text &optional (start 0))
+  (with-output-to-string (out)
+    (loop for index from start below (length text)
+          for char = (char text index)
+          do (case char
+               (#\\
+                (incf index)
+                (when (< index (length text))
+                  (write-char (char text index) out)))
+               (#\|)
+               (otherwise (write-char char out))))))
 
 (defun preserved-symbol-name (node)
-  (let ((text (node:node-text node)))
-    (with-output-to-string (out)
-      (loop for index from (case (node:node-marker node)
-                             (:external (1+ (length (node:node-prefix node))))
-                             (:internal (+ 2 (length (node:node-prefix node))))
-                             (:keyword 1)
-                             (:uninterned 2)
-                             (otherwise 0))
-              below (length text)
-            for char = (char text index)
-            do (case char
-                 (#\\
-                  (incf index)
-                  (when (< index (length text))
-                    (write-char (char text index) out)))
-                 (#\|)
-                 (otherwise (write-char char out)))))))
+  (preserved-token-name (node:node-text node)
+                        (case (node:node-marker node)
+                          (:external (1+ (length (node:node-prefix node))))
+                          (:internal (+ 2 (length (node:node-prefix node))))
+                          (:keyword 1)
+                          (:uninterned 2)
+                          (otherwise 0))))
 
 (defun legacy-designator (node)
   (when node
@@ -45,7 +49,10 @@
          (case (node:node-marker node)
            (:uninterned name)
            (:keyword (concatenate 'string ":" name))
-           (otherwise (concatenate 'string (or (node:node-prefix node) "CURRENT") ":" name))))))))
+           (otherwise
+            (let ((prefix (node:node-prefix node)))
+              (concatenate 'string (if prefix (preserved-token-name prefix) "CURRENT")
+                           ":" name)))))))))
 
 (defun unqualified-name (name)
   (when name
@@ -89,6 +96,10 @@
                      (string-equal "DOCUMENTATION" (unqualified-name key))
                      (legacy-designator value))))
 
+(defun package-operand-children (node)
+  (when (eq :list (node:node-kind node))
+    (project:legacy-children node)))
+
 (defun package-operand-location (node)
   (loop for operand = node then parent
         for parent = (node:node-parent operand)
@@ -115,11 +126,20 @@
 
 (defun build-table (tree)
   (let ((table (make-hash-table :test #'eq))
-        (seen-definition nil))
-    (dolist (form (project:legacy-children tree))
-      (let ((entry (form-entry form seen-definition)))
-        (when entry
-          (setf (gethash form table) entry)
-          (when (package-entry-definition-p entry)
-            (setf seen-definition t)))))
+        (seen-definition nil)
+        (pending-definitions nil))
+    (loop for (form next) on (project:legacy-children tree)
+          for entry = (form-entry form seen-definition)
+          when entry
+            do (setf (gethash form table) entry)
+               (case (package-entry-kind entry)
+                 (:definition
+                  (when (package-entry-definition-p entry)
+                    (setf seen-definition t)
+                    (push entry pending-definitions)))
+                 (:switch
+                  (when next
+                    (dolist (definition pending-definitions)
+                      (setf (package-entry-code-start definition) (node:node-start next))))
+                  (setf pending-definitions nil))))
     table))

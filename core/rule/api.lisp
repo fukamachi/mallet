@@ -2,6 +2,7 @@
   (:use #:cl)
   (:local-nicknames (#:rule #:mallet/core/rule/rule))
   (:import-from #:mallet/core/rule/rule
+                #:package-nickname-used-p #:package-import-used-p
                 #:make-rule #:make-text-rule #:make-package-rule #:make-tree-rule
                 #:rule-name #:rule-category #:rule-severity #:rule-option #:with-rule-options
                 #:function-reference #:lambda-list #:binding-match #:any-of #:read-rules #:run-rule #:rule-error
@@ -13,7 +14,7 @@
                 #:package-entry-form #:package-entry-kind #:package-entry-operator-name
                 #:package-entry-definition-p #:package-entry-name #:package-entry-documented-p
                 #:package-entry-preceded-by-definition-p #:package-clauses #:package-operand-name
-                #:package-operand-location)
+                #:package-operand-location #:package-operand-children #:legacy-designator #:unqualified-name)
   (:import-from #:mallet/core/analysis/project #:test-framework-p)
   (:import-from #:mallet/core/rule/template #:template)
   (:import-from #:mallet/core/rule/pattern #:pattern #:pattern-error)
@@ -27,7 +28,8 @@
            #:package-entry-form #:package-entry-kind #:package-entry-operator-name
            #:package-entry-definition-p #:package-entry-name #:package-entry-documented-p
            #:package-entry-preceded-by-definition-p #:package-clauses #:package-operand-name
-           #:package-operand-location #:test-framework-p
+           #:package-operand-location #:package-operand-children #:test-framework-p #:legacy-designator #:unqualified-name
+           #:package-nickname-used-p #:package-import-used-p
            #:capture #:read-rules #:run-rule #:exported-symbol-p #:test-package-p
            #:rule-name #:rule-category #:rule-severity #:rule-option #:with-rule-options
            #:node-kind #:node-start #:node-end #:node-text #:node-name #:node-value
