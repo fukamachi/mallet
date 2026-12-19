@@ -90,6 +90,10 @@ cl-ppcre-20250622-git/test/tests.lisp 95:17 no-eval warning new cond-test-form
 closer-mop-20260101-git/closer-mop-shared.lisp 37:0 redundant-progn warning old reader-conditional-ambiguity
 closer-mop-20260101-git/closer-mop-shared.lisp 528:20 missing-otherwise warning old reader-conditional-ambiguity
 closer-mop-20260101-git/closer-mop-shared.lisp 625:4 no-eval warning old reader-conditional-ambiguity
+eclector-20260101-git/code/concrete-syntax-tree/read.lisp 17:0 mixed-optional-and-key error old lambda-list-location
+eclector-20260101-git/code/concrete-syntax-tree/read.lisp 18:26 mixed-optional-and-key error new lambda-list-location
+eclector-20260101-git/code/parse-result/read.lisp 136:0 mixed-optional-and-key error old lambda-list-location
+eclector-20260101-git/code/parse-result/read.lisp 137:26 mixed-optional-and-key error new lambda-list-location
 eclector-20260101-git/code/reader/macro-functions.lisp 1009:20 missing-otherwise warning new old-read-eval-recovery
 eclector-20260101-git/code/reader/macro-functions.lisp 1117:17 missing-otherwise warning new old-read-eval-recovery
 eclector-20260101-git/code/reader/macro-functions.lisp 1135:17 missing-otherwise warning new old-read-eval-recovery
@@ -97,8 +101,14 @@ eclector-20260101-git/code/reader/macro-functions.lisp 1151:17 missing-otherwise
 eclector-20260101-git/code/reader/macro-functions.lisp 1165:17 missing-otherwise warning new old-read-eval-recovery
 eclector-20260101-git/code/reader/macro-functions.lisp 977:17 missing-otherwise warning new old-read-eval-recovery
 eclector-20260101-git/code/reader/macro-functions.lisp 999:17 missing-otherwise warning new old-read-eval-recovery
+eclector-20260101-git/code/reader/read.lisp 52:0 mixed-optional-and-key error old lambda-list-location
+eclector-20260101-git/code/reader/read.lisp 53:26 mixed-optional-and-key error new lambda-list-location
 eclector-20260101-git/code/reader/tokens.lisp 583:6 runtime-intern warning new unqualified-intern
 eclector-20260101-git/code/reader/tokens.lisp 632:22 runtime-intern warning new unqualified-intern
+eclector-20260101-git/test/reader/gen-quasiquote.lisp 116:0 no-allow-other-keys warning old lambda-list-location
+eclector-20260101-git/test/reader/gen-quasiquote.lisp 116:0 no-allow-other-keys warning old lambda-list-location
+eclector-20260101-git/test/reader/gen-quasiquote.lisp 118:31 no-allow-other-keys warning new lambda-list-location
+eclector-20260101-git/test/reader/gen-quasiquote.lisp 152:22 no-allow-other-keys warning new lambda-list-location
 eclector-20260101-git/test/reader/labeled-objects.lisp 45:14 missing-otherwise warning new old-read-eval-recovery
 eclector-20260101-git/test/reader/quasiquote-macro.lisp 83:30 no-eval warning old reader-conditional-ambiguity
 eclector-20260101-git/test/reader/quasiquote-macro.lisp 84:39 no-eval warning old reader-conditional-ambiguity

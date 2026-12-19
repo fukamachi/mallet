@@ -13,4 +13,8 @@ quoted-data: The new region analysis treats the contents of quoted data as data,
 reader-conditional-ambiguity: The new core skips diagnostics when a reader conditional obscures the form or an operand needed by the match, while the old reader presents selected conditional code as ordinary forms.
 unqualified-intern: The new runtime-intern rule recognizes unqualified COMMON-LISP:INTERN, which the old rule missed without explicit import information.
 unquote-inside-quote: The new region analysis checks active comma operands inside a quote nested in a backquote, where the old recursive rule stops at the quote.
+data-keyword-case: The old missing-otherwise rule interprets a keyword at the head of a data list as CASE or TYPECASE.
+variable-named-case: The old missing-otherwise rule interprets a binding or parameter named CASE as a call to CASE.
+binding-named-unintern: The old runtime-unintern rule interprets a LET binding named UNINTERN as a call to COMMON-LISP:UNINTERN.
+lambda-list-location: Both engines report the same lambda-list diagnostic, at the top-level form in the old engine and at the lambda list inside that form in the new core.
 macrolet-local-function-mention: The binding table treats names mentioned in a MACROLET definition as uses of local functions, even in quoted data. The old rule missed mentions in quoted data.
