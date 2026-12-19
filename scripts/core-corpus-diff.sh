@@ -16,6 +16,7 @@ startup_output=$(sbcl --noinform --no-sysinit --no-userinit --non-interactive \
     --eval '(let ((package (find-package "QLOT/LOCAL-INIT/SETUP")))
               (when package
                 (setf (symbol-value (find-symbol "*PROJECT-ROOT*" package)) (uiop:getcwd))))' \
+    --eval '(asdf:load-asd (uiop:subpathname (uiop:getcwd) "mallet.asd"))' \
     --eval '(asdf:load-system "mallet/core-corpus-diff")' \
     --eval '(let ((*standard-output* (sb-sys:make-fd-stream
                                        3 :output t :buffering :line :external-format :utf-8))

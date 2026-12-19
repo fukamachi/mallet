@@ -13,7 +13,8 @@
   (case (and node (rule:node-kind node))
     (:list
      (let ((head (first (walk:form-elements node))))
-       (or (walk:parsed-symbol head) (walk:base-name head) "NIL")))
+       (unless (and head (eq :string (rule:node-kind head)))
+         (or (rule:designator-spelling head) (walk:base-name head) "NIL"))))
     (otherwise (walk:base-name node))))
 
 (defun check-names (rule root comment-ends operators label marker)

@@ -13,12 +13,6 @@
        (:keyword "keyword")
        ((:external :internal) "qualified")))
     (:quote "bare symbol")
-    (:string
-     (let ((value (rule:node-value node)))
-       (cond
-         ((uiop:string-prefix-p "CURRENT:" value) "bare symbol")
-         ((and (uiop:string-prefix-p ":" value) (not (position #\: value :start 1))) "keyword")
-         ((position #\: value :start 1) "qualified"))))
     ((:number :character) "bare symbol")))
 
 (defun check-symbol (rule node context)

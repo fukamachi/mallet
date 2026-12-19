@@ -4,6 +4,7 @@
                     (#:trivia #:mallet/core/syntax/trivia))
   (:export #:node #:make-node #:make-tree #:node-kind #:node-start #:node-end #:node-parent
            #:node-children #:node-text #:node-prefix #:node-marker #:node-name #:node-value
+           #:keyword-named-p #:node-recovery-heads #:node-recovery-text
            #:map-interpolation-forms #:map-interpolation-tokens
            #:tree-comments #:node-comment-placement #:node-comment-attachment
            #:node-prefix-end #:node-close-start #:node-start-column #:node-text-before
@@ -24,12 +25,21 @@
   (marker nil :type (or null keyword (integer 1)) :read-only t)
   (name nil :type (or null string) :read-only t)
   (value nil :read-only t)
+  (recovery-start nil :type (or null (integer 0)) :read-only t)
+  (recovery-end nil :type (or null (integer 0)) :read-only t)
+  (recovery-heads nil :type list :read-only t)
   (prefix-end nil :type (or null (integer 0)) :read-only t)
   (close-start nil :type (or null (integer 0)) :read-only t)
   (before-start 0 :type (integer 0))
   (comment-placement nil :type (or null keyword) :read-only t)
   (comment-attachment nil :type (or null node))
   (comments nil :type list))
+
+(defun keyword-named-p (node name)
+  (check-type node (or null node))
+  (check-type name string)
+  (and node (eq :keyword (node-marker node))
+       (string-equal name (node-name node))))
 
 (defun print-node (node stream)
   (print-unreadable-object (node stream :type t)
@@ -46,12 +56,14 @@
      (when (or children (eq kind :vector))
        (1+ (position-if-not #'digit-char-p text :start (1+ start) :end end))))))
 
-(defun make-node (kind source start end &key children prefix marker name value feature-condition interpolation)
+(defun make-node (kind source start end &key children prefix marker name value feature-condition interpolation
+                                             recovery-start recovery-end recovery-heads)
   (let* ((text (text:source-text source))
          (opening-end (opening-end kind text start end children))
          (node (%make-node :kind kind :source source :start start :end end
                            :children children :interpolation interpolation :prefix prefix :marker marker
                            :name name :value value :prefix-end opening-end
+                           :recovery-start recovery-start :recovery-end recovery-end :recovery-heads recovery-heads
                            :feature-condition feature-condition
                            :close-start (when (member kind '(:list :vector)) (1- end))
                            :comment-placement
@@ -107,6 +119,12 @@
 (defun node-text (node)
   (subseq (text:source-text (node-source node)) (node-start node) (node-end node)))
 
+(defun node-recovery-text (node)
+  (when (or (node-recovery-start node) (node-recovery-end node))
+    (subseq (text:source-text (node-source node))
+            (or (node-recovery-start node) (node-start node))
+            (or (node-recovery-end node) (node-end node)))))
+
 (defun map-interpolation-forms (function node)
   (when (eq (node-kind node) :opaque)
     (dolist (group (node-interpolation node))
@@ -116,13 +134,6 @@
 (defun interpolation-token-char-p (char)
   (not (find char '(#\Space #\Tab #\Newline #\Return #\( #\) #\{ #\}
                     #\" #\' #\` #\, #\; #\\))))
-
-(defun skip-interpolation-string (text start end)
-  (loop for index from (1+ start) below end
-        do (case (char text index)
-             (#\\ (incf index))
-             (#\" (return (1+ index))))
-        finally (return end)))
 
 (defun map-interpolation-tokens (function node)
   (let* ((text (text:source-text (node-source node)))
@@ -142,7 +153,7 @@
                              (or (position-if-not #'interpolation-token-char-p text
                                                   :start index :end end)
                                  end))
-                            ((char= current #\") (skip-interpolation-string text index end))
+                            ((char= current #\") (trivia:escaped-text-end text index end #\"))
                             (t (1+ index)))
                when token-p do (funcall function text index next))))
      node)))

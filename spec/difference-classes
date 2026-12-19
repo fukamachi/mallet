@@ -5,7 +5,6 @@ eval-variable-designator: The old no-eval rule treats the bare variable EVAL in 
 eval-function-reference: The new no-eval rule recognizes a function designator for COMMON-LISP:EVAL in a known designator position outside FUNCALL and APPLY.
 backquote-template-form: The new region analysis checks lists in backquoted templates as forms, including generated IF and PROGN forms the old rules missed.
 cond-test-form: The new core checks the test form at the head of a COND clause, which the old recursive walk stepped into without checking the test itself.
-custom-reader-dispatch: For Iterate's project-defined #L syntax, the old reader consumes the operand as an unknown-dispatch placeholder, while the new reader recovers from the unknown dispatch and resumes with subsequent text.
 inherited-alexandria-symbol: The new runtime-intern rule resolves unqualified FORMAT-SYMBOL, MAKE-KEYWORD and SYMBOLICATE inherited through :USE of ALEXANDRIA, which the old resolver required to be qualified or explicitly imported.
 old-read-eval-recovery: The old reader discarded source during recovery from disabled #. read-time evaluation, while the new reader retains the read-eval syntax without evaluating it.
 package-mutation: The new resolver treats unqualified COMMON-LISP names after a top-level IMPORT or USE-PACKAGE as uncertain, while the old rule checks the spelling.

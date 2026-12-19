@@ -6,3 +6,4 @@
   :components ((:module "dir" :components ((:file "main" :if-feature unix)
 ;                                                                    ^^^^ asdf-if-feature-keyword warning: Feature symbol "unix" should be a keyword (e.g., :unix)
                                            (:file "other" :if-feature (:unknown ignored))))))
+(defsystem "asdf-if-feature-keyword/escaped" :if-feature (:|X:AND| unix))

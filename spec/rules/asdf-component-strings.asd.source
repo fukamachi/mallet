@@ -9,6 +9,5 @@
 ;                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ asdf-component-strings warning: System name should be string "asdf-component-strings/tests", instead of symbol :asdf-component-strings/tests
 (defsystem "asdf-component-strings/guards"
   :depends-on (#+sbcl "guarded" #-sbcl ignored))
-;              ^^ asdf-component-strings warning: Dependency should be string "guarded", instead of symbol #:guarded
 ;              ^^ asdf-reader-conditional info: Reader conditional #+ found in defsystem; use :if-feature or (:feature ...) instead
 ;                               ^^ asdf-reader-conditional info: Reader conditional #- found in defsystem; use :if-feature or (:feature ...) instead

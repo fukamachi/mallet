@@ -1,7 +1,7 @@
 (defpackage #:mallet/core/rules/form-walk
   (:use #:cl)
   (:local-nicknames (#:rule #:mallet/rule))
-  (:export #:form-elements #:parsed-symbol #:form-location #:symbol-spelling #:base-name
+  (:export #:form-elements #:form-location #:symbol-spelling #:base-name
            #:operator-p #:walk-forms #:make-form-rule #:finding))
 (in-package #:mallet/core/rules/form-walk)
 
@@ -35,31 +35,16 @@
                    (#\\ (write-char (char text (incf i)) out))
                    (otherwise (write-char char out))))))))
 
-(defun parsed-symbol (node)
-  (let ((spelling (symbol-spelling node)))
-    (when spelling
-      (case (rule:node-marker node)
-        (:none (concatenate 'string "CURRENT:" spelling))
-        (:internal
-         (let ((colon (search "::" spelling)))
-           (concatenate 'string (subseq spelling 0 colon) (subseq spelling (1+ colon)))))
-        (otherwise spelling)))))
-
 (defun base-name (node)
-  (let ((spelling (case (and node (rule:node-kind node))
-                    (:symbol (symbol-spelling node))
-                    (:string (rule:node-value node))
-                    (:unquote (base-name (first (rule:node-children node)))))))
-    (when spelling
-      (subseq spelling (1+ (or (position #\: spelling :from-end t) -1))))))
+  (case (and node (rule:node-kind node))
+    (:symbol (rule:designator-name node))
+    (:unquote (base-name (first (rule:node-children node))))))
 
 (defun operator-p (node name)
   (and node
-       (or (and (eq :symbol (rule:node-kind node))
-                (or (not (eq :uninterned (rule:node-marker node)))
-                    (find #\: (symbol-spelling node))))
-           (and (eq :string (rule:node-kind node))
-                (find #\: (rule:node-value node))))
+       (eq :symbol (rule:node-kind node))
+       (or (not (eq :uninterned (rule:node-marker node)))
+           (find #\: (symbol-spelling node)))
        (string-equal name (base-name node))))
 
 (defun finding (rule location message)

@@ -7,3 +7,4 @@
 ;                           ^^^^^^^^^ defpackage-interned-symbol info: Use uninterned symbol #:UTILS instead of lib:utils (qualified) in :local-nicknames clause
 (in-package #:example)
 (progn (in-package :example))
+(defpackage "CURRENT:foo" (:export ":x" "a:b"))

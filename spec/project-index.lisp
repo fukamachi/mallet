@@ -2,6 +2,8 @@
   (:use #:cl #:rove)
   (:local-nicknames (#:cases #:mallet/spec/file-cases)
                     (#:app #:mallet/core/app/dev-lint)
+                    (#:project #:mallet/core/analysis/project)
+                    (#:reader #:mallet/core/syntax/reader)
                     (#:rule #:mallet/rule)))
 (in-package #:mallet/spec/project-index)
 
@@ -11,7 +13,7 @@
   (:match (cl:print ?name))
   (:severity :info)
   (:message "?name")
-  (:when (rule:exported-symbol-p match "prefix:sample" (rule:node-name ?name))))
+  (:when (rule:exported-symbol-p match "sample" (rule:node-name ?name))))
 
 (defun fixture-test-packages ()
   (rule:with-rule-options
@@ -27,7 +29,7 @@
   (let ((source "(print first) (print second) (print third) (print fourth)
                  (print conditional) (print negative) (print positive) (print skipped)
                  (print runtime-only) (print nested) (print before-error) (print ignored)
-                 (print mallet-guarded) (print from-escaped-head)
+                 (print mallet-guarded) (print from-escaped-head) (print from-string-option)
                  (print sample/tests) (print sample/import-tests) (print sample/ordinary)")
          (file (merge-pathnames "src/consumer.lisp" root))
          (indexes (make-hash-table :test #'equal))
@@ -36,14 +38,14 @@
              (mapcar #'rule:diagnostic-message
                      (app:lint-project-source source "consumer.lisp" input-file enabled cache))))
       (ok (equal (messages rules indexes file)
-                 '("first" "second" "third" "fourth" "conditional" "positive" "before-error"
-                   "mallet-guarded" "from-escaped-head" "sample/tests" "sample/import-tests")))
+                 '("first" "fourth" "conditional" "positive" "before-error"
+                   "mallet-guarded" "from-escaped-head" "sample/import-tests")))
       (delete-file (merge-pathnames "packages.lisp" root))
       (let ((sibling (merge-pathnames "other/consumer.lisp" root)))
         (ok (member "first" (messages rules indexes sibling) :test #'equal)
             "Files under the same root share an index"))
       (ok (equal (messages rules (make-hash-table :test #'equal) file)
-                 '("sample/tests" "sample/import-tests"))
+                 '("sample/import-tests"))
           "A new run re-reads the project"))))
 
 (defun check-unrequested-index (root)
@@ -81,3 +83,14 @@
                  (check-unrequested-index root)
                  (check-project-index root))
             (uiop:delete-directory-tree root :validate t :if-does-not-exist :ignore)))))))
+
+(deftest colon-designators-in-project-index
+  (let ((index (project:make-project-index)))
+    (project:index-packages index
+                            (reader:read-source "(defpackage \"prefix:sample\" (:export \":name\" \"ns:name\"))
+                                                 (defpackage \"sample\" (:export \"different\"))"))
+    (ok (project:exported-symbol-p index "prefix:sample" ":name"))
+    (ok (project:exported-symbol-p index "prefix:sample" "ns:name"))
+    (ok (not (project:exported-symbol-p index "prefix:sample" "name")))
+    (ok (not (project:exported-symbol-p index "sample" ":name")))
+    (ok (not (project:exported-symbol-p index "other:sample" "different")))))

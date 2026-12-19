@@ -12,3 +12,7 @@
   (defconstant nested 2))
 (progn '(defvar quoted 1))
 '(defconstant quoted 1)
+  (defconstant (foo bar) 1)
+;              ^^^^^^^^^ constant-naming info: Constant 'foo' should be named +foo+
+(defconstant "string-name" 1)
+(defconstant ("string-name" value) 1)

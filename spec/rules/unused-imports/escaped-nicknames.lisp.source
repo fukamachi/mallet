@@ -1,0 +1,7 @@
+(defpackage #:nicknames
+  (:local-nicknames (#:foo #:library) (#:|foo:bar| #:library)
+;                                     ^^^^^^^^^^^^^^^^^^^^^^^ unused-local-nicknames warning
+                    ("FOO:BAR" "LIBRARY"))
+  (:import-from #:library #:value))
+(in-package #:nicknames)
+(list |foo:bar|:value)

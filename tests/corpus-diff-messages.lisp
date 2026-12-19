@@ -139,7 +139,18 @@
                                (entry old "old") (entry old "old")
                                (entry new "new") (entry second-new "new")))))
 
+(defun check-colon-error-exception (directory)
+  (let ((rule "error-without-custom-condition"))
+    (check-diagnostic-comparison directory
+                                 '("(error \"plain message\" \"another: argument\")"
+                                   "(error \"colon: message\")")
+                                 nil
+                                 (list (list 1 0 rule "warning" "Plain message")
+                                       (list 2 0 rule "warning" "Colon message"))
+                                 1 nil)))
+
 (let ((directory (uiop:parse-native-namestring (uiop:getenv "MALLET_CORPUS_TEST_DIR"))))
   (check-message-differences directory)
   (check-old-only-classes directory)
-  (check-location-class directory))
+  (check-location-class directory)
+  (check-colon-error-exception directory))

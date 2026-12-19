@@ -2,7 +2,7 @@
   (:use #:cl)
   (:local-nicknames (#:walk #:mallet/core/rules/form-walk)
                     (#:rule #:mallet/rule))
-  (:export #:*error-rules*))
+  (:export #:*error-rules* #:cl-error-call-p))
 (in-package #:mallet/core/rules/error-usage)
 
 (defparameter *cl-condition-names*
@@ -15,16 +15,25 @@
     "STREAM-ERROR" "END-OF-FILE" "FILE-ERROR" "READER-ERROR"
     "PARSE-ERROR" "PRINT-NOT-READABLE" "STORAGE-CONDITION" "STYLE-WARNING"))
 
-(defun cl-spelling-p (node unqualified-names)
-  (let* ((spelling (case (and node (rule:node-kind node))
-                     (:symbol (walk:parsed-symbol node))
-                     (:string (rule:node-value node))))
+(defun cl-symbol-p (node unqualified-names)
+  (let* ((spelling (walk:symbol-spelling node))
          (colon (when spelling (position #\: spelling :from-end t))))
-    (when colon
-      (let ((prefix (subseq spelling 0 colon)))
-        (or (member prefix '("CL" "COMMON-LISP") :test #'string-equal)
-            (and (string-equal prefix "CURRENT")
-                 (member (walk:base-name node) unqualified-names :test #'string-equal)))))))
+    (when spelling
+      (case (rule:node-marker node)
+        (:none (and (null colon)
+                    (member spelling unqualified-names :test #'string-equal)))
+        ((:internal :external :uninterned)
+         (when colon
+           (let ((separator (if (eq :internal (rule:node-marker node))
+                                (search "::" spelling)
+                                colon)))
+             (when (or (= separator colon) (= (1+ separator) colon))
+               (member (subseq spelling 0 separator) '("CL" "COMMON-LISP")
+                       :test #'string-equal)))))))))
+
+(defun cl-error-call-p (head)
+  (and (string-equal "ERROR" (walk:base-name head))
+       (cl-symbol-p head '("ERROR"))))
 
 (defun quoted-operand (node)
   (case (rule:node-kind node)
@@ -34,10 +43,10 @@
 
 (defun non-custom-condition-p (node)
   (or (case (rule:node-kind node)
-        (:string (not (find #\: (rule:node-value node))))
+        (:string t)
         (:symbol (and (eq :uninterned (rule:node-marker node))
                       (not (find #\: (walk:symbol-spelling node))))))
-      (cl-spelling-p (quoted-operand node) *cl-condition-names*)))
+      (cl-symbol-p (quoted-operand node) *cl-condition-names*)))
 
 (defun error-without-custom-condition (rule root comment-ends)
   (let ((findings nil))
@@ -47,8 +56,7 @@
        (destructuring-bind (&optional head argument &rest rest) parts
          (declare (ignore rest))
          (when (and argument
-                    (string-equal "ERROR" (walk:base-name head))
-                    (cl-spelling-p head '("ERROR"))
+                    (cl-error-call-p head)
                     (non-custom-condition-p argument))
            (push (walk:finding
                   rule (walk:form-location form)

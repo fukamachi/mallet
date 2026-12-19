@@ -11,7 +11,7 @@
 
 (defstruct client source (comments nil :type list))
 (defstruct read-problem start kind)
-(defstruct dispatch-token kind interpolation)
+(defstruct dispatch-token kind interpolation recovery-start)
 
 (defvar *depth*)
 (defvar *children*)
@@ -26,6 +26,7 @@
 
 (define-condition syntax-read-error (reader-error)
   ((kind :initarg :kind :reader syntax-read-error-kind)
+   (form-ended-p :initarg :form-ended-p :initform nil :reader syntax-read-error-form-ended-p)
    (comment-start :initarg :comment-start :initform nil :reader syntax-read-error-comment-start)))
 
 (defmethod reader:interpret-symbol ((client client) stream package name internp)
@@ -44,20 +45,11 @@
   (or (call-next-method)
       (name-char designator)))
 
-(defun raw-package-marker (text start end)
-  (loop with escaped = nil
-        for index from start below end
-        for char = (char text index)
-        do (case char
-             (#\\ (incf index))
-             (#\| (setf escaped (not escaped)))
-             (#\: (unless escaped (return index))))))
-
 (defun symbol-node (source text start end token)
   (let* ((uninterned (and (< (1+ start) end)
                           (char= (char text start) #\#)
                           (char= (char text (1+ start)) #\:)))
-         (colon (unless uninterned (raw-package-marker text start end)))
+         (colon (unless uninterned (trivia:raw-package-marker text start end)))
          (prefix (when (and colon (< start colon)) (subseq text start colon)))
          (marker (cond
                    (uninterned :uninterned)
@@ -84,7 +76,8 @@
                   :unquote))
          (#\# (cond
                 ((typep value 'simple-vector) :vector)
-                ((char= (char text (1+ start)) #\') :function)
+                ((eql (char text (position-if-not #'digit-char-p text :start (1+ start))) #\')
+                 :function)
                 (t :dispatch)))
          (t :opaque)))))
 
@@ -94,14 +87,16 @@
     ((and (= end (1+ start)) (char= (char text start) #\.)) nil)
     (t (node:make-node (expression-kind value text start) source start end
                        :children children :feature-condition *feature-condition*
+                       :recovery-start (when (dispatch-token-p value) (dispatch-token-recovery-start value))
                        :interpolation (when (dispatch-token-p value)
                                         (dispatch-token-interpolation value))
                        :value (when (typep value '(or string number character)) value)))))
 
 (defmethod reader:read-maybe-nothing :around ((client client) stream eof-error-p eof-value)
   (declare (ignore eof-error-p eof-value))
-  (let ((start (file-position stream))
-        (source (client-source client)))
+  (let* ((start (file-position stream))
+         (source (client-source client))
+         (text (text:source-text source)))
     (when (zerop *depth*)
       (setf *form-start* start))
     (when (= *depth* +max-depth+)
@@ -117,10 +112,23 @@
               (error 'syntax-read-error :stream stream :kind :multiple-objects-following-consing-dot))
             (values value status (nreverse *children*))))
       (when (eq status :object)
-        (let ((node (expression-node source (text:source-text source)
-                                     start (file-position stream) value children)))
-          (when node (push node *children*))))
+        (let ((node (expression-node source text start (file-position stream) value children)))
+          (when node
+            (push node *children*))))
       (values value status))))
+
+(defmethod reader:call-reader-macro :around ((client client) stream char readtable)
+  (declare (ignore char readtable))
+  (handler-case (call-next-method)
+    (readtable:unknown-macro-sub-character ()
+      (let ((operand-start (file-position stream))
+            (*children* nil)
+            (*problems* nil))
+        (handler-case (reader:read stream t nil t)
+          ;; mallet:suppress double-colon-access -- Eclector signals this private delimiter condition
+          (eclector.reader::end-of-list ()
+            (unread-char #\) stream)))
+        (make-dispatch-token :kind :opaque :recovery-start operand-start)))))
 
 (defun record-comment (client start end marker)
   (push (node:make-node :comment (client-source client) start end :marker marker)
@@ -137,13 +145,14 @@
     (values)))
 
 (defun read-block-comment (stream char parameter)
-  (declare (ignore char))
-  (when parameter
-    (error 'syntax-read-error :stream stream :kind :block-comment-parameter))
+  (declare (ignore char parameter))
   (let* ((client eclector.base:*client*)
          (text (text:source-text (client-source client)))
-         (start (- (file-position stream) 2))
-         (end (trivia:block-comment-end text start (length text))))
+         (delimiter (1- (file-position stream)))
+         (start (loop for index from (1- delimiter) downto 0
+                      unless (digit-char-p (char text index))
+                        return index))
+         (end (trivia:block-comment-end text delimiter (length text))))
     (file-position stream (or end (length text)))
     (record-comment client start (file-position stream) :block)
     (unless end
@@ -244,7 +253,8 @@
            (cond ((char/= next close) (read-char stream))
                  ((char= terminator #\))
                   (read-char stream)
-                  (error 'syntax-read-error :stream stream :kind :incomplete-regex-comment)))))
+                  (error 'syntax-read-error :stream stream :kind :incomplete-regex-comment
+                                                  :form-ended-p (= *depth* 1))))))
 
 (defun read-interpolation (stream char parameter)
   (declare (ignore char parameter))
@@ -309,15 +319,109 @@
 
 (defparameter *syntax-readtable* (make-readtable))
 
-(defun unreadable-nodes (source start end comments)
-  (let ((nodes nil))
+(defun character-literal-end (text start)
+  (or (position-if (lambda (char)
+                     (or (trivia:whitespace-p char) (find char "()\"';`,")))
+                   text :start (min (length text) (+ start 3)))
+      (length text)))
+
+(defun recovery-interpolation-end (stream start)
+  (file-position stream start)
+  (handler-case
+      (progn (read-interpolation stream #\? nil) (file-position stream))
+    (reader-error () nil)
+    ;; mallet:suppress double-colon-access -- an interpolation hole can encounter this delimiter
+    (eclector.reader::end-of-list () nil)
+    (end-of-file () nil)
+    (arithmetic-error () nil)))
+
+(defun recovery-list-head (stream start)
+  (file-position stream start)
+  (let ((*children* nil))
+    (handler-case
+        (progn (reader:read-preserving-whitespace stream nil nil)
+               (let ((head (first *children*)))
+                 (when (and head (eq (node:node-kind head) :symbol))
+                   head)))
+      (reader-error () nil)
+      (end-of-file () nil)
+      (arithmetic-error () nil))))
+
+(defun recovery-token-delimiter-p (char)
+  (or (trivia:whitespace-p char) (find char "()\"';`,")))
+
+(defun recovery-token-end (text start limit)
+  (loop with index = start
+        while (< index limit)
+        for char = (char text index)
+        do (cond
+             ((recovery-token-delimiter-p char) (return index))
+             ((char= char #\|) (setf index (trivia:escaped-text-end text index limit char)))
+             ((char= char #\\) (setf index (min limit (+ index 2))))
+             (t (incf index)))
+        finally (return index)))
+
+(defun recovery-trivia-end (text index limit char dispatch next)
+  (cond
+    ((trivia:whitespace-p char) (1+ index))
+    ((char= char #\;) (trivia:line-comment-end text index))
+    ((eql next #\|) (or (trivia:block-comment-end text dispatch limit) limit))))
+
+(defun recovery-object-end (stream text index limit char dispatch next)
+  (cond
+    ((eql next #\?) (or (recovery-interpolation-end stream (1+ dispatch)) (1+ dispatch)))
+    ((eql next #\\) (character-literal-end text (1- dispatch)))
+    ((eql next #\() (values (1+ dispatch) 1))
+    (dispatch (1+ dispatch))
+    ((char= char #\") (values (trivia:escaped-text-end text index limit char)))
+    ((char= char #\() (values (1+ index) 1))
+    ((char= char #\)) (values (1+ index) -1))
+    ((recovery-token-delimiter-p char) (1+ index))
+    (t (recovery-token-end text index limit))))
+
+(defun unreadable-form-end (source start failure)
+  (let* ((text (text:source-text source))
+         (limit (length text))
+         (eclector.base:*client* (make-client :source source))
+         (*depth* 1)
+         (*problems* nil))
+    (with-input-from-string (stream text)
+      (loop with index = start
+            with depth = 0
+            with head-p = nil
+            with heads = nil
+            while (< index limit)
+            for char = (char text index)
+            for dispatch = (when (char= char #\#) (position-if-not #'digit-char-p text :start (1+ index)))
+            for next = (when dispatch (char text dispatch))
+            for trivia-end = (recovery-trivia-end text index limit char dispatch next)
+            do (when (and (zerop depth) (<= failure index))
+                 (return (values index heads)))
+               (cond
+                 (trivia-end (setf index trivia-end))
+                 (t
+                  (when (and head-p
+                             (if (char= char #\#) (eql next #\:) (not (recovery-token-delimiter-p char))))
+                    (let ((head (recovery-list-head stream index)))
+                      (when head (push head heads))))
+                  (setf head-p (char= char #\())
+                  (multiple-value-bind (end depth-change)
+                      (recovery-object-end stream text index limit char dispatch next)
+                    (setf index end
+                          depth (max 0 (+ depth (or depth-change 0)))))))
+            finally (return (values limit heads))))))
+
+(defun unreadable-nodes (source start end comments heads)
+  (let ((nodes nil)
+        (recovery-end end))
     (loop for comment in comments
           while (<= start (node:node-start comment))
           do (when (< (node:node-end comment) end)
                (push (node:make-node :opaque source (node:node-end comment) end) nodes))
              (setf end (node:node-start comment)))
     (when (< start end)
-      (push (node:make-node :opaque source start end) nodes))
+      (push (node:make-node :opaque source start end
+                            :recovery-end recovery-end :recovery-heads heads) nodes))
     nodes))
 
 (defun conditional-tail-guard (node)
@@ -336,18 +440,26 @@
   (let ((*form-start* (file-position stream))
         (*children* nil)
         (*depth* 0))
-    (flet ((problem (kind &optional comment-start)
+    (flet ((problem (kind &optional comment-start form-ended-p)
              (when (= *form-start* (file-position stream))
                (read-char stream nil))
              (record-problem (or comment-start *form-start*) kind)
-             (unreadable-nodes (client-source client) *form-start*
-                               (file-position stream) (client-comments client))))
+             (let ((source (client-source client)))
+               (multiple-value-bind (end heads)
+                   (if form-ended-p
+                       (file-position stream)
+                       (unreadable-form-end source *form-start* (file-position stream)))
+                 (file-position stream end)
+                 (unreadable-nodes source *form-start* end (client-comments client) heads)))))
       (handler-case
-          (handler-bind ((reader:multiple-objects-following-consing-dot #'recover-conditional-tail))
+          (handler-bind ((reader:multiple-objects-following-consing-dot #'recover-conditional-tail)
+                         (reader:numeric-parameter-supplied-but-ignored #'reader:recover))
             (reader:read-preserving-whitespace stream nil nil)
             *children*)
         (syntax-read-error (condition)
-          (problem (syntax-read-error-kind condition) (syntax-read-error-comment-start condition)))
+          (problem (syntax-read-error-kind condition)
+                   (syntax-read-error-comment-start condition)
+                   (syntax-read-error-form-ended-p condition)))
         ;; mallet:suppress double-colon-access -- Eclector signals this private delimiter condition
         (eclector.reader::end-of-list () (problem :unmatched-close))
         (reader-error (condition) (problem (type-of condition)))
