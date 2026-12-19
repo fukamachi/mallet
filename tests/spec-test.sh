@@ -10,10 +10,12 @@ spec_output=$(mktemp)
 trap 'unlink "$spec_output"' EXIT
 spec_status=0
 # structural-guard: built-in-rule-source-structure in spec/rules.lisp keeps rule text editable as Lisp without escaping or format directives.
-qlot exec sbcl --noinform --non-interactive \
+sbcl --noinform --no-sysinit --no-userinit --non-interactive \
+    --load .qlot/setup.lisp \
     --eval '(let ((package (find-package "QLOT/LOCAL-INIT/SETUP")))
               (when package
                 (setf (symbol-value (find-symbol "*PROJECT-ROOT*" package)) (uiop:getcwd))))' \
+    --eval '(asdf:upgrade-asdf)' \
     --eval '(setf asdf:*user-cache* (asdf:apply-output-translations #p"/"))' \
     --eval '(asdf:load-system "mallet/spec")' \
     --eval '(let ((mallet/spec/file-cases:*case-times* (make-hash-table :test (function equal)))
