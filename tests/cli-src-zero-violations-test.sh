@@ -5,7 +5,7 @@ set -u
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-CLI="$PROJECT_DIR/bin/mallet"
+CLI="${MALLET_TEST_CORE:-$PROJECT_DIR/bin/mallet}"
 
 TESTS_RUN=0
 TESTS_FAILED=0
@@ -27,7 +27,7 @@ run_test() {
     echo "Test $TESTS_RUN: $1"
 }
 
-run_test "./bin/mallet src/ exits 0 with no violation diagnostics"
+run_test "mallet src/ exits 0 with no violation diagnostics"
 EXIT_CODE=0
 OUTPUT=$("$CLI" "$PROJECT_DIR/src/" 2>&1) || EXIT_CODE=$?
 DIAGNOSTIC_OUTPUT=$(printf '%s\n' "$OUTPUT" |
@@ -39,7 +39,7 @@ else
          "exit=$EXIT_CODE output=$(printf '%s' "$OUTPUT" | tr '\n' ' ' | sed 's/[[:space:]][[:space:]]*/ /g')"
 fi
 
-run_test "./bin/mallet --fail-on info src/ exits 0"
+run_test "mallet --fail-on info src/ exits 0"
 EXIT_CODE=0
 OUTPUT=$("$CLI" --fail-on info "$PROJECT_DIR/src/" 2>&1) || EXIT_CODE=$?
 if [ "$EXIT_CODE" -eq 0 ] &&
@@ -82,7 +82,7 @@ cat > "$KNOWN_BAD_FILE" <<'EOF'
     (+ x y)))
 EOF
 
-run_test "./bin/mallet can still detect a known needless-let* violation"
+run_test "mallet can still detect a known needless-let* violation"
 EXIT_CODE=0
 OUTPUT=$("$CLI" --none --enable "needless-let*" "$KNOWN_BAD_FILE" 2>&1) || EXIT_CODE=$?
 if [ "$EXIT_CODE" -ne 0 ] &&
