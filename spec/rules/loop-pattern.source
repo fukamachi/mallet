@@ -1,0 +1,74 @@
+;; qlot src/cli.lisp
+(defmacro case-equal (keyform &body cases)
+  (let ((g-keyform (gensym "KEYFORM")))
+    `(let ((,g-keyform ,keyform))
+       (cond
+         ,@(loop for (case . body) in cases
+                 if (eq case 'otherwise)
+                   collect `(t ,@body)
+                 else
+                   collect `((find ,g-keyform ',(if (listp case)
+                                                    case
+                                                    (list case))
+                                   :test #'equal)
+                             ,@body))))))
+
+;; rove roswell/rove.ros
+(defmacro case-equal (keyform &body cases)
+  (let ((g-keyform (gensym "KEYFORM")))
+    `(let ((,g-keyform ,keyform))
+       (cond
+         ,@(loop for (case . body) in cases
+                 if (eq case 'otherwise)
+                   collect `(t ,@body)
+                 else
+                   collect `((find ,g-keyform ',(if (listp case)
+                                                    case
+                                                    (list case))
+                                   :test #'equal)
+                             ,@body))))))
+
+  (loop for (case . body) in xs do (eval x))
+;                                  ^^^^^^^^ no-eval warning
+  `(list ,@(loop for (case . body) in xs do (eval x)))
+;                                           ^^^^^^^^ no-eval warning
+  (loop for (typecase . body) in xs do (eval x))
+;                                      ^^^^^^^^ no-eval warning
+  `(list ,@(loop for (typecase . body) in xs do (eval x)))
+;                                               ^^^^^^^^ no-eval warning
+  (loop for (progn . body) in xs do (eval x))
+;                                   ^^^^^^^^ no-eval warning
+  `(list ,@(loop for (progn . body) in xs do (eval x)))
+;                                            ^^^^^^^^ no-eval warning
+  (loop for (ignore-errors . body) in xs do (eval x))
+;                                           ^^^^^^^^ no-eval warning
+  `(list ,@(loop for (ignore-errors . body) in xs do (eval x)))
+;                                                    ^^^^^^^^ no-eval warning
+  (loop for (intern s) in xs do (eval x))
+;                               ^^^^^^^^ no-eval warning
+  `(list ,@(loop for (intern s) in xs do (eval x)))
+;                                        ^^^^^^^^ no-eval warning
+  (loop for (when x (progn . y)) in xs do (eval x))
+;                                         ^^^^^^^^ no-eval warning
+  `(list ,@(loop for (when x (progn . y)) in xs do (eval x)))
+;                                                  ^^^^^^^^ no-eval warning
+
+  (cl:loop as (case . body) in xs
+           and (typecase . rest) in ys
+           with (ignore-errors . z) = pair
+           and (intern s) = other-pair
+           for (progn . key) being each hash-key in table
+             using (hash-value (when x (progn . y)))
+           do (eval x))
+;             ^^^^^^^^ no-eval warning
+  (loop for i from 0 to for do (eval x))
+;                              ^^^^^^^^ no-eval warning
+  (loop for x in xs if x collect x and do (eval x))
+;                                         ^^^^^^^^ no-eval warning
+  (loop (eval x) (eval y))
+;       ^^^^^^^^ no-eval warning
+;                ^^^^^^^^ no-eval warning
+  (other:loop for (case . body) in xs)
+;                 ^^^^^^^^^^^^^ missing-otherwise warning
+  `(loop for (case ,(eval x) . body) in ,xs)
+;                   ^^^^^^^^ no-eval warning
