@@ -211,6 +211,7 @@
    (:file "core/syntax/verify" :depends-on ("core/syntax/node" "core/syntax/trivia"))
    (:file "core/analysis/symbol-resolve" :depends-on ("core/syntax/node"))
    (:file "core/analysis/project" :depends-on ("core/syntax/node"))
+   (:file "core/analysis/package-table" :depends-on ("core/analysis/project"))
    (:file "core/analysis/shape" :depends-on ("core/syntax/node"))
    (:file "core/analysis/cl-shapes" :depends-on ("core/analysis/shape" "core/analysis/symbol-resolve"
                                                                   "core/syntax/feature"))
@@ -224,14 +225,15 @@
    (:file "core/rule/rule" :depends-on ("core/rule/match" "core/analysis/function-reference"
                                       "core/analysis/lambda-list" "core/analysis/region"
                                       "core/syntax/reader" "core/rule/template"
-                                      "core/source/text" "core/analysis/project"))
+                                      "core/source/text" "core/analysis/package-table"))
    (:file "core/rule/api" :depends-on ("core/rule/rule"))
    (:file "core/engine/index" :depends-on ("core/rule/rule"))
    (:file "core/engine/traverse" :depends-on ("core/engine/index"))
    (:file "core/engine/suppression" :depends-on ("core/rule/api" "core/analysis/region"))
    (:file "core/engine/lint" :depends-on ("core/engine/traverse" "core/engine/suppression"))
    (:file "core/rules/text" :depends-on ("core/rule/api"))
-   (:module "core/rules" :depends-on ("core/rules/text")
+   (:file "core/rules/package" :depends-on ("core/rule/api"))
+   (:module "core/rules" :depends-on ("core/rules/text" "core/rules/package")
     :components
     ((:file "preset")
      (:static-file "no-eval.mallet.lisp")
@@ -260,7 +262,7 @@
                                           "core/rules" "core/app/project"))))
 
 (defsystem "mallet/spec"
-  :depends-on ("mallet/core" "rove")
+  :depends-on ("mallet/core" "mallet/core-corpus-diff" "rove")
   :components
   ((:file "spec/source")
    (:file "spec/file-cases")

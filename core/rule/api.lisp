@@ -2,19 +2,29 @@
   (:use #:cl)
   (:local-nicknames (#:rule #:mallet/core/rule/rule))
   (:import-from #:mallet/core/rule/rule
-                #:make-rule #:make-text-rule #:rule-name #:rule-category #:rule-severity #:rule-option #:with-rule-options
+                #:make-rule #:make-text-rule #:make-package-rule #:rule-name #:rule-category #:rule-severity #:rule-option #:with-rule-options
                 #:function-reference #:lambda-list #:any-of #:read-rules #:run-rule #:rule-error
                 #:exported-symbol-p #:test-package-p
                 #:diagnostic #:make-diagnostic #:diagnostic-rule-name #:diagnostic-severity
                 #:diagnostic-message #:diagnostic-help #:diagnostic-start #:diagnostic-end
                 #:diagnostic-edits #:edit #:make-edit #:edit-start #:edit-end #:edit-replacement)
+  (:import-from #:mallet/core/analysis/package-table
+                #:package-entry-form #:package-entry-kind #:package-entry-operator-name
+                #:package-entry-definition-p #:package-entry-name #:package-entry-documented-p
+                #:package-entry-preceded-by-definition-p #:package-clauses #:package-operand-name
+                #:package-operand-location)
+  (:import-from #:mallet/core/analysis/project #:test-framework-p)
   (:import-from #:mallet/core/rule/template #:template)
   (:import-from #:mallet/core/rule/pattern #:pattern #:pattern-error)
   (:import-from #:mallet/core/rule/match #:capture)
   (:import-from #:mallet/core/syntax/node
                 #:node-kind #:node-start #:node-end #:node-text #:node-name #:node-value
                 #:node-children #:node-parent)
-  (:export #:make-rule #:make-text-rule #:define-rule #:pattern #:function-reference #:lambda-list #:any-of #:template
+  (:export #:make-rule #:make-text-rule #:make-package-rule #:define-rule #:pattern #:function-reference #:lambda-list #:any-of #:template
+           #:package-entry-form #:package-entry-kind #:package-entry-operator-name
+           #:package-entry-definition-p #:package-entry-name #:package-entry-documented-p
+           #:package-entry-preceded-by-definition-p #:package-clauses #:package-operand-name
+           #:package-operand-location #:test-framework-p
            #:capture #:read-rules #:run-rule #:exported-symbol-p #:test-package-p
            #:rule-name #:rule-category #:rule-severity #:rule-option #:with-rule-options
            #:node-kind #:node-start #:node-end #:node-text #:node-name #:node-value
