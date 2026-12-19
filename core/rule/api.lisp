@@ -18,6 +18,8 @@
   (:import-from #:mallet/core/analysis/definition
                 #:definition-form #:definition-kind #:definition-name
                 #:definition-docstring-required-p #:definition-documented-p #:definition-exported-p)
+  (:import-from #:mallet/core/analysis/metrics
+                #:map-metric-definitions #:metric-line-counts #:metric-complexity)
   (:import-from #:mallet/core/analysis/project #:test-framework-p)
   (:import-from #:mallet/core/rule/template #:template)
   (:import-from #:mallet/core/rule/pattern #:pattern #:pattern-error)
@@ -27,6 +29,7 @@
                 #:node-children #:node-parent #:node-marker #:node-prefix-end
                 #:keyword-named-p #:dotted-list-dot #:tree-comment-ends)
   (:export #:make-rule #:make-text-rule #:make-package-rule #:make-definition-rule #:make-tree-rule #:define-rule #:pattern
+           #:map-metric-definitions #:metric-line-counts #:metric-complexity
            #:definition-form #:definition-kind #:definition-name
            #:definition-docstring-required-p #:definition-documented-p #:definition-exported-p
            #:function-reference #:lambda-list #:binding-match #:any-of #:template

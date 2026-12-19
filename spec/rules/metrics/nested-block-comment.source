@@ -1,0 +1,8 @@
+(defun nested-block ()
+  #| outer
+     #|
+     inner
+     |#
+     outer again
+  |#
+  nil)

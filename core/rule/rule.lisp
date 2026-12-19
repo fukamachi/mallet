@@ -279,15 +279,16 @@ Supply PROJECT-INDEX-OPTION to request project facts when that boolean option is
           (let ((option (definition-matcher-project-index-option match)))
             (and option (rule-option rule option)))))))
 
-(defun make-tree-rule (name severity category files check)
-  "Construct a rule whose CHECK takes the rule, syntax tree and path."
+(defun make-tree-rule (name severity category files check &key options)
+  "Construct a rule whose CHECK takes the rule, syntax tree and path.
+OPTIONS declares the rule options and their defaults."
   (check-type name string)
   (check-type severity rule-severity)
   (check-type category rule-category)
   (check-type files list)
   (check-type check function)
   (%make-rule :name name :base-severity severity :category category
-              :files files :tree-check check))
+              :files files :tree-check check :options (declared-options name options)))
 
 (defun run-file-check (rule tree source path)
   (cond

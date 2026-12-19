@@ -41,6 +41,8 @@
      (and (equal side "old") (equal name "missing-otherwise")))
     ((equal class "binding-named-unintern")
      (and (equal side "old") (equal name "runtime-unintern")))
+    ((equal class "nested-block-comment")
+     (member name '("comment-ratio" "function-length") :test #'equal))
     ((equal class "lambda-list-location")
      (and (member side '("old" "new") :test #'equal)
           (member name '("mixed-optional-and-key" "no-allow-other-keys") :test #'equal)))
@@ -139,11 +141,18 @@
 (defun difference-key (path key side)
   (cons path (format nil "~A ~A" key side)))
 
-(defun report-difference (path key side accepted totals &optional required-class)
+(defun report-difference (path key side accepted totals
+                          &key required-class nested-block-comment-p)
   (let* ((difference (difference-key path key side))
          (classes (gethash difference accepted))
          (class (or required-class
-                    (find-if-not (lambda (class) (equal class "lambda-list-location")) classes))))
+                    (find-if (lambda (class)
+                               (cond
+                                 ((equal class "lambda-list-location") nil)
+                                 ((equal class "nested-block-comment")
+                                  (funcall nested-block-comment-p))
+                                 (t t)))
+                             classes))))
     (when class
       (setf (gethash difference accepted) (remove class classes :test #'equal :count 1)))
     (unless class
@@ -205,22 +214,28 @@
                  if (member finding remaining :test #'equal)
                    do (setf remaining (remove finding remaining :test #'equal :count 1))
                  else collect finding))
+         (tree nil)
+         (nested-block-comment-p
+           (lambda ()
+             (unless tree
+               (setf tree (reader:read-source text)))
+             (some #'node:nested-block-comment-p (node:tree-comments tree))))
          (old-only
            (loop for finding in unmatched
                  for match = (assoc (car finding) remaining :test #'equal)
                  if match
                    do (setf remaining (remove match remaining :test #'eq :count 1))
-                      (report-difference path (car finding) "message" accepted totals)
+                      (report-difference path (car finding) "message" accepted totals
+                                         :nested-block-comment-p nested-block-comment-p)
                       (push (format nil "~A ~A old ~S new ~S"
                                     path (car finding) (cdr finding) (cdr match))
                             (totals-messages totals))
                  else collect finding))
-         (tree nil)
          (source nil)
          (colon-errors nil))
     (labels ((load-tree ()
-               (unless tree
-                 (setf tree (reader:read-source text)
+               (unless source
+                 (setf tree (or tree (reader:read-source text))
                        source (source:make-source text))))
              (colon-error-string-p (key)
                (let ((space (position #\Space key)))
@@ -240,14 +255,18 @@
           (cond
             (partner
              (setf remaining (remove partner remaining :test #'eq :count 1))
-             (report-difference path (car finding) "old" accepted totals "lambda-list-location")
-             (report-difference path (car partner) "new" accepted totals "lambda-list-location"))
+             (report-difference path (car finding) "old" accepted totals
+                                :required-class "lambda-list-location")
+             (report-difference path (car partner) "new" accepted totals
+                                :required-class "lambda-list-location"))
             (t
-             (report-difference path (car finding) "old" accepted totals)))))
+             (report-difference path (car finding) "old" accepted totals
+                                :nested-block-comment-p nested-block-comment-p)))))
       (dolist (finding remaining)
         (cond
           ((colon-error-string-p (car finding)) (incf (totals-colon-error-strings totals)))
-          (t (report-difference path (car finding) "new" accepted totals)))))))
+          (t (report-difference path (car finding) "new" accepted totals
+                                :nested-block-comment-p nested-block-comment-p)))))))
 
 (defun compare-file (file path rules config accepted totals old-engine new-engine)
   (multiple-value-bind (old old-ok)
