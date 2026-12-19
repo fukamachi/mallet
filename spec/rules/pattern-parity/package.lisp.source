@@ -1,0 +1,9 @@
+(defpackage :example
+;           ^^^^^^^^ defpackage-interned-symbol info: Use uninterned symbol #:EXAMPLE instead of :example (keyword) in defpackage
+  (:use #:cl)
+  (:export api #:helper "STRING")
+;          ^^^ defpackage-interned-symbol info: Use uninterned symbol #:API instead of api (bare symbol) in :export clause
+  (:local-nicknames (#:util lib:utils)))
+;                           ^^^^^^^^^ defpackage-interned-symbol info: Use uninterned symbol #:UTILS instead of lib:utils (qualified) in :local-nicknames clause
+(in-package #:example)
+(progn (in-package :example))

@@ -20,7 +20,8 @@
   (:import-from #:mallet/core/rule/match #:capture)
   (:import-from #:mallet/core/syntax/node
                 #:node-kind #:node-start #:node-end #:node-text #:node-name #:node-value
-                #:node-children #:node-parent #:node-marker #:node-prefix-end)
+                #:node-children #:node-parent #:node-marker #:node-prefix-end
+                #:dotted-list-dot #:tree-comment-ends)
   (:export #:make-rule #:make-text-rule #:make-package-rule #:make-tree-rule #:define-rule #:pattern
            #:function-reference #:lambda-list #:any-of #:template
            #:package-entry-form #:package-entry-kind #:package-entry-operator-name
@@ -31,6 +32,7 @@
            #:rule-name #:rule-category #:rule-severity #:rule-option #:with-rule-options
            #:node-kind #:node-start #:node-end #:node-text #:node-name #:node-value
            #:node-children #:node-parent #:node-marker #:node-prefix-end
+           #:dotted-list-dot #:tree-comment-ends
            #:diagnostic #:make-diagnostic #:diagnostic-rule-name #:diagnostic-severity
            #:diagnostic-message #:diagnostic-help #:diagnostic-start #:diagnostic-end
            #:diagnostic-edits #:edit #:make-edit #:edit-start #:edit-end #:edit-replacement
@@ -45,8 +47,8 @@
                             ("if-without-else" "missing-else" t)
                             ("allow-other-keys" "no-allow-other-keys")
                             ("final-newline" "missing-final-newline")
-                            ("interned-package-symbol" "defpackage-interned-symbol")
-                            ("error-with-string-only" "error-without-custom-condition"))
+                            ("interned-package-symbol" "defpackage-interned-symbol" t)
+                            ("error-with-string-only" "error-without-custom-condition" t))
                       :test #'string-equal)))
     (if alias
         (values (second alias) (third alias))

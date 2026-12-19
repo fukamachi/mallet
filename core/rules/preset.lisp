@@ -21,7 +21,11 @@
     (values (loop for rule in (append *built-in-rules*
                                    mallet/core/rules/asdf:*asdf-rules*
                                    mallet/core/rules/text:*text-rules*
-                                   mallet/core/rules/package:*package-rules*)
+                                   mallet/core/rules/package:*package-rules*
+                                   mallet/core/rules/naming:*naming-rules*
+                                   mallet/core/rules/coalton:*coalton-rules*
+                                   mallet/core/rules/error-usage:*error-rules*
+                                   (list mallet/core/rules/interned-package-symbol:*interned-package-symbol-rule*))
                   when (string-equal canonical (rule-name rule))
                     collect rule)
             alias-p)))
