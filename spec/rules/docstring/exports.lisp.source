@@ -1,0 +1,16 @@
+(in-package #:docstring-public)
+ (defun public () nil)
+;^^^^^^^^^^^^^^^^^^^^^ missing-docstring warning
+ (defun (setf public) (value) value)
+;^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ missing-docstring warning
+(defun private () nil)
+ (defvar *public* 0)
+;^^^^^^^^^^^^^^^^^^^ missing-variable-docstring warning
+(defparameter *private* 0)
+ (defstruct public)
+;^^^^^^^^^^^^^^^^^^ missing-struct-docstring warning
+(defstruct private)
+(in-package #:docstring-private)
+(defun public () nil)
+(defvar *public* 0)
+(defstruct public)

@@ -1,0 +1,40 @@
+ (defun plain () nil)
+;^^^^^^^^^^^^^^^^^^^^ missing-docstring info
+ (defmacro expand () nil)
+;^^^^^^^^^^^^^^^^^^^^^^^^ missing-docstring info
+ (defgeneric generic (x))
+;^^^^^^^^^^^^^^^^^^^^^^^^ missing-docstring info
+ (defclass object () ())
+;^^^^^^^^^^^^^^^^^^^^^^^ missing-docstring info
+ (deftype index (n) (declare (ignore n)) 'integer)
+;^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ missing-docstring info
+ (define-condition problem (error) ())
+;^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ missing-docstring info
+ (defvar *state* nil)
+;^^^^^^^^^^^^^^^^^^^^ missing-variable-docstring info
+ (defparameter *limit* 1)
+;^^^^^^^^^^^^^^^^^^^^^^^^ missing-variable-docstring info
+ (defstruct (point (:conc-name point-)) x)
+;^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ missing-struct-docstring info
+ (defun (setf plain) (value) "Return value")
+;^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ missing-docstring info
+(defun documented () (declare (optimize speed)) "Docs." nil)
+(defmacro documented () "Docs." nil)
+(defgeneric documented (x) (:documentation "Docs."))
+(defclass documented () () (:documentation "Docs."))
+(define-condition documented (error) () (:documentation "Docs."))
+(deftype documented () "Docs." 'integer)
+(deftype expansion () 'integer)
+(defmethod generic ((x integer)) x)
+(defvar *unbound*)
+(defvar *documented* nil "Docs.")
+(defparameter *documented* nil "Docs.")
+(defstruct documented "Docs." x)
+(defstruct (documented (:documentation "Docs.")) x)
+(defconstant +ignored+ 0)
+(progn (defun nested () nil))
+'(defun quoted () nil)
+(defun)
+(coalton:coalton-toplevel
+  (lisp Integer () (defun inner () nil)))
+;                  ^^^^^^^^^^^^^^^^^^^^ missing-docstring info

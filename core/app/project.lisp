@@ -71,7 +71,7 @@
   (check-type rules list)
   (check-type indexes hash-table)
   (when (some (lambda (rule)
-                (and (rule:rule-project-index rule) (rule:eligible-file-p rule path)))
+                (and (rule:rule-needs-project-index-p rule) (rule:eligible-file-p rule path)))
               rules)
     (let ((root (project-root file)))
       (or (gethash root indexes)

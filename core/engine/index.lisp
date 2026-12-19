@@ -58,7 +58,7 @@
                       (names (dolist (name names) (push candidate (gethash name heads))))
                       (t (push candidate fallback)))))
                  ((or rule:function-reference rule:lambda-list-matcher rule:binding-matcher
-                      rule:package-matcher)
+                      rule:package-matcher rule:definition-matcher)
                   (cond
                     ((rule:deferred-package-matcher-p matcher) (push candidate deferred))
                     (t (maphash (lambda (node target)

@@ -8,7 +8,8 @@
            #:package-entry-documented-p
            #:package-entry-preceded-by-definition-p #:package-clauses #:package-operand-name
            #:package-operand-location #:package-entry-code-start
-           #:designator-spelling #:designator-name #:designator-prefix #:package-operand-children))
+           #:designator-spelling #:designator-name #:designator-prefix #:package-operand-children
+           #:definition-name))
 (in-package #:mallet/core/analysis/package-table)
 
 (defstruct package-entry
