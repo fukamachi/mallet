@@ -3,7 +3,7 @@
   (:local-nicknames (#:rule #:mallet/core/rule/rule))
   (:import-from #:mallet/core/rule/rule
                 #:package-nickname-used-p #:package-import-used-p
-                #:make-rule #:make-text-rule #:make-package-rule #:make-tree-rule
+                #:make-rule #:make-text-rule #:make-package-rule #:make-definition-rule #:make-tree-rule
                 #:rule-name #:rule-category #:rule-severity #:rule-option #:with-rule-options
                 #:function-reference #:lambda-list #:binding-match #:any-of #:read-rules #:run-rule #:rule-error
                 #:exported-symbol-p #:test-package-p
@@ -15,6 +15,9 @@
                 #:package-entry-definition-p #:package-entry-name #:package-entry-documented-p
                 #:package-entry-preceded-by-definition-p #:package-clauses #:package-operand-name
                 #:package-operand-location #:package-operand-children #:designator-spelling #:designator-name #:designator-prefix)
+  (:import-from #:mallet/core/analysis/definition
+                #:definition-form #:definition-kind #:definition-name
+                #:definition-docstring-required-p #:definition-documented-p #:definition-exported-p)
   (:import-from #:mallet/core/analysis/project #:test-framework-p)
   (:import-from #:mallet/core/rule/template #:template)
   (:import-from #:mallet/core/rule/pattern #:pattern #:pattern-error)
@@ -23,7 +26,9 @@
                 #:node-kind #:node-start #:node-end #:node-text #:node-name #:node-value
                 #:node-children #:node-parent #:node-marker #:node-prefix-end
                 #:keyword-named-p #:dotted-list-dot #:tree-comment-ends)
-  (:export #:make-rule #:make-text-rule #:make-package-rule #:make-tree-rule #:define-rule #:pattern
+  (:export #:make-rule #:make-text-rule #:make-package-rule #:make-definition-rule #:make-tree-rule #:define-rule #:pattern
+           #:definition-form #:definition-kind #:definition-name
+           #:definition-docstring-required-p #:definition-documented-p #:definition-exported-p
            #:function-reference #:lambda-list #:binding-match #:any-of #:template
            #:package-entry-form #:package-entry-kind #:package-entry-operator-name
            #:package-entry-definition-p #:package-entry-name #:package-entry-documented-p

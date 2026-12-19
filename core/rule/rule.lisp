@@ -9,6 +9,7 @@
                     (#:reference #:mallet/core/analysis/function-reference)
                     (#:project #:mallet/core/analysis/project)
                     (#:packages #:mallet/core/analysis/package-table)
+                    (#:definitions #:mallet/core/analysis/definition)
                     (#:uses #:mallet/core/analysis/symbol-use)
                     (#:lambdas #:mallet/core/analysis/lambda-list)
                     (#:binding #:mallet/core/analysis/binding))
@@ -16,12 +17,12 @@
   (:import-from #:mallet/core/rule/template #:rule-error #:invalid-rule #:map-template)
   (:export #:make-rule #:rule #:rule-name #:rule-match #:rule-message #:rule-help
            #:rule-severity #:rule-dialect #:rule-files #:rule-inside #:rule-not-inside #:rule-at
-           #:make-text-rule #:make-package-rule #:make-tree-rule #:run-file-check
+           #:make-text-rule #:make-package-rule #:make-definition-rule #:make-tree-rule #:run-file-check
            #:rule-code-p #:rule-category #:rule-option #:with-rule-options
            #:with-rule-severity #:rule-option-declared-p
-           #:rule-project-index #:exported-symbol-p #:test-package-p
+           #:rule-project-index #:rule-needs-project-index-p #:exported-symbol-p #:test-package-p
            #:function-reference #:function-reference-name #:function-reference-packages
-           #:lambda-list #:lambda-list-matcher #:binding-match #:binding-matcher #:package-matcher
+           #:lambda-list #:lambda-list-matcher #:binding-match #:binding-matcher #:package-matcher #:definition-matcher
            #:any-of #:any-of-matchers
            #:diagnostic #:make-diagnostic #:diagnostic-rule-name #:diagnostic-severity #:diagnostic-message
            #:diagnostic-location #:diagnostic-help #:diagnostic-start #:diagnostic-end #:diagnostic-edits
@@ -81,8 +82,12 @@ to include DESTRUCTURING-BIND lambda lists."
   (check nil :type (or null function) :read-only t)
   (symbol-uses nil :type boolean :read-only t))
 
+(defstruct (definition-matcher (:constructor make-definition-matcher (check project-index-option)))
+  (check nil :type (or null function) :read-only t)
+  (project-index-option nil :type (or null keyword) :read-only t))
+
 (deftype rule-matcher ()
-  '(or pat:pattern function-reference lambda-list-matcher binding-matcher package-matcher))
+  '(or pat:pattern function-reference lambda-list-matcher binding-matcher package-matcher definition-matcher))
 
 (defstruct (any-of (:constructor make-any-of (matchers)))
   (matchers nil :type list :read-only t))
@@ -185,24 +190,28 @@ to include DESTRUCTURING-BIND lambda lists."
   (check-type rule rule)
   (copy-option-value (option-value rule (option-declaration rule name))))
 
-(defun rule-severity (rule)
-  (let ((base (rule-base-severity rule))
-        (override (rule-severity-override rule)))
-    (cond
-      (override (first override))
-      ((eq base :info)
-       (or (loop for declaration in (rule-options rule)
-                 for severity = (fourth declaration)
-                 when (and severity (option-value rule declaration))
-                   return severity)
-           base))
-      (t base))))
+(defun option-adjusted-severity (rule severity)
+  (if (eq severity :info)
+      (or (loop for declaration in (rule-options rule)
+                for adjustment = (fourth declaration)
+                when (and adjustment (option-value rule declaration))
+                  return adjustment)
+          severity)
+      severity))
 
-(defun with-rule-severity (rule severity)
-  "Return a copy with the explicit config severity, including legacy nonstandard values."
+(defun rule-severity (rule)
+  (let ((override (rule-severity-override rule)))
+    (if override
+        (first override)
+        (option-adjusted-severity rule (rule-base-severity rule)))))
+
+(defun with-rule-severity (rule severity &key adjust-for-options)
+  "Return a copy with the explicit severity, including legacy nonstandard values.
+Use ADJUST-FOR-OPTIONS for the severity supplied when configuring the rule."
   (check-type rule rule)
   (let ((copy (%copy-rule rule)))
-    (setf (rule-severity-override copy) (list severity))
+    (setf (rule-severity-override copy)
+          (list (if adjust-for-options (option-adjusted-severity rule severity) severity)))
     copy))
 
 (defun with-rule-options (rule &rest overrides)
@@ -245,6 +254,31 @@ With SYMBOL-USES, CHECK also receives the file's symbol-use table after traversa
               :options (declared-options name options)
               :match (make-package-matcher check (not (null symbol-uses)))))
 
+(defun make-definition-rule (name severity category check &key options project-index-option)
+  "Construct a rule whose CHECK takes the rule, a definition and the project index.
+Supply PROJECT-INDEX-OPTION to request project facts when that boolean option is true."
+  (check-type name string)
+  (check-type severity rule-severity)
+  (check-type category rule-category)
+  (check-type check function)
+  (check-type project-index-option (or null keyword))
+  (unless (proper-list-p options)
+    (invalid-rule "Rule ~A needs a list of option declarations" name))
+  (let ((declarations (declared-options name options)))
+    (when (and project-index-option
+               (not (eq 'boolean (second (assoc project-index-option declarations)))))
+      (invalid-rule "Rule ~A needs a boolean project-index option ~S" name project-index-option))
+    (%make-rule :name name :base-severity severity :category category
+                :options declarations
+                :match (make-definition-matcher check project-index-option))))
+
+(defun rule-needs-project-index-p (rule)
+  (or (rule-project-index rule)
+      (let ((match (rule-match rule)))
+        (when (definition-matcher-p match)
+          (let ((option (definition-matcher-project-index-option match)))
+            (and option (rule-option rule option)))))))
+
 (defun make-tree-rule (name severity category files check)
   "Construct a rule whose CHECK takes the rule, syntax tree and path."
   (check-type name string)
@@ -263,7 +297,8 @@ With SYMBOL-USES, CHECK also receives the file's symbol-use table after traversa
 (defun rule-code-p (rule)
   (not (null (or (rule-when rule)
                  (rule-tree-check rule)
-                 (package-matcher-p (rule-match rule))))))
+                 (package-matcher-p (rule-match rule))
+                 (definition-matcher-p (rule-match rule))))))
 
 (defstruct diagnostic
   (rule-name "" :type string :read-only t)
@@ -309,7 +344,7 @@ With SYMBOL-USES, CHECK also receives the file's symbol-use table after traversa
     (binding-matcher
      (or (funcall test name "?BINDING")
          (and template-p (funcall test name "?FUNCTION"))))
-    (package-matcher nil)
+    ((or package-matcher definition-matcher) nil)
     (lambda-list-matcher
      (or (funcall test name "?LAMBDA-LIST")
          (and template-p (funcall test name "?CONTEXT"))))
@@ -461,7 +496,7 @@ Set PROJECT-INDEX to T to query project facts from WHEN."
     (every (lambda (char) (char= char #\*)) (subseq glob pattern))))
 
 (defun eligible-file-p (rule path)
-  (when (or (rule-text-check rule) (package-matcher-p (rule-match rule)))
+  (when (or (rule-text-check rule) (typep (rule-match rule) '(or package-matcher definition-matcher)))
     (let ((type (pathname-type (uiop:parse-native-namestring path))))
       (return-from eligible-file-p
         (or (null type) (string-equal type "lisp")))))
@@ -494,6 +529,9 @@ Set PROJECT-INDEX to T to query project facts from WHEN."
     (lambda-list-matcher
      (or (gethash :lambda-list cache)
          (setf (gethash :lambda-list cache) (lambdas:build-table tree resolver analysis))))
+    (definition-matcher
+     (or (gethash :definition-table cache)
+         (setf (gethash :definition-table cache) (definitions:build-table tree))))
     (package-matcher
      (or (gethash :package-table cache)
          (setf (gethash :package-table cache) (packages:build-table tree))))
@@ -589,7 +627,7 @@ Set PROJECT-INDEX to T to query project facts from WHEN."
 (defun package-import-used-p (entry uses name &optional (raw-name name))
   (uses:name-used-p uses name (packages:package-entry-code-start entry) raw-name))
 
-(defun record-package-findings (findings diagnostics priority)
+(defun record-findings (findings diagnostics priority)
   (dolist (finding findings)
     (let ((span (cons (diagnostic-start finding) (diagnostic-end finding))))
       (setf (gethash span diagnostics) (cons priority finding)))))
@@ -598,17 +636,23 @@ Set PROJECT-INDEX to T to query project facts from WHEN."
   (maphash (lambda (node entry)
              (declare (ignore node))
              (when (packages:package-entry-code-start entry)
-               (record-package-findings (funcall (package-matcher-check alternative) rule entry uses)
-                                        diagnostics priority)))
+               (record-findings (funcall (package-matcher-check alternative) rule entry uses)
+                                diagnostics priority)))
            prepared))
 
 (defun try-alternative (alternative prepared rule node resolver analysis diagnostics priority source
                          project-index)
+  (when (definition-matcher-p alternative)
+    (let ((entry (gethash node prepared)))
+      (when entry
+        (record-findings (funcall (definition-matcher-check alternative) rule entry project-index)
+                         diagnostics priority))
+      (return-from try-alternative (not (null entry)))))
   (when (package-matcher-p alternative)
     (let ((entry (gethash node prepared)))
       (when (and entry (not (deferred-package-matcher-p alternative)))
-        (record-package-findings (funcall (package-matcher-check alternative) rule entry)
-                                 diagnostics priority)
+        (record-findings (funcall (package-matcher-check alternative) rule entry)
+                         diagnostics priority)
         (return-from try-alternative t)))
     (return-from try-alternative nil))
   (multiple-value-bind (target match via)

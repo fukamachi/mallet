@@ -133,6 +133,19 @@
        (ok (equal '(:warning) (mapcar #'rule:rule-severity rules)))
        (ok (equal '(:info) (mapcar #'rule:rule-severity path-rules)))))))
 
+(deftest configured-docstring-severity
+  (call-with-config
+   "(:mallet-config
+     (:enable :missing-docstring :severity :info :exported-only t)
+     (:enable :missing-variable-docstring :severity :error :exported-only t)
+     (:enable :missing-struct-docstring :exported-only t)
+     (:set-severity :style :info))"
+   (lambda (path)
+     (ok (equal '(("missing-docstring" :warning)
+                  ("missing-struct-docstring" :info)
+                  ("missing-variable-docstring" :error))
+                (rule-settings (config:load-config path) path))))))
+
 (deftest config-disable-rule-names
   (call-with-config
    "(:mallet-config (:enable :no-eval)

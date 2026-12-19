@@ -16,20 +16,21 @@
                     (#:rule-spec #:mallet/spec/rule)
                     (#:preset #:mallet/core/rules/preset)
                     (#:lambdas #:mallet/core/analysis/lambda-list)
+                    (#:project #:mallet/core/analysis/project)
                     (#:bindings #:mallet/core/analysis/binding)
                     (#:resolve #:mallet/core/analysis/symbol-resolve)
                     (#:region #:mallet/core/analysis/region)))
 (in-package #:mallet/spec/rules)
 
-(defun built-in-diagnostic-marks (source path rules)
-  (loop for diagnostic in (lint:lint source path rules)
+(defun built-in-diagnostic-marks (source path rules &key project-index)
+  (loop for diagnostic in (lint:lint source path rules :project-index project-index)
         collect (rule-spec::diagnostic-mark diagnostic source)))
 
-(defun check-built-in-source (source path rules &key (compare-message t))
+(defun check-built-in-source (source path rules &key (compare-message t) project-index)
   (let* ((expected (loop for mark in (source-marks source)
                          collect (rule-spec::expected-diagnostic mark :compare-message compare-message
                                                                        :message-optional t)))
-         (marks (built-in-diagnostic-marks source path rules))
+         (marks (built-in-diagnostic-marks source path rules :project-index project-index))
          (actual (loop for mark in marks
                        for remaining = expected then (rest remaining)
                        collect (if (= (length (first remaining)) 4) (subseq mark 0 4) mark))))
@@ -70,6 +71,25 @@
         (dolist (instance instances)
           (ok (eq category (rule:rule-category instance)))
           (ok (eq severity (rule:rule-severity instance))))))))
+
+(defparameter *docstring-rule-names*
+  '("missing-docstring" "missing-variable-docstring" "missing-struct-docstring"))
+
+(deftest definition-docstring-cases
+  (let ((rules (mapcan #'preset:find-built-in-rules *docstring-rule-names*))
+        (directory (asdf:system-relative-pathname "mallet/spec" "spec/rules/docstring/"))
+        (index (project:make-project-index)))
+    (flet ((fixture (name)
+             (uiop:read-file-string (merge-pathnames name directory))))
+      (project:index-packages index (reader:read-source (fixture "package.lisp.source")))
+      (check-built-in-source (fixture "definitions.lisp.source") "definitions.lisp" rules
+                             :compare-message nil)
+      (check-built-in-source (fixture "exports.lisp.source") "exports.lisp"
+                             (mapcar (lambda (rule)
+                                       (rule:with-rule-options rule :exported-only t))
+                                     rules)
+                             :compare-message nil
+                             :project-index index))))
 
 (defparameter *package-rule-names*
   '("no-package-use" "missing-package-docstring" "one-package-per-file"))

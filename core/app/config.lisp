@@ -62,7 +62,7 @@
 (defun configure-rule (rule options)
   (let ((seen nil)
         (overrides nil)
-        (configured rule)
+        (severity nil)
         (allow-other-keys (loop for (name value) on options by #'cddr
                                 when (eq name :allow-other-keys) return value)))
     (loop for (name . arguments) on options by #'cddr
@@ -72,12 +72,15 @@
                (push name seen)
                (cond
                  ((eq name :severity)
-                  (setf configured (rule:with-rule-severity configured (first arguments))))
+                  (setf severity (first arguments)))
                  ((member name '(:enabled :allow-other-keys)) nil)
                  ((or (not allow-other-keys) (rule:rule-option-declared-p rule name))
                   (push name overrides)
                   (push (first arguments) overrides)))))
-    (apply #'rule:with-rule-options configured (nreverse overrides))))
+    (let ((configured (apply #'rule:with-rule-options rule (nreverse overrides))))
+      (if (member :severity seen)
+          (rule:with-rule-severity configured severity :adjust-for-options t)
+          configured))))
 
 (defun instantiate-rules (specs)
   (loop for spec in specs
