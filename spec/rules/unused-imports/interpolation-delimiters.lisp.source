@@ -1,0 +1,23 @@
+(defpackage #:delimiter-example
+  (:use #:cl)
+  (:import-from #:library #:value #:called
+                #:embedded-value #:nested-only #:regular-value
+;                                ^^^^^^^^^^^^^ unused-imported-symbols warning
+                #:class-value #:negated-value #:quoted-value))
+(in-package #:delimiter-example)
+#?'${value}'
+(list (called) #?/x/)
+(flet ((unused () nil))
+;       ^^^^^^ unused-local-functions warning
+  #?/a(b/)
+(flet ((unused () nil))
+;       ^^^^^^ unused-local-functions warning
+  #?(x;y))
+#?/(?#${nested-only}) ${regular-value}/
+#?x/[]#${class-value}]/
+#?x/[^]#${negated-value}]/
+#?x/\Q\Q\E#\E ${quoted-value}/
+#?r<(?# <)${embedded-value}>
+(flet ((unused () nil))
+;       ^^^^^^ unused-local-functions warning
+  nil)

@@ -174,7 +174,7 @@
                            18))
 
 (defparameter *unused-import-rule-names*
-  '("unused-local-nicknames" "unused-imported-symbols"))
+  '("unused-local-nicknames" "unused-imported-symbols" "unused-local-functions"))
 
 (deftest unused-import-rule-cases
   (let ((rules (mapcan #'preset:find-built-in-rules *unused-import-rule-names*))
@@ -186,7 +186,9 @@
 (deftest unused-import-rule-parity
   (run-package-rule-parity "unused-import-rule-parity" "spec/rules/unused-imports/"
                            *unused-import-rule-names*
-                           '("defpackage.lisp" "define-package.lisp") 4))
+                           '("defpackage.lisp" "define-package.lisp" "interpolation.lisp"
+                             "interpolation-delimiters.lisp" "reader-labels.lisp")
+                           12))
 
 (deftest suppression-fixtures-over-ported-rules
   (let ((rules (preset:built-in-rules)))
@@ -357,6 +359,9 @@
 (deftest binding-table-scopes
   (dolist (case '(("(let ((a 1)))" ("A" 0))
                   ("(let* ((a 1) (b a)))" ("A" 1) ("B" 0))
+                  ("(let ((a 1) (b 2) (c 3)) #?\"${(list a \"c\")} $[b]\")"
+                   ("A" 1) ("B" 0) ("C" 0))
+                  ("(let ((a 1)) #?'${a}')" ("A" 1))
                   ("(let ((a 1)) (#+sbcl let #-sbcl let* ((x 'a)) nil))" ("A" 1))
                   ("(let* ((a 1) (#+sbcl b #-sbcl c a) (d a)))" ("A" 2) ("D" 0))
                   ("(lambda (a &optional (#+sbcl b #-sbcl c a)) nil)" ("A" 1))

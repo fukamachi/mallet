@@ -1,0 +1,17 @@
+(defpackage #:control-escape-example
+  (:use #:cl)
+  (:import-from #:library #:bracket-value #:paren-value #:brace-value #:angle-value))
+(in-package #:control-escape-example)
+#?[\c[ ${bracket-value}]
+(flet ((unused () nil))
+;       ^^^^^^ unused-local-functions warning
+  nil)
+#?(\c( ${paren-value})
+(flet ((unused () nil))
+;       ^^^^^^ unused-local-functions warning
+  nil)
+#?{\c{ ${brace-value}}
+(flet ((unused () nil))
+;       ^^^^^^ unused-local-functions warning
+  nil)
+#?<\c< \cA\cB ${angle-value}\cC>
