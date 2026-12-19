@@ -1,0 +1,12 @@
+  (in-package #:before)
+; ^^^^^^^^^^^^^^^^^^^^^ one-package-per-file info
+  #+fixture (uiop:define-package #:example #-fixture (:documentation "Skipped."))
+; ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ missing-package-docstring info
+(in-package #:example)
+(uiop:define-package #:documented
+  (:documentation "A package.")
+  #+fixture
+  (:use #:cl #:alexandria)
+;            ^ no-package-use warning
+  (:use #+fixture #:other #-fixture #:skipped))
+;       ^ no-package-use warning

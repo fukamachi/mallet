@@ -2,7 +2,8 @@
   (:use #:cl)
   (:local-nicknames (#:node #:mallet/core/syntax/node))
   (:export #:project-index #:make-project-index #:index-packages
-           #:exported-symbol-p #:test-package-p))
+           #:exported-symbol-p #:test-package-p #:test-framework-p
+           #:legacy-children #:package-definition-p))
 (in-package #:mallet/core/analysis/project)
 
 (defstruct project-index
@@ -11,6 +12,9 @@
 
 (defparameter *test-frameworks*
   '("ROVE" "FIVEAM" "5AM" "FIASCO" "PARACHUTE" "COALTON-TESTING" "LISP-UNIT2" "CLUNIT" "TRY"))
+
+(defun test-framework-p (name)
+  (member name *test-frameworks* :test #'string-equal))
 
 (defun normalize-name (name)
   (let ((colon (position #\: name :from-end t)))
@@ -73,7 +77,7 @@
           ((or (string-equal key ":use") (string-equal key ":import-from"))
            (when (some (lambda (argument)
                          (let ((name (designator argument)))
-                           (and name (member (normalize-name name) *test-frameworks* :test #'equal))))
+                           (and name (test-framework-p (normalize-name name)))))
                        (if (string-equal key ":use") arguments (list (first arguments))))
              (setf (gethash package-name (project-index-test-packages index)) t))))))))
 

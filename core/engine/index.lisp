@@ -55,7 +55,7 @@
                     (cond
                       (names (dolist (name names) (push candidate (gethash name heads))))
                       (t (push candidate fallback)))))
-                 ((or rule:function-reference rule:lambda-list-matcher)
+                 ((or rule:function-reference rule:lambda-list-matcher rule:package-matcher)
                   (maphash (lambda (node target)
                              (declare (ignore target))
                              (push candidate (gethash node node-buckets)))
