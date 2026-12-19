@@ -1,0 +1,19 @@
+(100 nil
+ ("(defpackage #:lib (:use #:cl) (:export #:defremote))
+   (defpackage #:consumer (:use #:cl #:lib)
+     (:local-nicknames (#:a #:alexandria)))"
+  "(in-package #:lib)
+   (eval-when (:compile-toplevel)
+     (defmacro defremote (&whole whole (a) &environment env b &optional c &body body)
+       (error \"Never evaluate linted code.\")))
+   (defmacro lib::defdemo (&whole whole first &optional second (x 1) &environment env &body body)
+     (error \"Never evaluate linted code.\"))
+   (defmacro defprivate (a b &body body) body)
+   (let ((x (progn (defmacro defwrap (a b &body body) body))))
+     (flet ((local ()
+              (with-unique-names (name)
+                (defmacro defflet (a b &body body) body))))
+       (local)))
+   (quote (progn (defmacro defquoted (a b &body body) body)))
+   (defmacro writer () `(progn (defmacro deftemplate (a b &body body) body)))"
+  "(cl:defmacro alexandria:when-let (&body body) (error \"Never evaluate linted code.\"))"))

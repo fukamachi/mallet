@@ -1,0 +1,128 @@
+(define-rule probe-0 (:match (cl:progn 0)) (:message "probe") (:severity :info) (:fix (block done (finish) (return))))
+(define-rule probe-1 (:match (cl:progn 1)) (:message "probe") (:severity :info) (:fix (ccase key (one 1) (two 2))))
+(define-rule probe-2 (:match (cl:progn 2)) (:message "probe") (:severity :info) (:fix (ecase key (one 1) (two 2))))
+(define-rule probe-3 (:match (cl:progn 3)) (:message "probe") (:severity :info) (:fix (typecase item (string 1) (symbol 2))))
+(define-rule probe-4 (:match (cl:progn 4)) (:message "probe") (:severity :info) (:fix (etypecase item (string 1) (symbol 2))))
+(define-rule probe-5 (:match (cl:progn 5)) (:message "probe") (:severity :info) (:fix (ctypecase item (string 1) (symbol 2))))
+(define-rule probe-6 (:match (cl:progn 6)) (:message "probe") (:severity :info) (:fix (catch tag (work) (finish))))
+(define-rule probe-7 (:match (cl:progn 7)) (:message "probe") (:severity :info) (:fix (defvar *one* (initial) "Description.")))
+(define-rule probe-8 (:match (cl:progn 8)) (:message "probe") (:severity :info) (:fix (defparameter *two* (initial) "Description.")))
+(define-rule probe-9 (:match (cl:progn 9)) (:message "probe") (:severity :info) (:fix (defconstant +three+ (initial) "Description.")))
+(define-rule probe-10 (:match (cl:progn 10)) (:message "probe") (:severity :info) (:fix (defclass thing (parent) ((slot)) (:metaclass standard-class))))
+(define-rule probe-11 (:match (cl:progn 11)) (:message "probe") (:severity :info) (:fix (define-condition failure (error) ((reason)) (:report report-failure))))
+(define-rule probe-12 (:match (cl:progn 12)) (:message "probe") (:severity :info) (:fix (define-modify-macro adjust (x) change)))
+(define-rule probe-13 (:match (cl:progn 13)) (:message "probe") (:severity :info) (:fix (define-setf-expander place (x) (expand x))))
+(define-rule probe-14 (:match (cl:progn 14)) (:message "probe") (:severity :info) (:fix (defsetf place (x) (new) (expand x new))))
+(define-rule probe-15 (:match (cl:progn 15)) (:message "probe") (:severity :info) (:fix (defsetf place update "Description.")))
+(define-rule probe-16 (:match (cl:progn 16)) (:message "probe") (:severity :info) (:fix (deftype small () (integer 0 9))))
+(define-rule probe-17 (:match (cl:progn 17)) (:message "probe") (:severity :info) (:fix (defmethod work :around ((x thing)) (inspect x) (call-next-method))))
+(define-rule probe-18 (:match (cl:progn 18)) (:message "probe") (:severity :info) (:fix (defpackage #:example (:use #:cl) (:export #:thing))))
+(define-rule probe-19 (:match (cl:progn 19)) (:message "probe") (:severity :info) (:fix (eval-when (:execute) (work) (finish))))
+(define-rule probe-20 (:match (cl:progn 20)) (:message "probe") (:severity :info) (:fix (if ready (work) (wait))))
+(define-rule probe-21 (:match (cl:progn 21)) (:message "probe") (:severity :info) (:fix (let* ((x 1)) (work x) (finish x))))
+(define-rule probe-22 (:match (cl:progn 22)) (:message "probe") (:severity :info) (:fix (restart-bind ((retry #'retry)) (work) (finish))))
+(define-rule probe-23 (:match (cl:progn 23)) (:message "probe") (:severity :info) (:fix (locally (declare (optimize speed)) (work) (finish))))
+(define-rule probe-24 (:match (cl:progn 24)) (:message "probe") (:severity :info) (:fix (multiple-value-call #'list (work) (finish))))
+(define-rule probe-25 (:match (cl:progn 25)) (:message "probe") (:severity :info) (:fix (multiple-value-prog1 (work) (inspect) (finish))))
+(define-rule probe-26 (:match (cl:progn 26)) (:message "probe") (:severity :info) (:fix (multiple-value-setq (x y) (pair))))
+(define-rule probe-27 (:match (cl:progn 27)) (:message "probe") (:severity :info) (:fix (pprint-logical-block (s items) (write-item s))))
+(define-rule probe-28 (:match (cl:progn 28)) (:message "probe") (:severity :info) (:fix (print-unreadable-object (item stream) (write-item stream))))
+(define-rule probe-29 (:match (cl:progn 29)) (:message "probe") (:severity :info) (:fix (prog ((x 1)) start (work x) (go start))))
+(define-rule probe-30 (:match (cl:progn 30)) (:message "probe") (:severity :info) (:fix (prog* ((x 1)) start (work x) (go start))))
+(define-rule probe-31 (:match (cl:progn 31)) (:message "probe") (:severity :info) (:fix (prog1 (work) (inspect) (finish))))
+(define-rule probe-32 (:match (cl:progn 32)) (:message "probe") (:severity :info) (:fix (prog2 (prepare) (work) (inspect) (finish))))
+(define-rule probe-33 (:match (cl:progn 33)) (:message "probe") (:severity :info) (:fix (progv names values (work) (finish))))
+(define-rule probe-34 (:match (cl:progn 34)) (:message "probe") (:severity :info) (:fix (return (work))))
+(define-rule probe-35 (:match (cl:progn 35)) (:message "probe") (:severity :info) (:fix (return-from done (work))))
+(define-rule probe-36 (:match (cl:progn 36)) (:message "probe") (:severity :info) (:fix (tagbody start (work) (go start))))
+(define-rule probe-37 (:match (cl:progn 37)) (:message "probe") (:severity :info) (:fix (throw tag (problem))))
+(define-rule probe-38 (:match (cl:progn 38)) (:message "probe") (:severity :info) (:fix (unwind-protect (work) (cleanup) (finish))))
+(define-rule probe-39 (:match (cl:progn 39)) (:message "probe") (:severity :info) (:fix (with-compilation-unit (:override t) (work) (finish))))
+(define-rule probe-40 (:match (cl:progn 40)) (:message "probe") (:severity :info) (:fix (with-condition-restarts problem restarts (work) (finish))))
+(define-rule probe-41 (:match (cl:progn 41)) (:message "probe") (:severity :info) (:fix (with-output-to-string (stream) (write-item stream) (finish stream))))
+(define-rule probe-42 (:match (cl:progn 42)) (:message "probe") (:severity :info) (:fix (with-standard-io-syntax (work) (finish))))
+(define-rule iteration (:match (cl:progn 43)) (:message "probe") (:severity :info)
+  (:fix (dolist (x ;; iteration spec
+                  (items) ;; optional result
+                  (result))
+          (work x))))
+(define-rule cleanup (:match (cl:progn 44)) (:message "probe") (:severity :info)
+  (:fix (unwind-protect ;; protected form
+           (work)
+         (cleanup))))
+(define-rule struct-continuations (:match (cl:progn 45)) (:message "probe") (:severity :info)
+  (:fix (defstruct (thing (:include parent ;; inherited slot
+                                      (x 2)))
+          (slot 0 ;; slot option
+                :type integer))))
+(define-rule class-continuations (:match (cl:progn 46)) (:message "probe") (:severity :info)
+  (:fix (defclass widget
+            (base ;; parent
+             other)
+          ((x) ;; next slot
+           (y))
+          (:default-initargs :x ;; option value
+                             1))))
+(define-rule condition-continuations (:match (cl:progn 47)) (:message "probe") (:severity :info)
+  (:fix (define-condition failure
+            (error ;; parent
+             other)
+          ((x) ;; next slot
+           (y))
+          (:default-initargs :x ;; option value
+                   1))))
+(define-rule restart-continuations (:match (cl:progn 48)) (:message "probe") (:severity :info)
+  (:fix (restart-case (work)
+          (;; name
+           retry ;; lambda
+              (value)
+            (work value)))))
+(define-rule list-head-continuations (:match (cl:progn 49)) (:message "probe") (:severity :info)
+  (:fix (progn
+          (multiple-value-bind (x ;; var
+                                y) (values 1 2)
+            x)
+          (with-accessors ((one one) ;; binding
+                           (two two)) thing
+            one)
+          (with-slots (x ;; slot
+                       y) thing
+            x)
+          (with-condition-restarts (make-condition 'error ;; option
+                                                   :example
+                                                   t) restarts
+            (work)))))
+(define-rule standard-list-continuations (:match (cl:progn 50)) (:message "probe") (:severity :info)
+  (:fix (progn
+          (with-compilation-unit (:override t ;; key
+                                            :policy
+                                            nil)
+            (work))
+          (print-unreadable-object (item stream ;; option
+                                         :type
+                                         t)
+            (work))
+          (do ((x 0 (1+ x))) ((done) (first) ;; termination results
+                                     (second))
+            (work))
+          (do* ((x 0 (1+ x))) ((done) (first) ;; termination results
+                                      (second))
+            (work)))))
+(define-rule binding-continuations (:match (cl:progn 51)) (:message "probe") (:severity :info)
+  (:fix (progn
+          (let* ((x ;; init
+                  (work)))
+            x)
+          (handler-bind ((error ;; handler
+                          #'report))
+            (work))
+          (restart-bind ((retry ;; function
+                                #'retry))
+            (work))
+          (restart-bind ((retry #'retry ;; keyword
+                                :report-function
+                                #'report))
+            (work))
+          (symbol-macrolet ((x ;; expansion
+                             (work)))
+            x))))

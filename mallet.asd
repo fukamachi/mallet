@@ -212,8 +212,9 @@
    (:file "core/analysis/symbol-resolve" :depends-on ("core/syntax/node"))
    (:file "core/analysis/project" :depends-on ("core/syntax/node"))
    (:file "core/analysis/shape" :depends-on ("core/syntax/node"))
-   (:file "core/analysis/cl-shapes" :depends-on ("core/analysis/shape" "core/analysis/symbol-resolve"))
-   (:file "core/analysis/layout" :depends-on ("core/syntax/node"))
+   (:file "core/analysis/cl-shapes" :depends-on ("core/analysis/shape" "core/analysis/symbol-resolve"
+                                                                  "core/syntax/feature"))
+   (:file "core/analysis/layout" :depends-on ("core/syntax/node" "core/analysis/cl-shapes"))
    (:file "core/analysis/region" :depends-on ("core/analysis/cl-shapes"))
    (:file "core/analysis/lambda-list" :depends-on ("core/analysis/region"))
    (:file "core/analysis/function-reference" :depends-on ("core/analysis/region"))

@@ -1,0 +1,12 @@
+(uiop:define-package #:p (:use #:cl) (:use-reexport #:probe-origin))
+(uiop:define-package #:probe-facade (:use-reexport #:p))
+(in-package #:p)
+(defmacro deflocal (&whole whole first &optional (second nil) &environment env &body body)
+  (error "Never evaluate linted code."))
+(deflocal first second
+  (work))
+(defwork first second
+  (work))
+(probe-facade:probe-testing description
+  (first-action)
+  (second-action))

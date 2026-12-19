@@ -1,0 +1,26 @@
+(in-package #:consumer)
+(defmacro deflocal (a b &body body) (error "Never evaluate linted code."))
+(defmacro defdemo (&whole whole first &optional second (x 1) &environment env &body body)
+  (error "Never evaluate linted code."))
+(progn
+  0)
+(progn
+  1)
+(progn
+  2)
+(progn
+  3)
+(progn
+  4)
+(progn
+  5)
+(progn
+  6)
+(progn
+  7)
+(progn
+  8)
+(progn
+  9)
+(progn
+  10)

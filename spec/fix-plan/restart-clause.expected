@@ -1,0 +1,15 @@
+(progn
+  (restart-case (work)
+    (retry ;; restart arguments
+        (value)
+      :report
+      "Retry"
+      :interactive
+      #'read-value
+      :test
+      #'can-retry
+      (work value)))
+  (handler-case (work)
+    (error ;; condition arguments
+        (condition)
+      (report condition))))

@@ -1,0 +1,16 @@
+(defguard x y
+  (work 917))
+(defdead x
+  y
+  (work 917))
+(defconflict x
+  y
+  (work 917))
+(defreverse x
+  y
+  (work 917))
+(defparam x y
+  (work 917))
+(defvariant x
+  y
+  (work 917))
