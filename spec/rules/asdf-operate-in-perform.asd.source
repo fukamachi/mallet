@@ -107,7 +107,22 @@
 
 (declaim (mallet:disable :all))
 (asdf:defsystem "disabled" :perform (asdf:test-op (o c) (asdf:operate o c)))
-;                                                        ^^^^^^^^^^^^ asdf-operate-in-perform warning: Do not call asdf:operate inside :perform; use symbol-call instead
 (declaim (mallet:enable :all))
+(declaim (mallet:disable :asdf-operate-in-perform))
+(asdf:defsystem "disabled-by-name" :perform (asdf:test-op (o c) (asdf:operate o c)))
+(declaim (mallet:enable :asdf-operate-in-perform))
+(declaim (mallet:suppress-function :all hidden)
+         (mallet:suppress-function :asdf-operate-in-perform hidden-by-name))
+(defun hidden ()
+  (asdf:defsystem "hidden" :perform (asdf:test-op (o c) (asdf:operate o c))))
+(defun hidden-by-name ()
+  (asdf:defsystem "hidden-by-name" :perform (asdf:test-op (o c) (asdf:operate o c))))
+(locally (declare (mallet:suppress :all))
+  (asdf:defsystem "local" :perform (asdf:test-op (o c) (asdf:operate o c))))
+(locally (declare (mallet:suppress :asdf-operate-in-perform))
+  (asdf:defsystem "local-by-name" :perform (asdf:test-op (o c) (asdf:operate o c))))
+(asdf:defsystem "visible"
+  :perform (asdf:test-op (o c) (asdf:operate o c)))
+;                               ^^^^^^^^^^^^ asdf-operate-in-perform warning: Do not call asdf:operate inside :perform; use symbol-call instead
 (declaim (mallet:suppress-next :all))
 (asdf:defsystem "suppressed" :perform (asdf:test-op (o c) (asdf:operate o c)))

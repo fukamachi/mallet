@@ -161,25 +161,15 @@
       (visit-siblings (active-forms (node:node-children tree)) t))
     suppressions))
 
-(defun applies-to-rule-p (kind name)
-  (case kind
-    (:function
-     (not (member name '("no-eval" "no-ignore-errors" "runtime-intern" "runtime-unintern"
-                         "missing-else" "missing-otherwise" "wrong-otherwise" "progn-in-conditional"
-                         "redundant-progn" "asdf-operate-in-perform") :test #'string-equal)))
-    ((:disable :scope) (not (string-equal name "asdf-operate-in-perform")))
-    (otherwise t)))
-
 (defun suppresses-p (entry diagnostic)
   (let ((name (rule:diagnostic-rule-name diagnostic))
         (start (rule:diagnostic-start diagnostic)))
-    (when (and (applies-to-rule-p (suppression-kind entry) name)
-               (some (lambda (target)
-                       (and (<= (target-start target) start)
-                            (< start (target-end target))
-                            (or (member name (target-rules target) :test #'string-equal)
-                                (member "all" (target-rules target) :test #'string=))))
-                     (suppression-targets entry)))
+    (when (some (lambda (target)
+                  (and (<= (target-start target) start)
+                       (< start (target-end target))
+                       (or (member name (target-rules target) :test #'string-equal)
+                           (member "all" (target-rules target) :test #'string=))))
+                (suppression-targets entry))
       (setf (suppression-used-p entry) t))))
 
 (defun apply-form-suppressions (tree analysis diagnostics)

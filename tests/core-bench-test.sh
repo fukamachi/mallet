@@ -16,15 +16,7 @@ output=$(scripts/core-bench.sh "$list" --runs 2 --no-wait)
 printf '%s\n' "$output"
 
 rules=$(ls core/rules/*.mallet.lisp | wc -l)
-definitions=$(qlot exec sbcl --noinform --non-interactive \
-    --eval '(let ((package (find-package "QLOT/LOCAL-INIT/SETUP")))
-              (when package
-                (setf (symbol-value (find-symbol "*PROJECT-ROOT*" package)) (uiop:getcwd))))' \
-    --eval '(let ((*standard-output* *error-output*)) (asdf:load-system "mallet/core"))' \
-    --eval '(format t "~D~%"
-                    (loop for path in (directory #p"core/rules/*.mallet.lisp")
-                          sum (length (mallet/rule:read-rules
-                                       (uiop:read-file-string path :external-format :utf-8)))))')
+definitions=$(grep -h '^[[:blank:]]*(define-rule[[:blank:]]' core/rules/*.mallet.lisp | wc -l)
 
 printf '%s\n' "$output" | LC_ALL=C awk -v lines="$lines" -v expected_rules="$rules" \
     -v expected_definitions="$definitions" '

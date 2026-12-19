@@ -47,11 +47,17 @@ expect_line 'new diagnostics 2'
 expect_line '  eval-variable-designator 1'
 expect_line '  unclassified 1'
 
-printf '%s\n' agree.lisp var.lisp map.lisp > list
+printf '%s\n' '(declaim (mallet:disable :all))' '(asdf:defsystem "form-suppressed"' \
+    '  :perform (asdf:test-op (o c) (asdf::operate o c)))' > form-suppressed.asd
+form_difference='form-suppressed.asd 3:32 asdf-operate-in-perform warning old'
+printf '%s\n' agree.lisp var.lisp map.lisp form-suppressed.asd > list
 printf 'map.lisp 1:8 no-eval warning new eval-function-reference\n' >> accepted
+printf '%s\n' "$form_difference form-suppression" >> accepted
 run_diff 0
+expect_line "$form_difference form-suppression"
 expect_line 'map.lisp 1:8 no-eval warning new eval-function-reference'
 expect_line '  eval-function-reference 1'
+expect_line '  form-suppression 1'
 
 printf 'stale.lisp 1:0 no-eval warning old eval-variable-designator\n' >> accepted
 run_diff 1
@@ -87,8 +93,9 @@ expect_line 'files 0'
 
 printf '%s\n' '(asdf:defsystem "message"' \
     '  :perform (asdf:test-op (o c) (asdf::operate o c)))' > message.asd
-printf 'message.asd\n' > list
-run_diff 0
+printf '%s\n' message.asd form-suppressed.asd > list
+run_diff 1
+expect_line "$form_difference unclassified"
 expect_line 'message differences 1'
 
 printf '%s\n' ';; mallet:disable :no-eval' '(eval x)' \
