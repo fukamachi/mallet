@@ -11,7 +11,7 @@
 
 (defstruct client source (comments nil :type list))
 (defstruct read-problem start kind)
-(defstruct dispatch-token kind)
+(defstruct dispatch-token kind interpolation)
 
 (defvar *depth*)
 (defvar *children*)
@@ -94,6 +94,8 @@
     ((and (= end (1+ start)) (char= (char text start) #\.)) nil)
     (t (node:make-node (expression-kind value text start) source start end
                        :children children :feature-condition *feature-condition*
+                       :interpolation (when (dispatch-token-p value)
+                                        (dispatch-token-interpolation value))
                        :value (when (typep value '(or string number character)) value)))))
 
 (defmethod reader:read-maybe-nothing :around ((client client) stream eof-error-p eof-value)
@@ -185,29 +187,99 @@
   (declare (ignore stream char parameter))
   (make-dispatch-token :kind :dispatch))
 
-(defun interpolation-end (stream)
-  (loop with braces = 0
-        with quoted = nil
-        for char = (read-char stream)
-        do (case char
-             (#\\ (read-char stream))
-             (#\" (cond
-                     ((zerop braces) (return))
-                     (t (setf quoted (not quoted)))))
-             ((#\$ #\@)
-              (when (and (not quoted) (eql (peek-char nil stream nil) #\{))
-                (read-char stream)
-                (incf braces)))
-             (#\{ (when (and (plusp braces) (not quoted)) (incf braces)))
-             (#\} (when (and (plusp braces) (not quoted)) (decf braces))))))
+(defun paired-interpolation-delimiter (char)
+  (cdr (assoc char '((#\( . #\)) (#\{ . #\}) (#\< . #\>) (#\[ . #\])))))
+
+(defun read-interpolation-forms (stream open close)
+  (read-char stream)
+  (let ((start (file-position stream))
+        (*children* nil)
+        (reader:*readtable* (if (char= close #\))
+                                reader:*readtable*
+                                (readtable:copy-readtable reader:*readtable*))))
+    (unless (char= close #\))
+      (readtable:set-syntax-from-char close #\) reader:*readtable* reader:*readtable*))
+    (reader:read-delimited-list close stream t)
+    (list open start (1- (file-position stream)) (nreverse *children*))))
+
+(defun interpolation-opening (stream)
+  (let* ((first (read-char stream))
+         (regex-p (char-equal first #\r))
+         (open (if regex-p (read-char stream) first))
+         (extended-p (char-equal open #\x)))
+    (when extended-p
+      (setf open (read-char stream)))
+    (let ((paired-close (paired-interpolation-delimiter open)))
+      (unless (or paired-close (find open "\"'|#/"))
+        (error 'syntax-read-error :stream stream :kind :unknown-dispatch))
+      (values open paired-close (or regex-p (char= open #\/)) extended-p))))
+
+(defun interpolation-hole-close (stream regex-p)
+  (let ((open (peek-char nil stream nil)))
+    (when (and open (or (not regex-p) (char= open #\{)))
+      (paired-interpolation-delimiter open))))
+
+(defun interpolation-regex-state (state char)
+  (case state
+    ((nil) nil)
+    (:outside
+     (if (char= char #\[) :class-start :outside))
+    (:class-start
+     (if (char= char #\^) :negated-class-start :in-class))
+    (:negated-class-start :in-class)
+    (:in-class
+     (if (char= char #\]) :outside :in-class))))
+
+(defun interpolation-embedded-comment-p (stream close)
+  (when (and (char/= close #\#) (eql (peek-char nil stream nil) #\?))
+    (read-char stream)
+    (cond ((eql (peek-char nil stream nil) #\#) t)
+          (t (unread-char #\? stream) nil))))
+
+(defun skip-interpolation-regex-comment (stream close terminator)
+  (loop for next = (peek-char nil stream)
+        until (or (char= next close) (char= next terminator))
+        do (read-char stream)
+        finally
+           (cond ((char/= next close) (read-char stream))
+                 ((char= terminator #\))
+                  (read-char stream)
+                  (error 'syntax-read-error :stream stream :kind :incomplete-regex-comment)))))
 
 (defun read-interpolation (stream char parameter)
   (declare (ignore char parameter))
-  (unless (eql (peek-char nil stream nil) #\")
-    (error 'syntax-read-error :stream stream :kind :unknown-dispatch))
-  (read-char stream)
-  (interpolation-end stream)
-  (make-dispatch-token :kind :opaque))
+  (multiple-value-bind (open paired-close regex-p extended-p) (interpolation-opening stream)
+    (loop with close = (or paired-close open)
+          with depth = 0
+          with regex-state = (when regex-p :outside)
+          with quote-scopes = nil
+          with forms = nil
+          for current = (read-char stream)
+          do (setf regex-state (interpolation-regex-state regex-state current))
+             (when (and paired-close (char= current open))
+               (incf depth))
+             (cond
+               ((char= current close)
+                (when (zerop depth)
+                  (return (make-dispatch-token :kind :opaque :interpolation (nreverse forms))))
+                (decf depth))
+               ((char= current #\\)
+                (case (read-char stream)
+                  (#\c (unless (char= (peek-char nil stream) close)
+                         (read-char stream)))
+                  (#\Q (push regex-state quote-scopes))
+                  (#\E (when quote-scopes (setf regex-state (pop quote-scopes))))))
+               ((and (eq regex-state :outside) (null quote-scopes)
+                     (char= current #\() (interpolation-embedded-comment-p stream close))
+                (skip-interpolation-regex-comment stream close #\)))
+               ((and (eq regex-state :outside) (null quote-scopes)
+                     extended-p (char= current #\#))
+                (skip-interpolation-regex-comment stream close #\Newline))
+               ((find current "$@")
+                (let ((hole-close (interpolation-hole-close stream regex-p)))
+                  (when hole-close
+                    (push (read-interpolation-forms stream (peek-char nil stream) hole-close)
+                          forms))))))))
 
 (defun unpadded-vector-reader (macro-function)
   (lambda (stream char parameter)

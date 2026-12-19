@@ -1,0 +1,11 @@
+(defpackage #:label-example
+  (:local-nicknames (#:nick #:library))
+  (:import-from #:library #:value #:unreached))
+;                                 ^^^^^^^^^^^ unused-imported-symbols warning
+(in-package #:label-example)
+(list #(#1=(nick:f value)) '#1#)
+(quote #1=(a . #1#))
+(quote #1=#1#)
+(quote #2#)
+(list #(#3=(list unreached)))
+(quote #3#)

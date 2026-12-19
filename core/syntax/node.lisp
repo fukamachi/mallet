@@ -4,6 +4,7 @@
                     (#:trivia #:mallet/core/syntax/trivia))
   (:export #:node #:make-node #:make-tree #:node-kind #:node-start #:node-end #:node-parent
            #:node-children #:node-text #:node-prefix #:node-marker #:node-name #:node-value
+           #:map-interpolation-forms #:map-interpolation-tokens
            #:tree-comments #:node-comment-placement #:node-comment-attachment
            #:node-prefix-end #:node-close-start #:node-start-column #:node-text-before
            #:node-text-before-close #:node-feature-condition #:dotted-list-dot #:tree-comment-ends))
@@ -17,6 +18,7 @@
   (parent nil :type (or null node))
   (feature-condition nil)
   (children nil :type list :read-only t)
+  (interpolation nil :type list :read-only t)
   (source nil :read-only t)
   (prefix nil :type (or null string) :read-only t)
   (marker nil :type (or null keyword (integer 1)) :read-only t)
@@ -44,11 +46,11 @@
      (when (or children (eq kind :vector))
        (1+ (position-if-not #'digit-char-p text :start (1+ start) :end end))))))
 
-(defun make-node (kind source start end &key children prefix marker name value feature-condition)
+(defun make-node (kind source start end &key children prefix marker name value feature-condition interpolation)
   (let* ((text (text:source-text source))
          (opening-end (opening-end kind text start end children))
          (node (%make-node :kind kind :source source :start start :end end
-                           :children children :prefix prefix :marker marker
+                           :children children :interpolation interpolation :prefix prefix :marker marker
                            :name name :value value :prefix-end opening-end
                            :feature-condition feature-condition
                            :close-start (when (member kind '(:list :vector)) (1- end))
@@ -104,6 +106,46 @@
 
 (defun node-text (node)
   (subseq (text:source-text (node-source node)) (node-start node) (node-end node)))
+
+(defun map-interpolation-forms (function node)
+  (when (eq (node-kind node) :opaque)
+    (dolist (group (node-interpolation node))
+      (destructuring-bind (delimiter start end forms) group
+        (funcall function delimiter start end forms)))))
+
+(defun interpolation-token-char-p (char)
+  (not (find char '(#\Space #\Tab #\Newline #\Return #\( #\) #\{ #\}
+                    #\" #\' #\` #\, #\; #\\))))
+
+(defun skip-interpolation-string (text start end)
+  (loop for index from (1+ start) below end
+        do (case (char text index)
+             (#\\ (incf index))
+             (#\" (return (1+ index))))
+        finally (return end)))
+
+(defun map-interpolation-tokens (function node)
+  (let* ((text (text:source-text (node-source node)))
+         (start (node-start node))
+         (double-quoted-p (and (node-interpolation node)
+                               (string= "#?\"" text :start2 start :end2 (+ start 3)))))
+    (map-interpolation-forms
+     (lambda (delimiter start end forms)
+       (declare (ignore forms))
+       (when (or (char= delimiter #\{) (not double-quoted-p))
+         (loop for index = start then next
+               while (< index end)
+               for current = (char text index)
+               for token-p = (interpolation-token-char-p current)
+               for next = (cond
+                            (token-p
+                             (or (position-if-not #'interpolation-token-char-p text
+                                                  :start index :end end)
+                                 end))
+                            ((char= current #\") (skip-interpolation-string text index end))
+                            (t (1+ index)))
+               when token-p do (funcall function text index next))))
+     node)))
 
 (defun node-start-column (node)
   (nth-value 1 (text:offset-line-column (node-source node) (node-start node))))

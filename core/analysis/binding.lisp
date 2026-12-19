@@ -265,48 +265,19 @@
                               (find-binding variable environment))))
             (when binding (setf (binding-declaration binding) kind))))))))
 
-(defun interpolation-token-char-p (char)
-  (not (find char '(#\Space #\Tab #\Newline #\Return #\( #\) #\{ #\}
-                    #\" #\' #\` #\, #\; #\\))))
-
-(defun skip-interpolation-string (text start)
-  (loop for index from (1+ start) below (length text)
-        do (case (char text index)
-             (#\\ (incf index))
-             (#\" (return (1+ index))))
-        finally (return (length text))))
-
 (defun note-interpolation-references (node environment)
-  (let ((text (node:node-text node)))
-    (when (and (<= 3 (length text)) (string= text "#?\"" :end1 3))
-      (loop for start from 3 below (1- (length text))
-            for char = (char text start)
-            do (cond
-                 ((char= char #\\) (incf start))
-                 ((and (find char "$@") (char= (char text (1+ start)) #\{))
-                  (incf start 2)
-                  (loop with depth = 1
-                        while (and (plusp depth) (< start (length text)))
-                        for current = (char text start)
-                        do (cond
-                             ((char= current #\") (setf start (skip-interpolation-string text start)))
-                             ((char= current #\{) (incf depth) (incf start))
-                             ((char= current #\}) (decf depth) (incf start))
-                             ((interpolation-token-char-p current)
-                              (let* ((end (position-if-not #'interpolation-token-char-p text :start start))
-                                     (separator (position #\: text :start start :end end :from-end t))
-                                     (binding
-                                       (find-if (lambda (entry)
-                                                  (and (not (function-binding-p entry))
-                                                       (string-equal
-                                                        (node:node-name (binding-node entry))
-                                                        text :start2 (if separator (1+ separator) start)
-                                                             :end2 end)))
-                                                environment)))
-                                (when binding (push node (binding-references binding)))
-                                (setf start (or end (length text)))))
-                             (t (incf start))))
-                  (decf start)))))))
+  (node:map-interpolation-tokens
+   (lambda (text start end)
+     (let* ((separator (position #\: text :start start :end end :from-end t))
+            (binding (find-if
+                      (lambda (entry)
+                        (and (not (function-binding-p entry))
+                             (string-equal (node:node-name (binding-node entry))
+                                           text :start2 (if separator (1+ separator) start)
+                                                :end2 end)))
+                      environment)))
+       (when binding (push node (binding-references binding)))))
+   node))
 
 (defun active-feature-condition-p (condition)
   (when (consp condition)
