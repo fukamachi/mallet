@@ -1,0 +1,10 @@
+ (defpackage #:skipped-list-1
+;^^^^^^^^^^^^^^^^^^^^^^^^^^^^ missing-package-docstring info
+  (:use #:cl #:extra)
+;            ^ no-package-use warning
+  (:import-from #:external #:x)
+  #-(and) (:export ...)
+  (:export #:x))
+(in-package #:skipped-list-1)
+ (cl:eval x)
+;^^^^^^^^^^^ no-eval warning

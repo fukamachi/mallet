@@ -1,0 +1,5 @@
+ (defpackage #:example
+;^^^^^^^^^^^^^^^^^^^^^ missing-package-docstring info
+  #+(or) a:b:c
+  (:export #:x))
+(in-package #:example)

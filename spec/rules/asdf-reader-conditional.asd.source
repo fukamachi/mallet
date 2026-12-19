@@ -9,3 +9,7 @@
                #| #+comment |#)
   :around-compile (lambda (fn) #+sbcl (funcall fn))
   :perform (test-op (o c) #-sbcl (values)))
+(defsystem "asdf-reader-conditional/reader-gap"
+  :options ((:encoding :utf-8 . #-asdf3.1 () #+asdf3.1 (:b c))))
+;                               ^^ asdf-reader-conditional info: Reader conditional #- found in defsystem; use :if-feature or (:feature ...) instead
+;                                            ^^ asdf-reader-conditional info: Reader conditional #+ found in defsystem; use :if-feature or (:feature ...) instead

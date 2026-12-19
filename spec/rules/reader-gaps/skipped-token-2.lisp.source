@@ -1,0 +1,10 @@
+ (defpackage #:skipped-token-2
+;^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ missing-package-docstring info
+  (:use #:cl #:extra)
+;            ^ no-package-use warning
+  (:import-from #:external #:x)
+  #-sbcl ..
+  (:export #:x))
+(in-package #:skipped-token-2)
+ (cl:eval x)
+;^^^^^^^^^^^ no-eval warning

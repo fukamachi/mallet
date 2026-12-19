@@ -19,6 +19,8 @@
 (defvar *node-start*)
 (defvar *problems*)
 (defvar *feature-condition*)
+(defvar *allow-skipped-token*)
+(defvar *conditional-tail*)
 
 (defconstant +max-depth+ 128)
 
@@ -29,6 +31,14 @@
 (defmethod reader:interpret-symbol ((client client) stream package name internp)
   (declare (ignore stream internp))
   (feature:make-symbol-token package name))
+
+(defmethod reader:interpret-token :around ((client client) stream token escape-ranges)
+  (declare (ignore stream token escape-ranges))
+  (if *allow-skipped-token*
+      (handler-case (call-next-method)
+        (reader-error ()
+          (make-dispatch-token :kind :opaque)))
+      (call-next-method)))
 
 (defmethod reader:find-character ((client client) (designator string))
   (or (call-next-method)
@@ -98,8 +108,11 @@
     (multiple-value-bind (value status children)
         (let ((*node-start* start)
               (*depth* (1+ *depth*))
+              (*conditional-tail* nil)
               (*children* nil))
           (multiple-value-bind (value status) (call-next-method)
+            (when (and *conditional-tail* (not (eq *conditional-tail* (first *children*))))
+              (error 'syntax-read-error :stream stream :kind :multiple-objects-following-consing-dot))
             (values value status (nreverse *children*))))
       (when (eq status :object)
         (let ((node (expression-node source (text:source-text source)
@@ -145,7 +158,12 @@
       (let ((condition (feature:expression-condition (reader:read stream t nil t))))
         (unless condition
           (record-problem *node-start* :invalid-feature-expression))
-        (let ((*feature-condition* (feature:guard-condition *feature-condition* condition (char= char #\-))))
+        (let* ((negative-p (char= char #\-))
+               (*feature-condition* (feature:guard-condition *feature-condition* condition negative-p))
+               (*allow-skipped-token*
+                 (or *allow-skipped-token*
+                     (and condition
+                          (or negative-p (not (feature:condition-possible-p *feature-condition*)))))))
           (reader:read stream t nil t))
         (make-dispatch-token :kind :feature))
     ;; mallet:suppress double-colon-access -- Eclector signals this private delimiter condition
@@ -230,6 +248,18 @@
       (push (node:make-node :opaque source start end) nodes))
     nodes))
 
+(defun conditional-tail-guard (node)
+  (when (and node (eq (node:node-kind node) :feature))
+    (let ((operand (second (node:node-children node))))
+      (when operand (node:node-feature-condition operand)))))
+
+(defun recover-conditional-tail (condition)
+  (let ((right (conditional-tail-guard (first *children*)))
+        (left (conditional-tail-guard (second *children*))))
+    (when (and left right (not (feature:condition-possible-p (list :and left right))))
+      (setf *conditional-tail* (first *children*))
+      (reader:recover condition))))
+
 (defun read-next (stream client)
   (let ((*form-start* (file-position stream))
         (*children* nil)
@@ -241,7 +271,7 @@
              (unreadable-nodes (client-source client) *form-start*
                                (file-position stream) (client-comments client))))
       (handler-case
-          (progn
+          (handler-bind ((reader:multiple-objects-following-consing-dot #'recover-conditional-tail))
             (reader:read-preserving-whitespace stream nil nil)
             *children*)
         (syntax-read-error (condition)
@@ -264,6 +294,7 @@
          (*read-eval* nil)
          (*read-suppress* nil)
          (*feature-condition* nil)
+         (*allow-skipped-token* nil)
          (nodes nil)
          (*problems* nil))
     (with-input-from-string (stream text)
