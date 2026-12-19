@@ -40,6 +40,10 @@ command make                                  # Build standalone executable
 
 The core spec case run has a 10-second wall-time budget after the systems are loaded.
 
+`tests/` tests the old engine (`src/`) and holds the CLI shell tests. `spec/` tests the new core (`core/`).
+In `spec/`, use data files for rule and syntax cases that take source and produce diagnostics.
+Use `deftest` for other behavior.
+
 ## ASDF Gotcha
 
 Module names must be unique. When a file and directory share a name, use `:pathname`:

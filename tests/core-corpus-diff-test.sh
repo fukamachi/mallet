@@ -93,6 +93,11 @@ expect_line 'files 0'
 
 printf '%s\n' '(asdf:defsystem "message"' \
     '  :perform (asdf:test-op (o c) (asdf::operate o c)))' > message.asd
+printf '%s\n' message.asd > list
+run_diff 1
+expect_line 'message.asd 2:32 asdf-operate-in-perform warning message unclassified'
+expect_line 'message differences 1'
+
 printf '%s\n' message.asd form-suppressed.asd > list
 run_diff 1
 expect_line "$form_difference unclassified"
