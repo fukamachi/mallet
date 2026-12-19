@@ -218,13 +218,14 @@
                                                                   "core/syntax/feature"))
    (:file "core/analysis/layout" :depends-on ("core/syntax/node" "core/analysis/cl-shapes"))
    (:file "core/analysis/region" :depends-on ("core/analysis/cl-shapes"))
+   (:file "core/analysis/binding" :depends-on ("core/analysis/region"))
    (:file "core/analysis/lambda-list" :depends-on ("core/analysis/region"))
    (:file "core/analysis/function-reference" :depends-on ("core/analysis/region"))
    (:file "core/rule/pattern" :depends-on ("core/syntax/reader" "core/analysis/symbol-resolve"))
    (:file "core/rule/match" :depends-on ("core/rule/pattern" "core/analysis/region"))
    (:file "core/rule/template" :depends-on ("core/rule/pattern" "core/syntax/trivia"))
    (:file "core/rule/rule" :depends-on ("core/rule/match" "core/analysis/function-reference"
-                                      "core/analysis/lambda-list" "core/analysis/region"
+                                      "core/analysis/lambda-list" "core/analysis/binding" "core/analysis/region"
                                       "core/syntax/reader" "core/rule/template"
                                       "core/source/text" "core/analysis/symbol-use"))
    (:file "core/rule/api" :depends-on ("core/rule/rule"))
@@ -235,7 +236,14 @@
    (:file "core/rules/text" :depends-on ("core/rule/api"))
    (:file "core/rules/package" :depends-on ("core/rule/api"))
    (:file "core/rules/asdf" :depends-on ("core/rule/api"))
-   (:module "core/rules" :depends-on ("core/rules/text" "core/rules/package" "core/rules/asdf")
+   (:file "core/rules/form-walk" :depends-on ("core/rule/api"))
+   (:file "core/rules/naming" :depends-on ("core/rules/form-walk"))
+   (:file "core/rules/coalton" :depends-on ("core/rules/form-walk"))
+   (:file "core/rules/error-usage" :depends-on ("core/rules/form-walk"))
+   (:file "core/rules/interned-package-symbol" :depends-on ("core/rules/form-walk"))
+   (:module "core/rules" :depends-on ("core/rules/text" "core/rules/package" "core/rules/asdf"
+                                    "core/rules/naming" "core/rules/coalton"
+                                    "core/rules/error-usage" "core/rules/interned-package-symbol")
     :components
     ((:file "preset")
      (:static-file "no-eval.mallet.lisp")
@@ -249,7 +257,8 @@
      (:static-file "missing-otherwise.mallet.lisp")
      (:static-file "wrong-otherwise.mallet.lisp")
      (:static-file "mixed-optional-and-key.mallet.lisp")
-     (:static-file "no-allow-other-keys.mallet.lisp"))
+     (:static-file "no-allow-other-keys.mallet.lisp")
+     (:static-file "unused-local-functions.mallet.lisp"))
     :perform (load-op :after (operation component)
                (declare (ignore operation))
                (symbol-call :mallet/core/rules/preset :load-built-in-rules

@@ -15,7 +15,10 @@
                     (#:text-format #:mallet/core/app/text-format)
                     (#:rule-spec #:mallet/spec/rule)
                     (#:preset #:mallet/core/rules/preset)
-                    (#:lambdas #:mallet/core/analysis/lambda-list)))
+                    (#:lambdas #:mallet/core/analysis/lambda-list)
+                    (#:bindings #:mallet/core/analysis/binding)
+                    (#:resolve #:mallet/core/analysis/symbol-resolve)
+                    (#:region #:mallet/core/analysis/region)))
 (in-package #:mallet/spec/rules)
 
 (defun check-built-in-source (source path rules &key (compare-message t))
@@ -46,7 +49,8 @@
                              rules)))
         (check-built-in-source (uiop:read-file-string file) path case-rules
                                :compare-message (not (member path
-                                                             '("form-suppression" "lambda-lists" "loop-pattern")
+                                                             '("form-suppression" "lambda-lists" "loop-pattern"
+                                                               "unused-local-functions")
                                                              :test #'string=)))))))
 
 (deftest asdf-pattern-rule-lookup
@@ -68,6 +72,32 @@
     (do-file-cases (file directory (merge-pathnames "*.source" directory))
       (check-built-in-source (uiop:read-file-string file) (pathname-name file) rules
                              :compare-message nil))))
+
+(defparameter *pattern-parity-rules*
+  '(("coalton-missing-to-boolean" :correctness :warning)
+    ("coalton-missing-declare" :practice :warning)
+    ("error-without-custom-condition" :practice :warning "error-with-string-only")
+    ("special-variable-naming" :style :info)
+    ("constant-naming" :style :info)
+    ("defpackage-interned-symbol" :style :info "interned-package-symbol")))
+
+(deftest pattern-parity-cases
+  (let ((rules (mapcan #'preset:find-built-in-rules (mapcar #'first *pattern-parity-rules*)))
+        (directory (asdf:system-relative-pathname "mallet/spec" "spec/rules/pattern-parity/")))
+    (do-file-cases (file directory (merge-pathnames "*.source" directory))
+      (check-built-in-source (uiop:read-file-string file) (pathname-name file) rules))))
+
+(deftest pattern-parity-lookup
+  (dolist (entry *pattern-parity-rules*)
+    (destructuring-bind (name category severity &optional alias) entry
+      (let ((rules (preset:find-built-in-rules name)))
+        (ok (= 1 (length rules)) name)
+        (dolist (rule rules)
+          (ok (eq category (rule:rule-category rule)))
+          (ok (eq severity (rule:rule-severity rule))))
+        (when alias
+          (ok (equal (list rules t)
+                     (multiple-value-list (preset:find-built-in-rules alias)))))))))
 
 (defun check-package-rule-parity (directory rules diagnostic-count)
   (let (status
@@ -250,7 +280,7 @@
   '("no-eval" "runtime-intern" "runtime-unintern" "no-ignore-errors"
     "asdf-operate-in-perform" "missing-else" "progn-in-conditional"
     "redundant-progn" "missing-otherwise" "wrong-otherwise"
-    "mixed-optional-and-key" "no-allow-other-keys"))
+    "mixed-optional-and-key" "no-allow-other-keys" "unused-local-functions"))
 
 (deftest built-in-rule-files
   (let ((directory (asdf:system-relative-pathname "mallet/core" "core/rules/")))
@@ -288,6 +318,61 @@
              (ok (= (if (eq rules other) 0 (length rules))
                     (length (lint:lint source "lambda-list.lisp" rules))))
              (ok (= (if (eq rules other) 0 1) builds))))
+      (setf (fdefinition builder) build-table))))
+
+(deftest binding-table-scopes
+  (dolist (case '(("(let ((a 1)))" ("A" 0))
+                  ("(let* ((a 1) (b a)))" ("A" 1) ("B" 0))
+                  ("(let ((a 1)) (#+sbcl let #-sbcl let* ((x 'a)) nil))" ("A" 1))
+                  ("(let* ((a 1) (#+sbcl b #-sbcl c a) (d a)))" ("A" 2) ("D" 0))
+                  ("(lambda (a &optional (#+sbcl b #-sbcl c a)) nil)" ("A" 1))
+                  ("(do ((a 1)) (#+sbcl t #-sbcl nil a))" ("A" 1))
+                  ("(loop for a in xs for b of-type (#+sbcl integer #-sbcl number a) from 1 collect b)"
+                   ("A" 1) ("B" 1))))
+    (destructuring-bind (text &rest expected) case
+      (let* ((tree (reader:read-source text))
+             (resolver (resolve:make-resolver tree "CL-USER"))
+             (analysis (region:analyze-regions tree resolver :common-lisp))
+             (table (bindings:build-table tree resolver analysis)))
+        (ok (equal expected
+                   (sort (loop for node being the hash-keys of table using (hash-value binding)
+                               collect (list (node:node-name node)
+                                             (length (bindings:binding-references binding))))
+                         #'string< :key #'first)))))))
+
+(mallet/rule:define-rule unused-function-probe
+  (:binding :unused-local-function)
+  (:when (string= "ONLY" (mallet/rule:node-name ?binding)))
+  (:message "?function")
+  (:severity :warning))
+
+(deftest binding-table-built-on-demand
+  (let* ((builder 'bindings:build-table)
+         (build-table (fdefinition builder))
+         (unused (preset:find-built-in-rules "unused-local-functions"))
+         (other (preset:find-built-in-rules "missing-else"))
+         (source "(flet ((only () 1) (other () 2)) nil)")
+         (builds 0))
+    (unwind-protect
+         (progn
+           (setf (fdefinition builder)
+                 (lambda (tree resolver analysis)
+                   (incf builds)
+                   (funcall build-table tree resolver analysis)))
+           (ok (null (lint:lint source "binding.lisp" other)))
+           (ok (zerop builds))
+           (let ((diagnostics (lint:lint source "binding.lisp" (cons unused-function-probe unused))))
+             (ok (= 1 builds))
+             (ok (equal '(("unused-function-probe" 8 12)
+                          ("unused-local-functions" 8 12)
+                          ("unused-local-functions" 20 25))
+                        (loop for diagnostic in diagnostics
+                              collect (list (rule:diagnostic-rule-name diagnostic)
+                                            (rule:diagnostic-start diagnostic)
+                                            (rule:diagnostic-end diagnostic)))))
+             (let ((probe (find "unused-function-probe" diagnostics
+                                :key #'rule:diagnostic-rule-name :test #'string=)))
+               (ok (and probe (string= "only" (diagnostic-message probe)))))))
       (setf (fdefinition builder) build-table))))
 
 (defun embedded-built-in-rule-p (text)
@@ -456,7 +541,8 @@
                    ("line-length" :format :info)
                    ("consecutive-blank-lines" :format :info)
                    ("mixed-optional-and-key" :correctness :error)
-                   ("no-allow-other-keys" :practice :warning)))
+                   ("no-allow-other-keys" :practice :warning)
+                   ("unused-local-functions" :cleanliness :warning)))
     (destructuring-bind (name category severity &optional alias) entry
       (multiple-value-bind (instances alias-p) (preset:find-built-in-rules name)
         (let ((expected (if (member name *text-rule-names* :test #'string=)

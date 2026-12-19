@@ -1,0 +1,14 @@
+(defun fail ()
+  (error "failure")
+; ^^^^^^^^^^^^^^^^^ error-without-custom-condition warning: Define a custom condition type instead of using (error "string") or a built-in CL condition
+  (cl:error 'simple-error)
+; ^^^^^^^^^^^^^^^^^^^^^^^^ error-without-custom-condition warning: Define a custom condition type instead of using (error "string") or a built-in CL condition
+  (error "failure: details")
+  (error 'custom-error)
+  (log:error "failure")
+  '(error "failure"))
+(coalton-toplevel
+  (error "Coalton code")
+  (lisp Unit ()
+    (error "Lisp body")))
+;   ^^^^^^^^^^^^^^^^^^^ error-without-custom-condition warning: Define a custom condition type instead of using (error "string") or a built-in CL condition

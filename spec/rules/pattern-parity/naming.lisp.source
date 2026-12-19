@@ -1,0 +1,14 @@
+(defvar Loose 1)
+;       ^^^^^ special-variable-naming info: Special variable 'Loose' should be named *Loose*
+(defparameter +legacy+ 1)
+(sb-ext:defglobal *ready* t)
+(defconstant Limit 2)
+;            ^^^^^ constant-naming info: Constant 'Limit' should be named +Limit+
+(alexandria:define-constant +limit+ 2)
+  (progn
+; ^^^^^^ constant-naming info: Constant 'nested' should be named +nested+
+; ^^^^^^ special-variable-naming info: Special variable 'nested' should be named *nested*
+  (defvar nested 1)
+  (defconstant nested 2))
+(progn '(defvar quoted 1))
+'(defconstant quoted 1)
