@@ -105,10 +105,8 @@ HEAD-COUNT defaults to the number of distinguished arguments in INDENT-SPEC."
                   (cdr (assoc package learned :test #'equal)))
               (when (equal package "COMMON-LISP") name)))))
 
-(defun macro-shape-cl-symbol-p (resolver node name)
-  (and node
-       (eq :yes (resolve:names-symbol-p resolver node '("COMMON-LISP") name
-                                       :uiop-cl-inheritance-p t))))
+(defun cl-head-p (resolver node name)
+  (and node (eq :yes (resolve:names-symbol-p resolver node '("COMMON-LISP") name))))
 
 (defun macro-body-count (parameters resolver)
   (loop with count = 0
@@ -116,7 +114,7 @@ HEAD-COUNT defaults to the number of distinguished arguments in INDENT-SPEC."
         with skip-p = nil
         for parameter in parameters
         for name = (node:node-name parameter)
-        for marker = (and name (macro-shape-cl-symbol-p resolver parameter name) name)
+        for marker = (and name (cl-head-p resolver parameter name) name)
         do (cond
              (skip-p (setf skip-p nil))
              ((member marker '("&WHOLE" "&ENVIRONMENT") :test #'equal) (setf skip-p t))
@@ -151,9 +149,6 @@ HEAD-COUNT defaults to the number of distinguished arguments in INDENT-SPEC."
                  (feature:condition-possible-p (node:node-feature-condition list-node)))
         (visit (node:node-children list-node) (node:node-feature-condition list-node) nil)))
     counts))
-
-(defun cl-head-p (resolver node name)
-  (and node (eq :yes (resolve:names-symbol-p resolver node '("COMMON-LISP") name))))
 
 (defun loop-roles (arguments)
   (let ((remaining arguments)
@@ -242,7 +237,7 @@ HEAD-COUNT defaults to the number of distinguished arguments in INDENT-SPEC."
                  (:list
                   (cond
                     ((plusp depth) (visit-children children depth))
-                    ((macro-shape-cl-symbol-p resolver (first children) "QUOTE"))
+                    ((cl-head-p resolver (first children) "QUOTE"))
                     ((cl-head-p resolver (first children) "LOOP")
                      (let* ((arguments (rest children))
                             (prefix (loop for argument in arguments
@@ -253,7 +248,7 @@ HEAD-COUNT defaults to the number of distinguished arguments in INDENT-SPEC."
                              unless (eq :data (first roles))
                                do (visit argument depth))))
                     (t
-                     (when (macro-shape-cl-symbol-p resolver (first children) "DEFMACRO")
+                     (when (cl-head-p resolver (first children) "DEFMACRO")
                        (record-shape children))
                      (visit-children children depth))))
                  (:backquote (visit-children children (1+ depth)))

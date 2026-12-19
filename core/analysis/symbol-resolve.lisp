@@ -40,6 +40,10 @@
 (defun common-lisp-p (name)
   (member name '("COMMON-LISP" "CL") :test #'equal))
 
+(defun cl-export-package-p (name)
+  (or (common-lisp-p name)
+      (member name '("UIOP/COMMON-LISP" "UIOP/CL") :test #'equal)))
+
 (defun canonical-package-name (name)
   (check-type name string)
   (cond
@@ -153,21 +157,24 @@
       ((and (null (rest matches)) (first matches)) (first matches)))))
 
 (defun qualified-answer (prefix targets name)
-  (if (and (target-package-p prefix targets)
-           (or (not (common-lisp-p prefix)) (gethash name *common-lisp-externals*)))
+  (if (if (cl-export-package-p prefix)
+          (and (some #'cl-export-package-p targets) (gethash name *common-lisp-externals*))
+          (target-package-p prefix targets))
       :yes
       :unknown))
 
-(defun inherited-answer (uses targets name)
+(defun inherited-answer (resolver uses targets name)
   (let ((standard-p (gethash name *common-lisp-externals*)))
     (cond
-      ((null uses) (if (some #'common-lisp-p targets) :no :unknown))
+      ((null uses) (if (some #'cl-export-package-p targets) :no :unknown))
+      ((and standard-p (some #'cl-export-package-p targets)
+            (common-lisp-p (used-package-origin resolver name nil uses nil nil)))
+       :yes)
       ((some (lambda (package)
-               (and (target-package-p package targets)
-                    (cond
-                      ((common-lisp-p package) standard-p)
-                      ((not standard-p) t)
-                      ((equal package "COALTON") (coalton-common-lisp-export-p name)))))
+               (and (not (cl-export-package-p package))
+                    (target-package-p package targets)
+                    (or (not standard-p)
+                        (and (equal package "COALTON") (coalton-common-lisp-export-p name)))))
              uses)
        :yes)
       (t :unknown))))
@@ -175,7 +182,7 @@
 (defun undecided-entry-p (entry)
   (or (guarded-p entry) (null (designator entry))))
 
-(defun package-option-effect (kind uiop-cl-inheritance-p layout-p)
+(defun package-option-effect (kind uiop-p)
   (cond
     ((equal kind "USE") :use)
     ((equal kind "SHADOW") :shadow)
@@ -183,18 +190,17 @@
     ((null kind) :unsupported)
     ((member kind '("MIX" "REEXPORT" "USE-REEXPORT" "MIX-REEXPORT" "RECYCLE") :test #'equal)
      (cond
-       ((not uiop-cl-inheritance-p) :unsupported)
+       ((not uiop-p) :unsupported)
        ((equal kind "USE-REEXPORT") :use)
        ((equal kind "MIX") :mix)
-       ((equal kind "MIX-REEXPORT") :mix-reexport)
-       ((and layout-p (equal kind "REEXPORT")) :reexport)))))
+       ((equal kind "MIX-REEXPORT") :mix-reexport)))))
 
-(defun unqualified-option (option name &optional uiop-cl-inheritance-p layout-p)
+(defun unqualified-option (option name uiop-p)
   (let* ((parts (option-parts (operand option)))
          (head (first parts))
          (kind (option-name (operand head)))
          (entries (rest parts))
-         (effect (package-option-effect kind uiop-cl-inheritance-p layout-p))
+         (effect (package-option-effect kind uiop-p))
          (relevant (case effect
                      ((:shadow :import)
                       (remove-if (lambda (entry)
@@ -202,11 +208,14 @@
                                      (and candidate (not (equal candidate name)))))
                                  (if (eq effect :import) (rest entries) entries))))))
     (cond
-      ((and layout-p (member effect '(:use :mix :mix-reexport :reexport)))
-       (if (or (guarded-p option) (guarded-p head) (some #'undecided-entry-p entries))
-           (values effect nil t)
-           (values effect (mapcar #'designator entries))))
-      ((member effect '(:use :mix :mix-reexport))
+      ((member effect '(:mix :mix-reexport))
+       (values effect
+               (if (or (guarded-p option) (guarded-p head))
+                   (list nil)
+                   (mapcar (lambda (entry)
+                             (unless (undecided-entry-p entry) (designator entry)))
+                           entries))))
+      ((eq effect :use)
        (cond
          ((some (lambda (entry) (null (designator (operand entry)))) entries)
           (values :unknown effect))
@@ -214,9 +223,7 @@
           (values effect nil t))
          (t
           (values effect (mapcar #'designator (remove-if #'guarded-p entries))
-                  (if (eq effect :use)
-                      (some #'guarded-p entries)
-                      (guarded-p (first entries)))))))
+                  (some #'guarded-p entries)))))
       ((and (member effect '(:shadow :import)) (null relevant)) nil)
       ((and (member effect '(:shadow :import))
             (or (guarded-p option) (guarded-p head) (some #'undecided-entry-p relevant)
@@ -225,39 +232,25 @@
       (t (values effect (mapcar #'designator entries))))))
 
 (defun imported-answer (imports targets name)
-  (if (every (lambda (package)
-               (and (target-package-p package targets)
-                    (or (not (common-lisp-p package)) (gethash name *common-lisp-externals*))))
-             imports)
+  (if (every (lambda (package) (eq (qualified-answer package targets name) :yes)) imports)
       :yes
       :unknown))
 
-(defun package-inheritance-answer (uses first-mixed-package default-use-p guarded-use-p targets name)
-  (cond
-    ;; UIOP/PACKAGE:ENSURE-PACKAGE processes mix via ENSURE-MIX before ordinary uses.
-    ;; The first mixed exporter can shadow even a symbol explicitly inherited from CL.
-    ((common-lisp-p first-mixed-package)
-     (inherited-answer (list first-mixed-package) targets name))
-    (first-mixed-package :unknown)
-    (t
-     (let ((answer (inherited-answer (if default-use-p '("CL") uses) targets name)))
-       (if (and guarded-use-p (eq answer :no)) :unknown answer)))))
-
-(defun unqualified-answer (definition current targets name uiop-cl-inheritance-p)
+(defun unqualified-answer (resolver definition current targets name)
   (unless definition
     (return-from unqualified-answer
-      (inherited-answer (if (equal current "ASDF-USER") '("CL" "ASDF" "UIOP") '("CL"))
+      (inherited-answer resolver
+                        (if (equal current "ASDF-USER") '("CL" "ASDF" "UIOP") '("CL"))
                         targets name)))
   (let ((uses nil)
         (explicit-use-p nil)
         (guarded-use-p nil)
-        (first-mixed-package nil)
+        (mixes nil)
         (shadowed-p nil)
         (imports nil))
     (dolist (option (package-definition-options definition))
       (multiple-value-bind (effect entries guarded-p)
-          (unqualified-option option name
-                              (and uiop-cl-inheritance-p (package-definition-uiop-p definition)))
+          (unqualified-option option name (package-definition-uiop-p definition))
         (case effect
           (:use
            (setf explicit-use-p t)
@@ -265,8 +258,7 @@
            (dolist (entry entries) (push entry uses)))
           ((:mix :mix-reexport)
            (when (eq effect :mix-reexport) (setf explicit-use-p t))
-           (unless first-mixed-package
-             (setf first-mixed-package (if guarded-p :unknown (first entries)))))
+           (setf mixes (revappend entries mixes)))
           (:shadow (setf shadowed-p t))
           (:import (push (first entries) imports))
           ((:unknown :unsupported) (return-from unqualified-answer :unknown)))))
@@ -274,10 +266,15 @@
       ((and imports shadowed-p) :unknown)
       (imports (imported-answer imports targets name))
       (shadowed-p :no)
-      ((or first-mixed-package explicit-use-p (package-definition-uiop-p definition))
-       (package-inheritance-answer uses first-mixed-package (not explicit-use-p) guarded-use-p
-                                   targets name))
-      (t :unknown))))
+      (t
+       (multiple-value-bind (origin handled-p)
+           (mixed-package-origin resolver name (nreverse mixes) nil (list current))
+         (when handled-p
+           (return-from unqualified-answer (qualified-answer origin targets name))))
+       (if (or explicit-use-p (package-definition-uiop-p definition))
+           (let ((answer (inherited-answer resolver (if explicit-use-p uses '("CL")) targets name)))
+             (if (and guarded-use-p (eq answer :no)) :unknown answer))
+           :unknown)))))
 
 (defun contextual-package-name (name definitions ambiguous-p)
   (unless ambiguous-p
@@ -290,22 +287,35 @@
           (pushnew name targets :test #'equal)))
       (when (null (rest targets)) target))))
 
-(defun unqualified-operator (name definition)
-  (let ((answer (if (equal name "DEFINE-PACKAGE") :unknown :yes)))
+(defun unqualified-operator (resolver name definition)
+  (let ((answer (if (equal name "DEFINE-PACKAGE") :unknown :yes))
+        (mixes nil)
+        (imported-p nil))
     (when definition
       (dolist (option (package-definition-options definition))
-        (multiple-value-bind (effect entries) (unqualified-option option name)
+        (multiple-value-bind (effect entries)
+            (unqualified-option option name (package-definition-uiop-p definition))
           (case effect
+            ((:mix :mix-reexport) (setf mixes (revappend entries mixes)))
             (:shadow (setf answer :no))
             (:import
-             (unless (and (not (equal name "DEFINE-PACKAGE")) (common-lisp-p (first entries)))
-               (return-from unqualified-operator :unknown)))
+             (unless (and (not (equal name "DEFINE-PACKAGE")) (cl-export-package-p (first entries)))
+               (return-from unqualified-operator :unknown))
+             (setf imported-p t))
             (:unknown
              (unless (eq entries :use)
                (return-from unqualified-operator :unknown)))))))
+    (when (and mixes (eq answer :yes) (not imported-p))
+      (multiple-value-bind (origin handled-p)
+          (mixed-package-origin resolver name (nreverse mixes) nil nil)
+        (when handled-p
+          (return-from unqualified-operator
+            (cond ((null origin) :unknown)
+                  ((common-lisp-p origin) :yes)
+                  (t :no))))))
     answer))
 
-(defun package-operator (head name definitions ambiguous-p)
+(defun package-operator (resolver head name definitions ambiguous-p)
   (let ((prefix (symbol-prefix head)))
     (cond
       (prefix
@@ -314,15 +324,17 @@
            ((null package) :unknown)
            ((if (equal name "DEFINE-PACKAGE")
                 (member package '("UIOP" "UIOP/PACKAGE" "UIOP/DRIVER") :test #'equal)
-                (common-lisp-p package))
+                (cl-export-package-p package))
             :yes)
            (t :foreign))))
       (ambiguous-p :unknown)
       (t
        (let* ((fallback (if (equal name "DEFINE-PACKAGE") :unknown :yes))
-              (answer (if definitions (unqualified-operator name (first definitions)) fallback)))
+              (answer (if definitions
+                          (unqualified-operator resolver name (first definitions))
+                          fallback)))
          (if (every (lambda (definition)
-                      (and (eq answer (unqualified-operator name definition))
+                      (and (eq answer (unqualified-operator resolver name definition))
                            (or (null definition) (not (package-definition-uncertain-p definition))
                                (eq answer fallback))))
                     definitions)
@@ -338,10 +350,11 @@
 (defun make-resolver (tree default-package)
   (check-type tree node:node)
   (check-type default-package string)
-  (let ((definitions (make-hash-table :test #'equal))
-        (nicknames (make-hash-table :test #'equal))
-        (switches nil)
-        (mutation nil))
+  (let* ((definitions (make-hash-table :test #'equal))
+         (nicknames (make-hash-table :test #'equal))
+         (context (%make-resolver default-package definitions nicknames nil nil))
+         (switches nil)
+         (mutation nil))
     (labels ((visit (form &optional uncertain-p)
                (case (node:node-kind form)
                  (:feature
@@ -358,7 +371,7 @@
              (visit-operator (form operator head name args uncertain-p)
                (multiple-value-bind (visible ambiguous-p)
                    (operator-context (if switches (cdar switches) default-package) definitions nicknames)
-                 (let* ((answer (package-operator head name visible ambiguous-p))
+                 (let* ((answer (package-operator context head name visible ambiguous-p))
                         (uncertain (or uncertain-p (guarded-p form) (guarded-p operator)
                                        (member answer '(:unknown :foreign)))))
                    (unless (eq answer :no)
@@ -381,8 +394,8 @@
       (mapc #'visit (node:node-children tree)))
     (%make-resolver default-package definitions nicknames switches mutation)))
 
-(defun names-symbol-p (resolver node package-names name &key uiop-cl-inheritance-p)
-  "Resolve a source symbol. UIOP CL inheritance is opt-in for standard CL names."
+(defun names-symbol-p (resolver node package-names name)
+  "Resolve a source symbol."
   (check-type resolver resolver)
   (check-type node node:node)
   (check-type package-names list)
@@ -412,10 +425,7 @@
                   ((equal prefix "KEYWORD") :no)
                   ((and mutation (<= mutation offset)) :unknown)
                   (raw-prefix (qualified-answer prefix package-names name))
-                  (t (unqualified-answer definition current package-names name
-                                         (and uiop-cl-inheritance-p
-                                              (gethash name *common-lisp-externals*)
-                                              (equal package-names '("COMMON-LISP")))))))))))))))
+                  (t (unqualified-answer resolver definition current package-names name))))))))))))
 
 (defun share-package-context (resolvers)
   (let ((definitions (make-hash-table :test #'equal))
@@ -434,25 +444,30 @@
                               (resolver-switches resolver) (resolver-mutation resolver)))
             resolvers)))
 
-(defun package-identity (resolver name)
+(defun source-package-name (resolver name)
   (when name
     (let ((aliases (gethash name (resolver-nicknames resolver))))
       (cond
-        ((null aliases) (canonical-package-name name))
-        ((and (null (rest aliases))
-              (first aliases)
-              (not (gethash name (resolver-definitions resolver))))
-         (canonical-package-name (first aliases)))))))
+        ((null aliases) name)
+        ((and (null (rest aliases)) (first aliases)
+              (or (equal name (first aliases))
+                  (not (gethash name (resolver-definitions resolver)))))
+         (first aliases))))))
 
-(defun source-export-p (resolver package name known-exporters &optional visited)
+(defun package-identity (package)
+  (if (cl-export-package-p package) "COMMON-LISP" (canonical-package-name package)))
+
+(defun source-export-p (resolver package name known-exporters &optional visited strict-p)
   (let* ((definitions (gethash package (resolver-definitions resolver)))
          (definition (first definitions))
-         (exported-p (not (null (member package known-exporters :test #'equal)))))
+         (exported-p (not (null (member (and package (package-identity package))
+                                       known-exporters :test #'equal)))))
     (cond
       ((or (null package) (member package visited :test #'equal) (rest definitions)
            (and definition (package-definition-uncertain-p definition)))
        :unknown)
-      ((common-lisp-p package) (gethash name *common-lisp-externals*))
+      ((cl-export-package-p package) (gethash name *common-lisp-externals*))
+      ((and strict-p (null definition) (not exported-p)) :unknown)
       (t
        (dolist (option (when definition (package-definition-options definition)))
          (let* ((parts (option-parts (operand option)))
@@ -471,9 +486,9 @@
               (when (or (guarded-p option) (guarded-p head) (some #'undecided-entry-p entries))
                 (return-from source-export-p :unknown))
               (dolist (entry entries)
-                (let* ((target (package-identity resolver (designator entry)))
+                (let* ((target (source-package-name resolver (designator entry)))
                        (answer (source-export-p resolver target name known-exporters
-                                                (cons package visited))))
+                                                (cons package visited) strict-p)))
                   (cond
                     ((eq answer :unknown) (return-from source-export-p :unknown))
                     (answer (setf exported-p t)))))))))
@@ -484,15 +499,17 @@
     (let* ((definitions (gethash package (resolver-definitions resolver)))
            (definition (first definitions)))
       (cond
-        ((null definition) package)
+        ((cl-export-package-p package) "COMMON-LISP")
+        ((null definition) (package-identity package))
         ((and (null (rest definitions)) (not (package-definition-uncertain-p definition)))
          (unqualified-package resolver name package definition known-exporters
                               (cons package visited)))))))
 
 (defun mixed-package-origin (resolver name mixes known-exporters visited)
   (dolist (mix mixes)
-    (let* ((package (package-identity resolver mix))
-           (exported-p (source-export-p resolver package name known-exporters)))
+    (let* ((package (source-package-name resolver mix))
+           (exported-p (source-export-p resolver package name known-exporters nil
+                                        (gethash name *common-lisp-externals*))))
       (cond
         ((eq exported-p :unknown) (return (values nil t)))
         (exported-p
@@ -501,7 +518,7 @@
 (defun used-package-origin (resolver name current uses known-exporters visited)
   (let ((inherited nil))
     (dolist (use uses)
-      (let* ((package (package-identity resolver use))
+      (let* ((package (source-package-name resolver use))
              (exported-p (source-export-p resolver package name known-exporters)))
         (cond
           ((eq exported-p :unknown) (return-from used-package-origin nil))
@@ -510,7 +527,7 @@
              (unless origin (return-from used-package-origin nil))
              (pushnew origin inherited :test #'equal))))))
     (cond
-      ((null inherited) current)
+      ((null inherited) (and current (package-identity current)))
       ((null (rest inherited)) (first inherited)))))
 
 (defun unqualified-package (resolver name current definition known-exporters visited)
@@ -523,7 +540,7 @@
     (when definition
       (dolist (option (package-definition-options definition))
         (multiple-value-bind (effect entries guarded-p)
-            (unqualified-option option name (package-definition-uiop-p definition) t)
+            (unqualified-option option name (package-definition-uiop-p definition))
           (when guarded-p (setf uncertain-inheritance-p t))
           (case effect
             (:use
@@ -533,7 +550,7 @@
              (when (eq effect :mix-reexport) (setf explicit-use-p t))
              (setf mixes (revappend entries mixes)))
             (:shadow (setf shadowed-p t))
-            (:import (pushnew (package-identity resolver (first entries)) imports :test #'equal))
+            (:import (pushnew (source-package-name resolver (first entries)) imports :test #'equal))
             (:unknown (return-from unqualified-package nil))))))
     (unless (or explicit-use-p (and definition (not (package-definition-uiop-p definition))))
       (setf uses '("CL")))
@@ -541,7 +558,7 @@
       (imports
        (when (and (null (rest imports)) (not shadowed-p))
          (package-symbol-origin resolver name (first imports) known-exporters visited)))
-      (shadowed-p current)
+      (shadowed-p (and current (package-identity current)))
       (uncertain-inheritance-p nil)
       (t
        (multiple-value-bind (origin handled-p)
@@ -562,13 +579,13 @@
             (unless (or ambiguous-p (rest definitions)
                         (and definition (package-definition-uncertain-p definition)))
               (let ((name (node:node-name node))
-                    (package (package-identity resolver current)))
+                    (package (source-package-name resolver current)))
                 (if prefix
                     (package-symbol-origin
                      resolver name
-                     (package-identity resolver (if definition
-                                                    (local-prefix-package prefix definition)
-                                                    prefix))
+                     (source-package-name resolver (if definition
+                                                       (local-prefix-package prefix definition)
+                                                       prefix))
                      known-exporters nil)
                     (unqualified-package resolver name package definition known-exporters
                                          (list package)))))))))))
