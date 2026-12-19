@@ -104,6 +104,16 @@ Data takes precedence over reader-conditional ambiguity."
                                                t))
                                            prefix)))
                  (cond
+                   ((and (plusp depth)
+                         (eq role :form)
+                         (eq (region-dialect region) :common-lisp)
+                         (cl-shapes:cl-head-p resolver (first prefix) "LOOP"))
+                    (let* ((groups (mapcar #'list prefix))
+                           (roles (cl-shapes:form-roles resolver groups)))
+                      (loop for child in prefix
+                            for child-role in roles
+                            do (visit child region :form depth
+                                      (when (eq child-role :data) depth) deferred-p))))
                    ((plusp depth)
                     (visit-children prefix region (role-class role) depth nil deferred-p))
                    ((not (eq role :form))

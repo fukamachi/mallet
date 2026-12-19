@@ -152,6 +152,69 @@ HEAD-COUNT defaults to the number of distinguished arguments in INDENT-SPEC."
         (visit (node:node-children list-node) (node:node-feature-condition list-node) nil)))
     counts))
 
+(defun cl-head-p (resolver node name)
+  (and node (eq :yes (resolve:names-symbol-p resolver node '("COMMON-LISP") name))))
+
+(defun loop-roles (arguments)
+  (let ((remaining arguments)
+        (roles nil))
+    (labels ((word () (shape:operand-name (first remaining)))
+             (take (&optional (role :form))
+               (when remaining
+                 (pop remaining)
+                 (push role roles)))
+             (accept (names)
+               (when (member (word) names :test #'equal)
+                 (take)
+                 t))
+             (take-expression-after (names)
+               (when (accept names)
+                 (take)
+                 t))
+             (take-type ()
+               (cond
+                 ((accept '("OF-TYPE")) (take))
+                 ((accept '("FIXNUM" "FLOAT" "T" "NIL")))))
+             (take-iterator ()
+               (cond
+                 ((accept '("BEING"))
+                  (accept '("EACH" "THE"))
+                  (let ((hash-p (member (word)
+                                        '("HASH-KEY" "HASH-KEYS" "HASH-VALUE" "HASH-VALUES")
+                                        :test #'equal)))
+                    (take)
+                    (take-expression-after '("IN" "OF"))
+                    (when (and hash-p (accept '("USING")))
+                      (take :data))))
+                 ((take-expression-after '("IN" "ON"))
+                  (take-expression-after '("BY")))
+                 ((take-expression-after '("="))
+                  (take-expression-after '("THEN")))
+                 ((take-expression-after '("ACROSS")))
+                 (t
+                  (loop while (take-expression-after
+                               '("FROM" "DOWNFROM" "UPFROM" "TO" "DOWNTO" "UPTO"
+                                 "BELOW" "ABOVE" "BY"))))))
+             (take-bindings (with-p)
+               (loop do (take :data)
+                        (take-type)
+                        (if with-p
+                            (take-expression-after '("="))
+                            (take-iterator))
+                     while (accept '("AND")))))
+      (when (word)
+        (loop while remaining
+              do (cond
+                   ((accept '("FOR" "AS")) (take-bindings nil))
+                   ((accept '("WITH")) (take-bindings t))
+                   ((take-expression-after
+                     '("NAMED" "INTO" "RETURN" "IF" "WHEN" "UNLESS" "WHILE" "UNTIL"
+                       "REPEAT" "ALWAYS" "NEVER" "THEREIS" "COLLECT" "COLLECTING"
+                       "APPEND" "APPENDING" "NCONC" "NCONCING" "COUNT" "COUNTING"
+                       "SUM" "SUMMING" "MAXIMIZE" "MAXIMIZING" "MINIMIZE" "MINIMIZING")))
+                   (t (take)))))
+      (nreconc roles (shape:positional-roles remaining nil :form)))))
+
 (defun record-macro-shapes (tree resolver table)
   (labels ((record-shape (parts)
              (let* ((name (second parts))
@@ -180,6 +243,15 @@ HEAD-COUNT defaults to the number of distinguished arguments in INDENT-SPEC."
                   (cond
                     ((plusp depth) (visit-children children depth))
                     ((macro-shape-cl-symbol-p resolver (first children) "QUOTE"))
+                    ((cl-head-p resolver (first children) "LOOP")
+                     (let* ((arguments (rest children))
+                            (prefix (loop for argument in arguments
+                                          until (eq :feature (node:node-kind argument))
+                                          collect argument)))
+                       (loop for argument in arguments
+                             for roles = (loop-roles (mapcar #'list prefix)) then (rest roles)
+                             unless (eq :data (first roles))
+                               do (visit argument depth))))
                     (t
                      (when (macro-shape-cl-symbol-p resolver (first children) "DEFMACRO")
                        (record-shape children))
@@ -218,9 +290,6 @@ HEAD-COUNT defaults to the number of distinguished arguments in INDENT-SPEC."
     (:slot-specs () :slot-spec)
     (:struct-name (:part) :struct-option)
     (:struct-slot (:part :form) :part)))
-
-(defun cl-head-p (resolver node name)
-  (and node (eq :yes (resolve:names-symbol-p resolver node '("COMMON-LISP") name))))
 
 (defun method-lambda-list (resolver arguments)
   (check-type arguments list)
@@ -269,6 +338,8 @@ HEAD-COUNT defaults to the number of distinguished arguments in INDENT-SPEC."
          (arguments (rest groups)))
     (cons :form
           (cond
+            ((and (equal name "LOOP") (cl-head-p resolver head name))
+             (loop-roles arguments))
             ((and (equal name "DEFGENERIC") (cl-head-p resolver head name))
              (generic-roles arguments))
             ((and entry (cl-head-p resolver head name))
