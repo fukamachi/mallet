@@ -15,7 +15,7 @@
       (let ((text (source:make-source source)))
         (dolist (diagnostic diagnostics)
           (multiple-value-bind (line column)
-              (source:offset-line-column text (rule:diagnostic-start diagnostic))
+              (rule:diagnostic-location diagnostic text)
             (format out "  ~8A ~10A  ~A  ~A~%"
                     (format nil "~D:~D" line (1+ column))
                     (string-downcase (rule:diagnostic-severity diagnostic))

@@ -18,7 +18,7 @@
   "Return all variants of NAME and whether NAME was a deprecated alias."
   (check-type name (or string symbol))
   (multiple-value-bind (canonical alias-p) (canonical-rule-name name)
-    (values (loop for rule in *built-in-rules*
+    (values (loop for rule in (append *built-in-rules* mallet/core/rules/text:*text-rules*)
                   when (string-equal canonical (rule-name rule))
                     collect rule)
             alias-p)))

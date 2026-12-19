@@ -224,13 +224,14 @@
    (:file "core/rule/rule" :depends-on ("core/rule/match" "core/analysis/function-reference"
                                       "core/analysis/lambda-list" "core/analysis/region"
                                       "core/syntax/reader" "core/rule/template"
-                                      "core/analysis/project"))
+                                      "core/source/text" "core/analysis/project"))
    (:file "core/rule/api" :depends-on ("core/rule/rule"))
    (:file "core/engine/index" :depends-on ("core/rule/rule"))
    (:file "core/engine/traverse" :depends-on ("core/engine/index"))
    (:file "core/engine/suppression" :depends-on ("core/rule/api" "core/analysis/region"))
    (:file "core/engine/lint" :depends-on ("core/engine/traverse" "core/engine/suppression"))
-   (:module "core/rules" :depends-on ("core/rule/api")
+   (:file "core/rules/text" :depends-on ("core/rule/api"))
+   (:module "core/rules" :depends-on ("core/rules/text")
     :components
     ((:file "preset")
      (:static-file "no-eval.mallet.lisp")
