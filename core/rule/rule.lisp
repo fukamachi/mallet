@@ -22,7 +22,8 @@
            #:with-rule-severity #:rule-option-declared-p
            #:rule-project-index #:rule-needs-project-index-p #:exported-symbol-p #:test-package-p
            #:function-reference #:function-reference-name #:function-reference-packages
-           #:lambda-list #:lambda-list-matcher #:binding-match #:binding-matcher #:package-matcher #:definition-matcher
+           #:lambda-list #:lambda-list-matcher #:binding-match #:binding-matcher #:local-function-matcher-p
+           #:package-matcher #:definition-matcher
            #:any-of #:any-of-matchers
            #:diagnostic #:make-diagnostic #:diagnostic-rule-name #:diagnostic-severity #:diagnostic-message
            #:diagnostic-location #:diagnostic-reported-line #:diagnostic-help #:diagnostic-start #:diagnostic-end #:diagnostic-edits
@@ -515,24 +516,26 @@ Set PROJECT-INDEX to T to query project facts from WHEN."
                (t (return-from glob-matches-p nil))))
     (every (lambda (char) (char= char #\*)) (subseq glob pattern))))
 
-(defun eligible-file-p (rule path)
+(defun eligible-file-type-p (rule path)
   (let ((file-types (assoc :file-types (rule-option-values rule))))
-    (when (or file-types (rule-lisp-only rule) (rule-text-check rule)
-              (typep (rule-match rule) '(or package-matcher definition-matcher)))
-      (let ((type (or (pathname-type (uiop:parse-native-namestring path)) "lisp")))
-        (return-from eligible-file-p
+    (or (not (or file-types (rule-lisp-only rule) (rule-text-check rule)
+                 (typep (rule-match rule) '(or package-matcher definition-matcher))))
+        (let ((type (or (pathname-type (uiop:parse-native-namestring path)) "lisp")))
           (if file-types
               (multiple-value-bind (keyword present)
                   (find-symbol (string-upcase type) :keyword)
                 (and present (member keyword (cdr file-types))))
               (string-equal type "lisp"))))))
+
+(defun eligible-file-p (rule path)
   (let ((files (rule-files rule))
         (name (subseq path (1+ (or (position #\/ path :from-end t) -1)))))
-    (or (null files)
-        (if (rule-tree-check rule)
-            (some (lambda (glob) (glob-matches-p (string-downcase glob) (string-downcase name)))
-                  files)
-            (some (lambda (glob) (glob-matches-p glob name)) files)))))
+    (and (eligible-file-type-p rule path)
+         (or (null files)
+             (if (rule-tree-check rule)
+                 (some (lambda (glob) (glob-matches-p (string-downcase glob) (string-downcase name)))
+                       files)
+                 (some (lambda (glob) (glob-matches-p glob name)) files))))))
 
 (defun reference-key (matcher)
   (cons (function-reference-name matcher)
@@ -576,6 +579,10 @@ Set PROJECT-INDEX to T to query project facts from WHEN."
                         :test #'string-equal))
       (values node (make-match (list (cons "?LAMBDA-LIST" node)
                                      (cons "?CONTEXT" (lambdas:entry-context entry))))))))
+
+(defun local-function-matcher-p (matcher)
+  (and (binding-matcher-p matcher)
+       (eq :unused-local-function (binding-matcher-kind matcher))))
 
 (defun match-binding (matcher table node dialects)
   (let ((entry (gethash node table))
@@ -725,13 +732,16 @@ Set PROJECT-INDEX to T to query project facts from WHEN."
            (prepared (mapcar (lambda (alternative)
                                (prepare-matcher alternative tree resolver analysis cache))
                              alternatives)))
-      (flet ((check-node (node)
+      (flet ((check-node (node &optional interpolated-p)
                (loop for alternative in alternatives
                      for prepared-matcher in prepared
                      for priority from 0
-                     thereis (try-alternative alternative prepared-matcher rule node resolver analysis
-                                              diagnostics priority source project-index))))
+                     thereis (and (or (not interpolated-p) (local-function-matcher-p alternative))
+                                  (try-alternative alternative prepared-matcher rule node resolver analysis
+                                                   diagnostics priority source project-index)))))
         (let ((uses (uses:walk-nodes tree #'check-node
+                                     :visit-interpolation (when (some #'local-function-matcher-p alternatives)
+                                                            (lambda (node) (check-node node t)))
                                      :collect-symbol-uses (some #'deferred-package-matcher-p
                                                                 alternatives))))
           (mapc #'check-node (node:tree-comments tree))

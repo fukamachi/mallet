@@ -4,7 +4,8 @@
                     (#:resolve #:mallet/core/analysis/symbol-resolve)
                     (#:shape #:mallet/core/analysis/shape)
                     (#:cl-shapes #:mallet/core/analysis/cl-shapes))
-  (:export #:analyze-regions #:node-region #:lisp-head-p))
+  (:export #:analyze-regions #:node-region #:lisp-head-p
+           #:included-feature-operand #:selected-form))
 (in-package #:mallet/core/analysis/region)
 
 (defstruct (region (:constructor make-region (dialect certain-p)))
@@ -35,10 +36,43 @@ Data takes precedence over reader-conditional ambiguity."
           ((and (eq (node:node-marker head) :none) (not (eq answer :no)))
            (make-region :coalton nil)))))))
 
-(defun lisp-head-p (head)
+(defun lisp-head-p (resolver head)
   (and head (equal (node:node-name head) "LISP")
        (or (eq (node:node-marker head) :none)
+           (eq :yes (resolve:names-symbol-p resolver head '("COALTON") "LISP"))
            (shape:package-prefix-p head "COALTON"))))
+
+(defun active-feature-condition-p (condition)
+  (when (consp condition)
+    (destructuring-bind (operator &rest operands) condition
+      (case operator
+        (:feature
+         (destructuring-bind (package name) operands
+           (or (and (equal package "KEYWORD") (equal name "MALLET"))
+               (some (lambda (feature)
+                       (and (equal name (symbol-name feature))
+                            (let ((home (symbol-package feature)))
+                              (and home (equal package (package-name home))))))
+                     *features*))))
+        (:and (every #'active-feature-condition-p operands))
+        (:or (some #'active-feature-condition-p operands))
+        (:not (not (active-feature-condition-p (first operands))))))))
+
+(defun included-feature-operand (form)
+  (let* ((operand (second (node:node-children form)))
+         (outer (node:node-feature-condition form))
+         (condition (when operand (node:node-feature-condition operand)))
+         (guard (if outer (third condition) condition)))
+    (when (or (eq guard :invalid-feature-expression)
+              (and (consp guard)
+                   (or (char= #\+ (char (node:node-text form) 1))
+                       (active-feature-condition-p guard))))
+      operand)))
+
+(defun selected-form (form)
+  (if (and form (eq :feature (node:node-kind form)))
+      (selected-form (included-feature-operand form))
+      form))
 
 (defun reader-data-p (node)
   (case (node:node-kind node)
@@ -74,12 +108,10 @@ Data takes precedence over reader-conditional ambiguity."
     (labels ((visit-children (children region role depth &optional quote-depth deferred-p)
                (dolist (child children)
                  (visit child region role depth quote-depth deferred-p)))
-             (visit-groups (groups roles region &optional body-region)
+             (visit-groups (groups roles region)
                (loop for group in groups
                      for role in roles
-                     for index from 0
-                     for child-region = (if (and body-region (<= 3 index)) body-region region)
-                     do (visit (first group) child-region role 0)))
+                     do (visit (first group) region role 0)))
              (visit-list (children region role depth deferred-p)
                (let ((head (first children)))
                  (cond
@@ -90,13 +122,17 @@ Data takes precedence over reader-conditional ambiguity."
                                                          '("COMMON-LISP") "QUOTE")))
                     (visit head region role depth nil deferred-p)
                     (visit-children (rest children) region role depth depth deferred-p))
+                   ((and (member role '(:form :unknown))
+                         (zerop depth)
+                         (eq (region-dialect region) :coalton)
+                         (lisp-head-p resolver (some #'selected-form children)))
+                    (visit-coalton-escape children region role))
                    ((eq role :unknown)
                     (visit-children children region role depth nil deferred-p))
                    (t (visit-code-list children region role depth deferred-p)))))
              (visit-code-list (children region role depth deferred-p)
                (let* ((guard (position-if #'uncertain-feature-p children))
-                      (prefix (if guard (subseq children 0 guard) children))
-                      (body-region nil))
+                      (prefix (if guard (subseq children 0 guard) children)))
                  (when (find :feature prefix :key #'node:node-kind)
                    (setf prefix (remove-if (lambda (child)
                                              (when (eq (lint-feature-state child) :inactive)
@@ -122,16 +158,21 @@ Data takes precedence over reader-conditional ambiguity."
                    ((eq (region-dialect region) :common-lisp)
                     (let ((groups (mapcar #'list prefix)))
                       (visit-groups groups (cl-shapes:form-roles resolver groups) region)))
-                   ((lisp-head-p (first prefix))
-                    (setf body-region (make-region :common-lisp t))
-                    (let ((groups (mapcar #'list prefix)))
-                      (visit-groups groups (shape:positional-roles groups '(:form :part :part) :form)
-                                    region body-region)))
                    (t (visit-children prefix region :form 0)))
                  (when guard
-                   (visit-children (nthcdr guard children)
-                                   (if (and body-region (<= 3 guard)) body-region region)
-                                   :unknown depth nil deferred-p))))
+                   (visit-children (nthcdr guard children) region :unknown depth nil deferred-p))))
+             (visit-coalton-escape (children region role)
+               (let ((body-region (make-region :common-lisp t))
+                     (position 0))
+                 (dolist (child children)
+                   (cond
+                     ((null (selected-form child)) (visit child region :data 0))
+                     (t
+                      (case position
+                        (0 (visit child region :form 0))
+                        ((1 2) (visit child region :part 0))
+                        (otherwise (visit child body-region role 0)))
+                      (incf position))))))
              (visit (node region role depth &optional quote-depth deferred-p)
                (let* ((kind (node:node-kind node))
                       (children (node:node-children node))

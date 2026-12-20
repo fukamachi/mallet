@@ -3,7 +3,7 @@
   (:local-nicknames (#:node #:mallet/core/syntax/node)
                     (#:pat #:mallet/core/rule/pattern)
                     (#:rule #:mallet/core/rule/rule))
-  (:export #:build-index #:candidates #:candidate-rule #:candidate-matcher
+  (:export #:build-index #:candidates #:interpolation-candidates #:candidate-rule #:candidate-matcher
            #:candidate-prepared #:candidate-priority #:rule-index-deferred))
 (in-package #:mallet/core/engine/index)
 
@@ -87,3 +87,8 @@
    (merge-candidates (gethash (node-head-name node) (rule-index-heads index))
                      (rule-index-fallback index))
    (gethash node (rule-index-node-buckets index))))
+
+(defun interpolation-candidates (index node)
+  (remove-if-not (lambda (candidate)
+                   (rule:local-function-matcher-p (candidate-matcher candidate)))
+                 (gethash node (rule-index-node-buckets index))))

@@ -79,3 +79,17 @@
 (labels ((g () 1)) (coalton:coalton (coalton:lisp Integer () #'g)))
   (flet ((g () 1)) (coalton:coalton (coalton:lisp Integer () 2)))
 ;         ^ unused-local-functions warning
+(flet ((g () 1)) #?"x@{(cl-user::g)}")
+(flet ((g () 1)) #?"x@{(list #'cl-user::g)}")
+(defpackage #:interpolation-foreign (:use #:cl) (:export #:g))
+  (flet ((g () 1)) #?"x@{(list (interpolation-foreign:g))}")
+;         ^ unused-local-functions warning
+  (flet ((g () 1)) #?"x@{(list #'interpolation-foreign:g)}")
+;         ^ unused-local-functions warning
+  (flet ((f () 1)) #?"x@{(flet ((g () 2)) (f))}")
+;                                ^ unused-local-functions warning
+(flet ((g () 1)) (coalton:coalton #+sbcl (coalton:lisp Integer () (g))))
+(labels ((g () 1)) (coalton:coalton (coalton:lisp #+sbcl Integer () #'g)))
+(defpackage #:coalton-interop-functions (:use #:cl) (:local-nicknames (#:c #:coalton)))
+(in-package #:coalton-interop-functions)
+(flet ((g () 1)) (c:coalton (c:lisp Integer () (g))))

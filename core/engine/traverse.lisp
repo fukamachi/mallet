@@ -14,9 +14,9 @@
     (dolist (rule rules)
       (when (rule:rule-match rule)
         (setf (gethash rule diagnostics) (make-hash-table :test #'equal))))
-    (flet ((check-node (node)
+    (flet ((check-node (node &optional (candidates (index:candidates index node)))
              (let ((matched-rule nil))
-               (dolist (candidate (index:candidates index node))
+               (dolist (candidate candidates)
                  (let ((rule (index:candidate-rule candidate)))
                    (when (and (not (eq rule matched-rule))
                               (rule:try-alternative
@@ -29,6 +29,9 @@
              (uses (uses:walk-nodes tree (lambda (node)
                                           (incf count)
                                           (check-node node))
+                                    :visit-interpolation
+                                    (lambda (node)
+                                      (check-node node (index:interpolation-candidates index node)))
                                     :collect-symbol-uses deferred)))
         (mapc #'check-node (node:tree-comments tree))
         (dolist (candidate deferred)

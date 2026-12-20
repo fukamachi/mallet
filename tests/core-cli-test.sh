@@ -357,6 +357,17 @@ compare --no-color --format line "$work/rule-options"
 grep -F 'selected.asd' "$work/new.out"
 if grep -F 'excluded.lisp' "$work/new.out"; then exit 1; fi
 
+mkdir "$work/asdf-file-types"
+printf '(asdf:defsystem "example" :depends-on (#+sbcl "foo"))\n' >"$work/asdf-file-types/example.lisp"
+command cp "$work/asdf-file-types/example.lisp" "$work/asdf-file-types/example.asd"
+printf '(:mallet-config (:extends :none) (:enable :asdf-reader-conditional :file-types (:lisp) :description "Custom description"))\n' >"$work/asdf-file-types/.mallet.lisp"
+compare --no-color --format line --fail-on info "$work/asdf-file-types"
+grep -F 'No problems found.' "$work/new.err"
+printf '(:mallet-config (:extends :none) (:enable :asdf-reader-conditional :file-types (:lisp :asd) :description "Custom description"))\n' >"$work/asdf-file-types/.mallet.lisp"
+compare --no-color --format line --fail-on info "$work/asdf-file-types"
+grep -F 'example.asd:' "$work/new.out"
+if grep -F 'example.lisp:' "$work/new.out"; then exit 1; fi
+
 mkdir "$work/metric-options"
 printf '(defun measured ()\n  ;; Comment\n  1)\n' >"$work/metric-options/source.lisp"
 printf '(:mallet-config (:extends :none) (:enable :function-length :max 0) (:enable :cyclomatic-complexity :max 0) (:enable :comment-ratio :max 0 :min-lines 0))\n' >"$work/metric-options/.mallet.lisp"
