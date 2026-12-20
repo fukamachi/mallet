@@ -68,7 +68,7 @@ fi
 # Test 3: --fix fixes consecutive blank lines
 test_name "consecutive-blank-lines auto-fix"
 cp "$FIXTURES_DIR/consecutive-blank-lines.lisp" "$TEMP_DIR/test3.lisp"
-$MALLET --all --fix "$TEMP_DIR/test3.lisp" > /dev/null 2>&1
+$MALLET --all --fix "$TEMP_DIR/test3.lisp" > /dev/null 2>&1 || [ $? -eq 1 ]
 if diff -q "$TEMP_DIR/test3.lisp" "$FIXTURES_DIR/consecutive-blank-lines.expected" > /dev/null; then
     pass "Consecutive blank lines fixed correctly"
 else
@@ -82,7 +82,7 @@ fi
 # Test 4: --fix fixes multiple violations in one file
 test_name "multiple violations auto-fix"
 cp "$FIXTURES_DIR/mixed-violations.lisp" "$TEMP_DIR/test4.lisp"
-$MALLET --all --fix "$TEMP_DIR/test4.lisp" > /dev/null 2>&1
+$MALLET --all --fix "$TEMP_DIR/test4.lisp" > /dev/null 2>&1 || [ $? -eq 1 ]
 if diff -q "$TEMP_DIR/test4.lisp" "$FIXTURES_DIR/mixed-violations.expected" > /dev/null; then
     pass "Multiple violations fixed correctly"
 else
