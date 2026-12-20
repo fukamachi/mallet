@@ -1,7 +1,7 @@
 (loop for a in l collect 2)
 ;         ^ unused-loop-variables info: Variable 'a' is unused
-(loop for (a . b) in l collect a)
-;              ^ unused-loop-variables info: Variable 'b' is unused
+  (loop for (a . b) in l collect a)
+; ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unused-loop-variables info: Variable 'b' is unused
 (loop with a = 1 and b = 2 return 3)
 ;          ^ unused-loop-variables info: Variable 'a' is unused
 ;                    ^ unused-loop-variables info: Variable 'b' is unused
@@ -20,3 +20,9 @@
 (let* ((a 1) (b a)))
 (let* () 1)
 (let* ((a 1) (b (#+sbcl list #-sbcl vector a))) b)
+(defun dotted-loop ()
+  (loop for (a . b) in l collect a)
+; ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unused-loop-variables info: Variable 'b' is unused
+  nil)
+(loop for |camel Case| in l collect 2)
+;         ^^^^^^^^^^^^ unused-loop-variables info: Variable 'camel Case' is unused

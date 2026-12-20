@@ -574,9 +574,12 @@ Set PROJECT-INDEX to T to query project facts from WHEN."
       (let ((name (case kind
                     (:unused-local-function "?FUNCTION")
                     ((:unused-loop-variable :unused-variable) "?VARIABLE"))))
-        (values node (make-match (cons (cons "?BINDING" node)
-                                       (when name
-                                         (list (cons name (binding:written-name node)))))))))))
+        (values (or (binding:binding-report-node entry) node)
+                (make-match (cons (cons "?BINDING" node)
+                                  (when name
+                                    (list (cons name (if (eq kind :unused-loop-variable)
+                                                         (binding:written-variable-name node)
+                                                         (binding:written-name node))))))))))))
 
 (defun match-at-node (alternative prepared node resolver analysis dialects)
   (etypecase alternative

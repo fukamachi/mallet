@@ -1,17 +1,19 @@
 (defpackage #:mallet/core/analysis/binding
   (:use #:cl)
   (:local-nicknames (#:node #:mallet/core/syntax/node)
+                    (#:trivia #:mallet/core/syntax/trivia)
                     (#:region #:mallet/core/analysis/region)
                     (#:cl-shapes #:mallet/core/analysis/cl-shapes)
                     (#:resolve #:mallet/core/analysis/symbol-resolve))
-  (:export #:build-table #:binding-node #:binding-kind
+  (:export #:build-table #:binding-node #:binding-kind #:binding-report-node
            #:binding-references #:binding-declaration #:unused-local-function-p
-           #:unused-loop-variable-p #:unused-variable-p #:written-name))
+           #:unused-loop-variable-p #:unused-variable-p #:written-name #:written-variable-name))
 (in-package #:mallet/core/analysis/binding)
 
 (defstruct (binding (:constructor make-binding (node kind)))
   (node nil :type (or null node:node) :read-only t)
   (kind :variable :type keyword :read-only t)
+  (report-node nil :type (or null node:node))
   (references nil :type list)
   (declaration nil :type (member nil :ignore :ignorable :special))
   (excluded-uses nil :type list)
@@ -26,6 +28,16 @@
       ((equal (node:node-name node) "") "")
       (separator (subseq text (1+ separator)))
       (t text))))
+
+(defun written-variable-name (node)
+  (let* ((text (node:node-text node))
+         (marker (trivia:raw-package-marker text 0 (length text)))
+         (start (case (node:node-marker node)
+                  (:uninterned 2)
+                  (:internal (+ marker 2))
+                  ((:external :keyword) (1+ marker))
+                  (otherwise 0))))
+    (trivia:preserved-token-name text start)))
 
 (defun inside-node-p (node container)
   (<= (node:node-start container) (node:node-start node)
@@ -459,12 +471,13 @@
                    (t
                     (dolist (child (node:node-children form))
                       (note-conditional-uses child env))))))
-             (bind-vars (nodes kind env)
+             (bind-vars (nodes kind env &optional report-node)
                (let ((inner (add-bindings table nodes kind env)))
                  (loop for tail on inner
                        until (eq tail env)
                        for binding = (first tail)
-                       do (setf (binding-macrolet-use-p binding)
+                       do (setf (binding-report-node binding) report-node
+                                (binding-macrolet-use-p binding)
                                 (some (lambda (entry)
                                         (macrolet-mentions-p (binding-macro-definition entry)
                                                              binding))
@@ -753,7 +766,7 @@
                                                         (if labels-p inner env)
                                                         macro-p nil)))
                  (walk-forms (rest args) inner)))
-             (walk-loop (args env)
+             (walk-loop (form args env)
                (multiple-value-bind (groups body) (loop-parts args)
                  (let ((inner env))
                    (dolist (group groups)
@@ -762,8 +775,10 @@
                          (remember-scope operand inner))
                        (walk-forms (loop-spec-initializers spec) inner))
                      (dolist (spec group)
-                       (setf inner (bind-vars (mapcan #'pattern-variables (loop-spec-patterns spec))
-                                              (loop-spec-kind spec) inner))))
+                       (dolist (pattern (loop-spec-patterns spec))
+                         (setf inner (bind-vars (pattern-variables pattern)
+                                                (loop-spec-kind spec) inner
+                                                (when (eq :list (node:node-kind pattern)) form))))))
                    (dolist (group groups)
                      (dolist (spec group)
                        (walk-forms (loop-spec-steps spec) inner)))
@@ -845,7 +860,7 @@
                       (:binding-clauses (walk-clause-bindings args env operator))
                       (:function-clauses (walk-function-clauses args env))
                       (:local (walk-local-definitions args env operator))
-                      (:loop (walk-loop args env))
+                      (:loop (walk-loop form args env))
                       (:declare (walk-declarations args env))
                       (:function (walk-function (first args) env))
                       (:function-call
