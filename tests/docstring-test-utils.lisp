@@ -6,11 +6,21 @@
 (in-package #:mallet/tests/docstring-test-utils)
 
 (defun make-temp-dir (prefix)
-  "Create a fresh temporary directory with PREFIX in its name."
-  (let ((path (merge-pathnames (format nil "mallet-~A-~A/" prefix (random 1000000))
-                               (uiop:temporary-directory))))
-    (ensure-directories-exist path)
-    path))
+  "Create a fresh, marked project directory with PREFIX in its name."
+  (check-type prefix string)
+  (let ((dir (uiop:ensure-directory-pathname
+              (sb-posix:mkdtemp
+               (namestring
+                (merge-pathnames (format nil "mallet-~A-XXXXXX" prefix)
+                                 (uiop:temporary-directory))))))
+        (ready nil))
+    (unwind-protect
+         (progn
+           (ensure-directories-exist (merge-pathnames ".git/" dir))
+           (setf ready t)
+           dir)
+      (unless ready
+        (cleanup-temp-dir dir)))))
 
 (defun write-temp-file (dir name content)
   "Write CONTENT to NAME under DIR."
@@ -22,3 +32,15 @@
 (defun cleanup-temp-dir (dir)
   "Remove temporary test directory."
   (uiop:delete-directory-tree dir :validate t :if-does-not-exist :ignore))
+
+;; Keep this named check outside the unit suite so its test count stays fixed.
+(defmethod rove:run-suite ((suite (eql :mallet/tests/docstring-test-utils))
+                           &key style)
+  (declare (ignore style))
+  (mallet/tests/config:with-fixture-directory (dir "project-root")
+    (let ((file (write-temp-file dir "fixture.lisp" "")))
+      (assert (equal dir
+                     (mallet/rules/forms/package-exports:find-project-root-for-file file)))
+      (assert (equal (truename dir) (mallet/config:find-project-root dir)))))
+  (format t "~&PASS: both project root finders stop at the fixture directory~%")
+  t)

@@ -179,21 +179,19 @@
 ;;; Tests for expand-file-args directory exclusion logic
 
 (defun test-directory-base ()
-  (namestring (merge-pathnames (format nil "mallet-test-~A/" (random 1000000))
-                               (uiop:temporary-directory))))
+  (namestring (uiop:symbol-call :mallet/tests/docstring-test-utils :make-temp-dir "cli")))
 
-(defun make-test-dir (base &rest parts)
-  "Create a directory under BASE from PARTS path components, returning its pathname."
-  (let ((path (uiop:ensure-directory-pathname
-               (apply #'concatenate 'string base
-                      (mapcar (lambda (p) (concatenate 'string p "/")) parts)))))
-    (ensure-directories-exist path)
-    path))
+(defun test-subdirectory (base &rest parts)
+  "Return a directory pathname under BASE from PARTS."
+  (uiop:ensure-directory-pathname
+   (apply #'concatenate 'string base
+          (mapcar (lambda (part) (concatenate 'string part "/")) parts))))
 
 (defun write-test-lisp-file (dir name)
   "Create an empty .lisp file named NAME under DIR, returning its truename pathname.
 Returns truename so comparisons work on macOS where /tmp -> /private/tmp."
   (let ((path (merge-pathnames name dir)))
+    (ensure-directories-exist path)
     (with-open-file (out path :direction :output :if-exists :supersede)
       (write-string ";; test\n" out))
     (truename path)))
@@ -201,6 +199,7 @@ Returns truename so comparisons work on macOS where /tmp -> /private/tmp."
 (defun write-test-source-file (dir name content)
   "Create source file NAME under DIR with CONTENT, returning its truename pathname."
   (let ((path (merge-pathnames name dir)))
+    (ensure-directories-exist path)
     (with-open-file (out path :direction :output :if-exists :supersede)
       (write-string content out))
     (truename path)))
@@ -227,7 +226,7 @@ Returns truename so comparisons work on macOS where /tmp -> /private/tmp."
 (deftest directory-scan-excludes-undocumented-extensions
   (testing "Directory traversal scans only documented .lisp and .asd files, skipping undocumented extensions"
     (let* ((base (test-directory-base))
-           (root (make-test-dir base)))
+           (root (test-subdirectory base)))
       (unwind-protect
            (let* ((lisp-file (write-test-source-file
                               root
@@ -277,8 +276,8 @@ Returns truename so comparisons work on macOS where /tmp -> /private/tmp."
 (deftest expand-file-args-basic-directory
   (testing "Scanning a plain directory returns all .lisp files"
     (let* ((base (test-directory-base))
-           (root (make-test-dir base))
-           (src (make-test-dir base "src")))
+           (root (test-subdirectory base))
+           (src (test-subdirectory base "src")))
       (unwind-protect
            (let ((f1 (write-test-lisp-file root "top.lisp"))
                  (f2 (write-test-lisp-file src "src.lisp")))
@@ -292,7 +291,7 @@ Returns truename so comparisons work on macOS where /tmp -> /private/tmp."
 (deftest directory-scan-lints-asd-files
   (testing "Directory traversal includes .asd files and reports ASDF violations"
     (let* ((base (test-directory-base))
-           (root (make-test-dir base)))
+           (root (test-subdirectory base)))
       (unwind-protect
            (let* ((asd-file (write-test-source-file
                              root
@@ -319,7 +318,7 @@ Returns truename so comparisons work on macOS where /tmp -> /private/tmp."
 (deftest directory-scan-still-lints-lisp-files
   (testing "Directory traversal still reports violations from sibling .lisp files"
     (let* ((base (test-directory-base))
-           (root (make-test-dir base)))
+           (root (test-subdirectory base)))
       (unwind-protect
            (let* ((asd-file (write-test-source-file
                              root
@@ -346,10 +345,10 @@ Returns truename so comparisons work on macOS where /tmp -> /private/tmp."
 (deftest expand-file-args-excludes-dot-claude-when-scanning-parent
   (testing "Files under .claude/ are excluded when scanning from the parent project root"
     (let* ((base (test-directory-base))
-           (root (make-test-dir base))
-           (src (make-test-dir base "src"))
-           (claude (make-test-dir base ".claude"))
-           (worktree (make-test-dir base ".claude" "worktrees" "agent-x" "src")))
+           (root (test-subdirectory base))
+           (src (test-subdirectory base "src"))
+           (claude (test-subdirectory base ".claude"))
+           (worktree (test-subdirectory base ".claude" "worktrees" "agent-x" "src")))
       (unwind-protect
            (let ((src-file (write-test-lisp-file src "project.lisp"))
                  (claude-file (write-test-lisp-file claude "config.lisp"))
@@ -369,8 +368,8 @@ Returns truename so comparisons work on macOS where /tmp -> /private/tmp."
     ;; but when mallet is invoked from inside the worktree, files within it must be found.
     (let* ((base (test-directory-base))
            ;; Simulate: parent/.claude/worktrees/agent-x/ is the worktree root
-           (worktree-root (make-test-dir base ".claude" "worktrees" "agent-x"))
-           (worktree-src (make-test-dir base ".claude" "worktrees" "agent-x" "src")))
+           (worktree-root (test-subdirectory base ".claude" "worktrees" "agent-x"))
+           (worktree-src (test-subdirectory base ".claude" "worktrees" "agent-x" "src")))
       (unwind-protect
            (let ((f1 (write-test-lisp-file worktree-root "main.lisp"))
                  (f2 (write-test-lisp-file worktree-src "impl.lisp")))
@@ -380,18 +379,16 @@ Returns truename so comparisons work on macOS where /tmp -> /private/tmp."
                    "worktree root file is included when scanning from worktree root")
                (ok (member (namestring f2) (path-names result) :test #'string=)
                    "worktree src/ file is included when scanning from worktree root")))
-        (cleanup-test-dir (uiop:ensure-directory-pathname
-                           (concatenate 'string base ".claude/worktrees/agent-x/")))
-        (cleanup-test-dir (uiop:ensure-directory-pathname base))))))
+        (cleanup-test-dir (test-subdirectory base))))))
 
 (deftest expand-file-args-excludes-standard-dirs
   (testing "Standard excluded directories like .git, .qlot, .cache are skipped"
     (let* ((base (test-directory-base))
-           (root (make-test-dir base))
-           (src (make-test-dir base "src"))
-           (git (make-test-dir base ".git"))
-           (qlot (make-test-dir base ".qlot"))
-           (cache (make-test-dir base ".cache")))
+           (root (test-subdirectory base))
+           (src (test-subdirectory base "src"))
+           (git (test-subdirectory base ".git"))
+           (qlot (test-subdirectory base ".qlot"))
+           (cache (test-subdirectory base ".cache")))
       (unwind-protect
            (let ((src-file (write-test-lisp-file src "main.lisp"))
                  (git-file (write-test-lisp-file git "hook.lisp"))
@@ -410,7 +407,7 @@ Returns truename so comparisons work on macOS where /tmp -> /private/tmp."
 
 (deftest expand-file-args-single-file
   (testing "A single file path returns just that file"
-    (uiop:with-temporary-file (:stream out :pathname path :type "lisp" :keep t)
+    (mallet/tests/config:with-fixture-file (:stream out :pathname path :type "lisp" :keep t)
       (write-string ";; test\n" out)
       (finish-output out)
       (let ((result (expand-file-args (list (namestring path)))))
@@ -546,7 +543,7 @@ Returns truename so comparisons work on macOS where /tmp -> /private/tmp."
 (deftest load-configuration-config-file-with-preset-override
   (testing "Explicit config file with --preset override passes preset to load-config"
     ;; Create a minimal .mallet.lisp config file
-    (uiop:with-temporary-file (:stream out :pathname config-path :type "lisp" :keep t)
+    (mallet/tests/config:with-fixture-file (:stream out :pathname config-path :type "lisp" :keep t)
       (write-string "(:mallet-config (:extends :default))" out)
       (finish-output out)
       (let ((cfg (load-configuration (namestring config-path) :all nil)))
@@ -650,7 +647,7 @@ Returns truename so comparisons work on macOS where /tmp -> /private/tmp."
 
 (deftest colon-prefixed-enable-rule-lints-file
   (testing "--none --enable :trailing-whitespace reports a trailing-whitespace warning"
-    (uiop:with-temporary-file (:stream out :pathname path :type "lisp" :keep t)
+    (mallet/tests/config:with-fixture-file (:stream out :pathname path :type "lisp" :keep t)
       (format out "(defun foo ()  ~%  (+ 1 2))")
       (finish-output out)
       (multiple-value-bind (fmt cfg-path preset dbg no-color fix cli-rules fail-on init force parsed-files)
@@ -666,7 +663,7 @@ Returns truename so comparisons work on macOS where /tmp -> /private/tmp."
                 "trailing-whitespace violation reported under --none --enable :trailing-whitespace"))))))
 
   (testing "--none --enable :trailing-whitespace and --none --enable trailing-whitespace produce identical violations"
-    (uiop:with-temporary-file (:stream out :pathname path :type "lisp" :keep t)
+    (mallet/tests/config:with-fixture-file (:stream out :pathname path :type "lisp" :keep t)
       (format out "(defun foo ()  ~%  (+ 1 2))")
       (finish-output out)
       (flet ((violations-for-enable (spec)

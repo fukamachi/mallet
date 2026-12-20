@@ -16,17 +16,12 @@
 
 (defun lint-string (code rule-keywords)
   "Write CODE to a temp file, lint it with RULE-KEYWORDS, return violations."
-  (let ((path (uiop:tmpize-pathname
-               (merge-pathnames "mallet-test-XXXXXXXX.lisp"
-                                (uiop:temporary-directory)))))
-    (unwind-protect
-         (progn
-           (uiop:with-output-file (s path :if-exists :supersede)
-             (write-string code s))
-           (let ((cfg (config:make-config
-                       :rules (mapcar #'rules:make-rule rule-keywords))))
-             (engine:lint-file path :config cfg)))
-      (uiop:delete-file-if-exists path))))
+  (mallet/tests/config:with-fixture-directory (dir "coalton-dispatch")
+    (let ((path (merge-pathnames "source.lisp" dir))
+          (cfg (config:make-config :rules (mapcar #'rules:make-rule rule-keywords))))
+      (uiop:with-output-file (s path :if-exists :supersede)
+        (write-string code s))
+      (engine:lint-file path :config cfg))))
 
 (defun violations-for-rule (violations rule-keyword)
   "Filter VIOLATIONS to only those for RULE-KEYWORD."

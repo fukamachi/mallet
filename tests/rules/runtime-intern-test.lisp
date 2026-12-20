@@ -49,8 +49,8 @@
 
 (defmacro with-test-file ((tmpfile-var code) &body body)
   "Helper: create a temporary file with CODE and clean up after."
-  `(uiop:with-temporary-file (:stream stream :pathname ,tmpfile-var
-                                      :type "lisp" :keep t)
+  `(mallet/tests/config:with-fixture-file (:stream stream :pathname ,tmpfile-var
+                                           :type "lisp" :keep t)
      (write-string ,code stream)
      (finish-output stream)
      ,@body))

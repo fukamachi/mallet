@@ -27,18 +27,6 @@
       (sb-posix:chmod path mode)
     (sb-posix:syscall-error () nil)))
 
-(defun delete-file-if-present (path)
-  "Delete PATH when present, ignoring cleanup failures."
-  (handler-case
-      (delete-file path)
-    (file-error () nil)))
-
-(defun remove-directory-if-present (path)
-  "Remove PATH when present, ignoring cleanup failures."
-  (handler-case
-      (sb-posix:rmdir path)
-    (sb-posix:syscall-error () nil)))
-
 ;;; === AC1: Basic correctness - trailing whitespace fix leaves other content intact ===
 ;;;
 ;;; This is a regression test: the atomic-write refactoring must not corrupt the
@@ -48,9 +36,11 @@
 (deftest fixer-basic-fix-leaves-other-content-unchanged-test
   (testing "Applying --fix removes only trailing whitespace; all other bytes unchanged"
     ;; One violation on line 1 only; lines 2-4 must survive bit-for-bit.
-    (let ((test-file (merge-pathnames "mallet-basic-fix-ac1-test.lisp" (uiop:temporary-directory)))
-          (original (format nil "first line   ~%unchanged two~%unchanged three~%unchanged four~%"))
-          (expected (format nil "first line~%unchanged two~%unchanged three~%unchanged four~%")))
+    (let* ((dir (uiop:symbol-call :mallet/tests/docstring-test-utils
+                                 :make-temp-dir "fixer-robustness"))
+           (test-file (merge-pathnames "mallet-basic-fix-ac1-test.lisp" dir))
+           (original (format nil "first line   ~%unchanged two~%unchanged three~%unchanged four~%"))
+           (expected (format nil "first line~%unchanged two~%unchanged three~%unchanged four~%")))
       (unwind-protect
           (progn
             (with-open-file (s test-file :direction :output
@@ -61,14 +51,15 @@
              (list (make-replace-violation test-file 1 "first line")))
             (ok (string= (uiop:read-file-string test-file) expected)
                 "Trailing whitespace removed from line 1; lines 2-4 byte-identical"))
-        (delete-file-if-present test-file)))))
+        (uiop:symbol-call :mallet/tests/docstring-test-utils :cleanup-temp-dir dir)))))
 
 (deftest fixer-atomic-write-preserves-permissions-test
   (testing "Atomic write preserves existing file permission bits"
-    (let ((test-file (merge-pathnames "mallet-permission-preserve-test.lisp"
-                                      (uiop:temporary-directory)))
-          (original "line with trailing   ")
-          (expected (format nil "line with trailing~%")))
+    (let* ((dir (uiop:symbol-call :mallet/tests/docstring-test-utils
+                                 :make-temp-dir "fixer-robustness"))
+           (test-file (merge-pathnames "mallet-permission-preserve-test.lisp" dir))
+           (original "line with trailing   ")
+           (expected (format nil "line with trailing~%")))
       (unwind-protect
           (progn
             (with-open-file (s test-file :direction :output
@@ -84,7 +75,7 @@
                                   #o7777))
                 "File permission bits were preserved after atomic rename"))
         (chmod-file-if-present test-file #o644)
-        (delete-file-if-present test-file)))))
+        (uiop:symbol-call :mallet/tests/docstring-test-utils :cleanup-temp-dir dir)))))
 
 ;;; === AC2: Atomic write - original intact on failure ===
 ;;;
@@ -99,17 +90,12 @@
 
 (deftest fixer-atomic-write-test
   (testing "Original file is intact when write fails due to non-writable directory"
-    (let* ((test-dir (merge-pathnames "mallet-atomic-test-dir/" (uiop:temporary-directory)))
+    (let* ((test-dir (uiop:symbol-call :mallet/tests/docstring-test-utils
+                                      :make-temp-dir "fixer-atomic"))
            (test-file (merge-pathnames "target.lisp" test-dir))
            (original "original content"))
       (unwind-protect
           (progn
-            ;; Clean up any leftover state from prior run.
-            (chmod-file-if-present test-dir #o755)
-            (delete-file-if-present test-file)
-            (remove-directory-if-present test-dir)
-
-            (ensure-directories-exist test-dir)
             (with-open-file (s test-file :direction :output
                                           :if-exists :supersede
                                           :if-does-not-exist :create)
@@ -134,16 +120,17 @@
                 "Original file content is fully intact after failed write"))
         ;; Cleanup
         (chmod-file-if-present test-dir #o755)
-        (delete-file-if-present test-file)
-        (remove-directory-if-present test-dir)))))
+        (uiop:symbol-call :mallet/tests/docstring-test-utils :cleanup-temp-dir test-dir)))))
 
 ;;; === AC3: Multi-file --fix continues past a read-only file ===
 
 (deftest fixer-continues-past-write-error-test
   (testing "apply-fixes continues fixing writable files when another file cannot be written"
-    (let ((writable (merge-pathnames "mallet-test-robustness-writable.lisp" (uiop:temporary-directory)))
-          (readonly (merge-pathnames "mallet-test-robustness-readonly.lisp" (uiop:temporary-directory)))
-          (original "line with trailing   "))
+    (let* ((dir (uiop:symbol-call :mallet/tests/docstring-test-utils
+                                 :make-temp-dir "fixer-robustness"))
+           (writable (merge-pathnames "mallet-test-robustness-writable.lisp" dir))
+           (readonly (merge-pathnames "mallet-test-robustness-readonly.lisp" dir))
+           (original "line with trailing   "))
       (unwind-protect
           (progn
             (dolist (p (list writable readonly))
@@ -191,8 +178,7 @@
               (ok result-write-error-p
                   "write-error-p is T when a file write fails")))
         (chmod-file-if-present readonly #o644)
-        (delete-file-if-present writable)
-        (delete-file-if-present readonly)))))
+        (uiop:symbol-call :mallet/tests/docstring-test-utils :cleanup-temp-dir dir)))))
 
 ;;; === AC3-EXIT: Write failure causes exit 2 (not exit 1) ===
 ;;;
@@ -212,7 +198,9 @@
 
 (deftest fixer-write-error-exits-nonzero-test
   (testing "Write failure causes process-fix-mode to return non-zero exit indication"
-    (let* ((readonly (merge-pathnames "mallet-test-exit-nonzero-readonly.lisp" (uiop:temporary-directory)))
+    (let* ((dir (uiop:symbol-call :mallet/tests/docstring-test-utils
+                                 :make-temp-dir "fixer-robustness"))
+           (readonly (merge-pathnames "mallet-test-exit-nonzero-readonly.lisp" dir))
            (violations (list (make-replace-violation readonly 1 "fixed")))
            (exit-nonzero nil)
            (io-error-p nil))
@@ -245,7 +233,7 @@
                 (error () nil))))
 
         (chmod-file-if-present readonly #o644)
-        (delete-file-if-present readonly))
+        (uiop:symbol-call :mallet/tests/docstring-test-utils :cleanup-temp-dir dir))
 
       (ok exit-nonzero
           "Write failure causes non-zero exit under default --fail-on warning")
@@ -262,8 +250,9 @@
   ;; detection.  Both the failure path (io-error=T) and the success path
   ;; (io-error=NIL) must hold before the gate is closed.
   (testing "Successful write causes process-fix-mode to return io-error-p=nil"
-    (let* ((writable (merge-pathnames "mallet-test-exit-nonzero-writable.lisp"
-                                      (uiop:temporary-directory)))
+    (let* ((dir (uiop:symbol-call :mallet/tests/docstring-test-utils
+                                 :make-temp-dir "fixer-robustness"))
+           (writable (merge-pathnames "mallet-test-exit-nonzero-writable.lisp" dir))
            (violations (list (make-replace-violation writable 1 "fixed")))
            (success-io-error-p :unset))
       (unwind-protect
@@ -279,7 +268,7 @@
                     (declare (ignore has-errors has-warnings has-any))
                     (setf success-io-error-p io-error))
                 (error () (setf success-io-error-p :error)))))
-        (ignore-errors (delete-file writable)))
+        (uiop:symbol-call :mallet/tests/docstring-test-utils :cleanup-temp-dir dir))
       (ok (not success-io-error-p)
           "Successful write returns io-error-p=nil; a stub that always returns T fails here"))))
 
@@ -287,7 +276,9 @@
 
 (deftest fixer-write-error-message-format-test
   (testing "Error for unwritable file uses plain pathname string, not #P or #<SB- notation"
-    (let ((readonly (merge-pathnames "mallet-test-errmsg-readonly.lisp" (uiop:temporary-directory))))
+    (let* ((dir (uiop:symbol-call :mallet/tests/docstring-test-utils
+                                 :make-temp-dir "fixer-robustness"))
+           (readonly (merge-pathnames "mallet-test-errmsg-readonly.lisp" dir)))
       (unwind-protect
           (progn
             (chmod-file-if-present readonly #o644)
@@ -310,7 +301,7 @@
               (ok (not (search "#<SB-" err-str))
                   "Error output does not contain #<SB- notation")))
         (chmod-file-if-present readonly #o644)
-        (delete-file-if-present readonly)))))
+        (uiop:symbol-call :mallet/tests/docstring-test-utils :cleanup-temp-dir dir)))))
 
 ;;; === AC5: Output is in pathname-sorted order and deterministic across runs ===
 ;;;
@@ -323,12 +314,14 @@
 
 (deftest fix-mode-sorted-output-test
   (testing "process-fix-mode outputs violations in pathname-sorted order"
-    (let* ((names '("aaa" "bbb" "ccc" "ddd" "eee" "fff" "ggg" "hhh"))
+    (let* ((dir (uiop:symbol-call :mallet/tests/docstring-test-utils
+                                 :make-temp-dir "fixer-order"))
+           (names '("aaa" "bbb" "ccc" "ddd" "eee" "fff" "ggg" "hhh"))
            (files (mapcar (lambda (n)
                             (merge-pathnames
                              (make-pathname :name (format nil "mallet-sort-~A" n)
                                            :type "lisp")
-                             (uiop:temporary-directory)))
+                             dir))
                           names)))
       (unwind-protect
           (progn
@@ -361,5 +354,4 @@
                     "Files appear in pathname-sorted (alphabetical) order")
                 (ok (string= output1 output2)
                     "Two repeated runs produce byte-identical output ordering")))))
-        (dolist (p files)
-          (delete-file-if-present p)))))
+        (uiop:symbol-call :mallet/tests/docstring-test-utils :cleanup-temp-dir dir))))

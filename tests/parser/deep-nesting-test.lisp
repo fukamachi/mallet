@@ -100,9 +100,10 @@
 
 (deftest deeply-nested-form-causes-error-exit
   (testing "engine:lint-file on a 2000-level nested file returns an :error-severity violation"
-    (let* ((text (make-deeply-nested-text 2000))
-           (tmp-path (merge-pathnames "mallet-deep-nesting-test.lisp"
-                                      (uiop:temporary-directory))))
+    (let* ((dir (uiop:symbol-call :mallet/tests/docstring-test-utils
+                                 :make-temp-dir "deep-nesting"))
+           (text (make-deeply-nested-text 2000))
+           (tmp-path (merge-pathnames "mallet-deep-nesting-test.lisp" dir)))
       (unwind-protect
            (progn
              (with-open-file (stream tmp-path
@@ -124,8 +125,7 @@
                (storage-condition ()
                  ;; FAILS before fix: CONTROL-STACK-EXHAUSTED propagates out of lint-file.
                  (ok nil "STORAGE-CONDITION escaped engine:lint-file — parse error not reported as a violation"))))
-        (when (probe-file tmp-path)
-          (delete-file tmp-path))))))
+        (uiop:symbol-call :mallet/tests/docstring-test-utils :cleanup-temp-dir dir)))))
 
 ;;; AC3: normally-nested input (~20 levels) must be completely unaffected.
 

@@ -8,17 +8,10 @@
 (in-package #:mallet/tests/engine-parse-once)
 
 (defmacro with-project-file ((file) &body body)
-  (let ((dir (gensym)))
-    `(let* ((,dir (uiop:ensure-directory-pathname
-                   (sb-posix:mkdtemp
-                    (namestring (merge-pathnames "mallet-parse-once-XXXXXX"
-                                                 (uiop:temporary-directory))))))
-            (,file (merge-pathnames "demo.lisp" ,dir)))
-       (unwind-protect
-           (progn
-             (ensure-directories-exist (merge-pathnames ".git/" ,dir))
-             ,@body)
-         (uiop:delete-directory-tree ,dir :validate t)))))
+  (let ((dir (gensym "DIRECTORY")))
+    `(mallet/tests/config:with-fixture-directory (,dir "parse-once")
+       (let ((,file (merge-pathnames "demo.lisp" ,dir)))
+         ,@body))))
 
 (defun write-source (file text)
   (with-open-file (out file :direction :output :if-exists :supersede)

@@ -42,11 +42,11 @@
 
 (deftest load-config-returns-config
   (testing "mallet:load-config actually returns a non-nil config object from a valid config file"
-    (uiop:with-temporary-file (:stream out
-                               :pathname path
-                               :direction :output
-                               :prefix "mallet-pubapi-test"
-                               :type "lisp")
+    (mallet/tests/config:with-fixture-file (:stream out
+                                            :pathname path
+                                            :direction :output
+                                            :prefix "mallet-pubapi-test"
+                                            :type "lisp")
       (write-string "(:mallet-config (:enable :closing-paren-on-own-line))" out)
       (force-output out)
       (ok (not (null (mallet:load-config path)))
