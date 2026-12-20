@@ -136,7 +136,11 @@
            (multiple-value-bind (specs local-disabled) (rule-directives (cdr definition))
              (overlay-rules base disabled specs local-disabled)))))
       ((registry:built-in-preset-p name) (registry:preset-rules name))
-      (t (invalid-config :unknown-preset name "Unknown preset: ~S" name)))))
+      (t (invalid-config :unknown-preset name "Unknown preset: ~A~%Available presets: ~{~A~^, ~}"
+                         (string-downcase name)
+                         (mapcar #'string-downcase
+                                 (append (reverse (mapcar #'car presets))
+                                         (registry:built-in-preset-names))))))))
 
 (defun apply-cli-rules (rules disabled severities enable-rules disable-rules)
   (let* ((specs (mapcar (lambda (entry) (enable-spec (cons :enable entry))) enable-rules))
@@ -145,13 +149,15 @@
            (loop for spec in specs
                  for name = (first spec)
                  for previous = (find name rules :test #'equal :key #'rule:rule-name)
-                 append (loop for rule in (instantiate-rules (list spec))
-                              for category = (assoc (rule:rule-category rule) severities)
-                              collect (cond
-                                        ((getf (third spec) :severity) rule)
-                                        (previous (rule:with-rule-severity rule (rule:rule-severity previous)))
-                                        (category (rule:with-rule-severity rule (cdr category)))
-                                        (t rule))))))
+                 unless (and previous
+                             (not (eq spec (assoc name specs :test #'equal))))
+                   append (loop for rule in (instantiate-rules (list spec))
+                                for category = (assoc (rule:rule-category rule) severities)
+                                collect (cond
+                                          ((getf (third spec) :severity) rule)
+                                          (previous (rule:with-rule-severity rule (rule:rule-severity previous)))
+                                          (category (rule:with-rule-severity rule (cdr category)))
+                                          (t rule))))))
     (append configured
             (select-rules rules
                           (append names disabled (mapcar #'resolve-rule disable-rules))

@@ -3,7 +3,8 @@
   (:local-nicknames (#:project #:mallet/core/analysis/project)
                     (#:reader #:mallet/core/syntax/reader)
                     (#:rule #:mallet/core/rule/rule))
-  (:export #:build-project-index #:project-index-for-file #:excluded-directory-p))
+  (:export #:build-project-index #:project-index-for-file #:excluded-directory-p
+           #:project-root #:project-source-files))
 (in-package #:mallet/core/app/project)
 
 (defparameter *excluded-directories*
@@ -12,14 +13,15 @@
 (defun excluded-directory-p (directory)
   (member (first (last (pathname-directory directory))) *excluded-directories* :test #'equal))
 
-(defun project-root (file)
+(defun project-root (file &optional (file-markers '("qlfile")))
   (let ((start (uiop:pathname-directory-pathname file)))
     (loop for directory = start then parent
           for parent = (uiop:pathname-parent-directory-pathname directory)
           when (or (some (lambda (marker)
                            (uiop:directory-exists-p (merge-pathnames marker directory)))
                          '(".git/" ".hg/" ".qlot/"))
-                   (uiop:file-exists-p (merge-pathnames "qlfile" directory)))
+                   (some (lambda (marker) (uiop:file-exists-p (merge-pathnames marker directory)))
+                         file-markers))
             return directory
           when (or (null parent) (equal parent directory))
             return start)))
@@ -34,31 +36,33 @@
             unless (zerop (length line))
               collect (uiop:parse-native-namestring line)))))
 
-(defun directory-lisp-files (directory)
+(defun directory-source-files (directory patterns)
   (handler-case
-      (nconc (uiop:directory-files directory "*.lisp")
+      (nconc (mapcan (lambda (pattern) (uiop:directory-files directory pattern)) patterns)
              (loop for child in (uiop:subdirectories directory)
                    unless (excluded-directory-p child)
-                     nconc (directory-lisp-files child)))
+                     nconc (directory-source-files child patterns)))
     (file-error () nil)))
 
-(defun project-lisp-files (root)
+(defun project-source-files (root &optional (patterns '("*.lisp" "*.asd" "*.ct")))
   (let ((path (uiop:native-namestring root)))
     (or (listed-files
-         `("rg" "--files" "--no-ignore" "--glob" "*.lisp"
+         `("rg" "--files" "--no-ignore"
+                ,@(loop for pattern in patterns append (list "--glob" pattern))
                 ,@(loop for name in *excluded-directories*
                         append (list "--glob" (concatenate 'string "!" name)))
                 ,path))
         (listed-files
-         `("grep" "-rl" "--include=*.lisp"
+         `("grep" "-rl"
+                  ,@(loop for pattern in patterns collect (concatenate 'string "--include=" pattern))
                   ,@(loop for name in *excluded-directories* append (list "--exclude-dir" name))
                   "" ,path))
-        (directory-lisp-files root))))
+        (directory-source-files root patterns))))
 
 (defun build-project-index (root)
   (check-type root pathname)
   (let ((index (project:make-project-index)))
-    (dolist (file (project-lisp-files root))
+    (dolist (file (project-source-files root '("*.lisp")))
       (let ((source (handler-case (uiop:read-file-string file)
                       ((or file-error stream-error) () nil))))
         (when source

@@ -1,7 +1,8 @@
 (defpackage #:mallet/core/rules/preset
   (:use #:cl)
   (:import-from #:mallet/rule #:read-rules #:rule-name #:canonical-rule-name)
-  (:export #:built-in-rules #:load-built-in-rules #:find-built-in-rules #:preset-rules #:built-in-preset-p))
+  (:export #:built-in-rules #:load-built-in-rules #:find-built-in-rules #:preset-rules #:built-in-preset-p
+           #:built-in-preset-names))
 (in-package #:mallet/core/rules/preset)
 
 (defvar *built-in-rules* nil)
@@ -37,8 +38,11 @@
                     collect rule)
             alias-p)))
 
+(defun built-in-preset-names ()
+  (list :default :strict :all :none))
+
 (defun built-in-preset-p (name)
-  (member name '(:default :strict :all :none)))
+  (member name (built-in-preset-names)))
 
 (defun preset-rules (name)
   (mapcan #'find-built-in-rules

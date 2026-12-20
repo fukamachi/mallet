@@ -6,6 +6,7 @@
                     (#:node #:mallet/core/syntax/node)
                     (#:trivia #:mallet/core/syntax/trivia)
                     (#:resolve #:mallet/core/analysis/symbol-resolve)
+                    (#:uses #:mallet/core/analysis/symbol-use)
                     (#:rule #:mallet/core/rule/rule))
   (:export #:apply-fixes))
 (in-package #:mallet/core/app/fix-plan)
@@ -142,20 +143,84 @@
                while index
                always (and (plusp index) (char= #\Return (char source (1- index))))))))
 
-(defun apply-fixes (source diagnostics &key (line-length 100) shape-lookup run-trees)
-  "Apply one round of safe, nonoverlapping edits. RUN-TREES holds the other files' syntax trees."
+(defun preserve-crlf (edit source)
+  (let ((start (rule:edit-start edit))
+        (end (rule:edit-end edit))
+        (replacement (rule:edit-replacement edit)))
+    (if (and (< start end (length source))
+             (char= (char source (1- end)) #\Return)
+             (char= (char source end) #\Newline)
+             (or (zerop (length replacement))
+                 (char/= (char replacement (1- (length replacement))) #\Return)))
+        (rule:make-edit :start start :end (1- end) :replacement replacement
+                        :template-captures (rule:edit-template-captures edit)
+                        :package-entry (rule:edit-package-entry edit))
+        edit)))
+
+(defun package-entry-use-p (tree resolver entry other-file-p)
+  (destructuring-bind (kind package name spelling) entry
+    (labels ((owner-p (node)
+               (let* ((current (resolve:current-package resolver (node:node-start node)))
+                      (owner (resolve:source-package-name resolver current)))
+                 (or (null owner) (string-equal package owner))))
+             (names-entry-p (node)
+               (flet ((matches (token)
+                        (and token (or (string-equal token name) (string-equal token spelling)))))
+                 (ecase kind
+                   (:import (and (member (node:node-marker node) '(:none :internal :external))
+                                 (matches (node:node-name node))))
+                   (:nickname (matches (resolve:symbol-prefix node))))))
+             (visit (node)
+               (case (node:node-kind node)
+                 ((:vector :dispatch :read-eval :pathname :opaque)
+                  (or (and (or (not other-file-p) (owner-p node))
+                           (uses:hidden-package-entry-use-p node kind name spelling))
+                      (some #'visit (node:node-children node))))
+                 (:symbol
+                  (and other-file-p
+                       (names-entry-p node)
+                       (or (owner-p node)
+                           (and (eq kind :import)
+                                (let* ((prefix (resolve:symbol-prefix node))
+                                       (target (resolve:source-package-name resolver prefix)))
+                                  (and target (string-equal package target)))))))
+                 (otherwise (some #'visit (node:node-children node))))))
+      (or (null package) (visit tree)))))
+
+(defun package-edit-allowed-p (edit trees resolvers)
+  (let ((entry (rule:edit-package-entry edit)))
+    (or (null entry)
+        (not (loop for tree in trees
+                   for resolver = (when tree (pop resolvers))
+                   for other-file-p = nil then t
+                   thereis (or (null tree) (package-entry-use-p tree resolver entry other-file-p)))))))
+
+(defun make-package-edit-check (edits tree run-trees project-trees)
+  (if (some #'rule:edit-package-entry edits)
+      (let* ((trees (cons tree (append run-trees (when project-trees (funcall project-trees)))))
+             (resolvers (resolve:share-package-context
+                         (loop for source-tree in trees
+                               when source-tree collect (resolve:make-resolver source-tree "CL-USER")))))
+        (lambda (edit) (package-edit-allowed-p edit trees resolvers)))
+      (constantly t)))
+
+(defun apply-fixes (source diagnostics &key (line-length 100) shape-lookup run-trees project-trees)
+  "Apply one round of safe, nonoverlapping edits.
+RUN-TREES holds the other inputs' trees. PROJECT-TREES supplies the remaining project trees
+when a package entry is removed. A missing tree prevents package entry removal."
   (check-type source string)
   (check-type diagnostics list)
   (check-type line-length (integer 1))
-  (let ((edits (stable-sort (mapcan (lambda (diagnostic)
-                                     (copy-list (rule:diagnostic-edits diagnostic)))
-                                   diagnostics)
+  (let ((edits (stable-sort (loop for diagnostic in diagnostics
+                                 append (mapcar (lambda (edit) (preserve-crlf edit source))
+                                                (rule:diagnostic-edits diagnostic)))
                             #'edit-before-p)))
     (unless edits (return-from apply-fixes source))
     (let* ((tree (reader:read-source source))
            (protected (protected-nodes source tree))
+           (package-edit-check (make-package-edit-check edits tree run-trees project-trees))
            (lookup (when (some #'rule:edit-template-captures edits)
-                     (make-shape-lookup tree run-trees shape-lookup)))
+                     (make-shape-lookup tree (remove nil run-trees) shape-lookup)))
            (crlf (crlf-source-p source))
            (line-break (if crlf (format nil "~C~%" #\Return) (string #\Newline))))
       (with-output-to-string (output)
@@ -168,6 +233,7 @@
               for end = (rule:edit-end edit)
               when (and (<= position start end (length source))
                         (not (eql start previous-start))
+                        (funcall package-edit-check edit)
                         (every (lambda (node) (preserves-node-p edit node)) protected))
                 do (let* ((left (if (< position start) (token-tail source start tree) previous-character))
                           (right (when (< end (length source)) (char source end)))

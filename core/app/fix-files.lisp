@@ -32,7 +32,7 @@
            (let ((text (read-text path)))
              (multiple-value-bind (tree problems) (reader:read-source text)
                (make-source-file :path path :text text :stat stat :tree tree :problems problems))))))
-    ((or file-error stream-error sb-posix:syscall-error) (condition)
+    ((or file-error stream-error sb-posix:syscall-error sb-int:stream-decoding-error) (condition)
       (make-source-file :path path :failure condition))))
 
 (defun same-file-p (left right)
@@ -73,7 +73,7 @@
         (when fd (sb-posix:close fd))
         (when temporary (sb-posix:unlink temporary))))))
 
-(defun fix-source-file (file rules run-trees line-length indexes)
+(defun fix-source-file (file rules run-trees line-length indexes project-trees)
   (let* ((path (source-file-path file))
          (original (source-file-text file))
          (name (uiop:native-namestring path))
@@ -92,7 +92,7 @@
                                  (nth-value 1 (reader:read-source source)))
               for fixed = (unless problems
                             (plan:apply-fixes source diagnostics :run-trees run-trees
-                                               :line-length line-length))
+                                               :line-length line-length :project-trees project-trees))
               do (when (zerop round) (setf first-diagnostics diagnostics))
                  (when problems
                    (return (result :read-error first-diagnostics problems)))
@@ -121,20 +121,37 @@
     (make-pathname :directory (pathname-directory (or (uiop:directory-exists-p directory) directory))
                    :defaults path)))
 
+(defun other-project-trees (path inputs projects)
+  (let ((root (project:project-root path '("qlfile" ".git" ".mallet.lisp"))))
+    (multiple-value-bind (trees present-p) (gethash root projects)
+      (if present-p
+          trees
+          (setf (gethash root projects)
+                (loop for candidate in (project:project-source-files root)
+                      for file = (source-path candidate)
+                      unless (gethash file inputs)
+                        collect (source-file-tree (read-source-file file))))))))
+
 (defun fix-files (paths rules &key (line-length 100))
   "Fix PATHS and return one result per distinct path, in input order.
 Each result carries the remaining diagnostics and, on failure, the reason."
   (check-type paths list)
   (check-type rules list)
   (check-type line-length (integer 1))
-  (let* ((files (mapcar #'read-source-file
-                        (remove-duplicates
-                         (mapcar #'source-path paths)
-                         :test #'equal :from-end t)))
-         (trees (loop for file in files
-                      unless (or (source-file-failure file) (source-file-problems file))
-                        collect (source-file-tree file)))
-         (indexes (make-hash-table :test #'equal)))
+  (let ((files (mapcar #'read-source-file
+                       (remove-duplicates
+                        (mapcar #'source-path paths)
+                        :test #'equal :from-end t)))
+        (inputs (make-hash-table :test #'equal))
+        (projects (make-hash-table :test #'equal))
+        (indexes (make-hash-table :test #'equal)))
+    (dolist (file files)
+      (setf (gethash (source-file-path file) inputs) t))
     (loop for file in files
-          collect (fix-source-file file rules (remove (source-file-tree file) trees :test #'eq)
-                                   line-length indexes))))
+          collect (fix-source-file
+                   file rules
+                   (loop for other in files
+                         unless (eq file other)
+                           collect (unless (source-file-problems other) (source-file-tree other)))
+                   line-length indexes
+                   (lambda () (other-project-trees (source-file-path file) inputs projects))))))

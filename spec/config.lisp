@@ -324,3 +324,26 @@
            (ok (equal old new))
            (ok (equal (list "line-length" :info (list maximum))
                       (assoc "line-length" new :test #'equal)))))))))
+
+(deftest repeated-cli-enables
+  (dolist (directives '("" "(:enable :line-length :max 10) (:enable :line-length :max 20)"))
+    (call-with-config
+     (format nil "(:mallet-config (:extends :none) ~A)" directives)
+     (lambda (path)
+       (let* ((enables '((:line-length :max 30) (:line-length :max 40)))
+              (old (mallet/config:apply-cli-overrides
+                    (mallet/config:load-config path) (list :enable-rules enables)))
+              (new (config:load-config path :enable-rules enables)))
+         (ok (equal (remove-duplicates (old-preset-settings old path) :test #'equal)
+                    (core-preset-settings new path))))))))
+
+(deftest unknown-preset-report
+  (call-with-config
+   "(:mallet-preset :y) (:mallet-preset :x (:extends :absent))
+    (:mallet-config (:extends :x))"
+   (lambda (path)
+     (let ((old (handler-case (mallet/config:load-config path)
+                  (mallet/errors:unknown-preset (condition) (princ-to-string condition))))
+           (new (handler-case (config:load-config path)
+                  (config:config-error (condition) (princ-to-string condition)))))
+       (ok (and (stringp old) (stringp new) (uiop:string-suffix-p new old)))))))
