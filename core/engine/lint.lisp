@@ -29,5 +29,5 @@ PROJECT-INDEX supplies the cross-file facts available to opted-in rules."
         (apply #'traverse:walk-rules tree source resolver analysis enabled path
                (when project-index (list project-index)))
       (multiple-value-bind (filtered suppressions)
-          (suppression:apply-form-suppressions tree analysis diagnostics)
+          (suppression:apply-suppressions tree analysis diagnostics enabled)
         (values (stable-sort filtered #'rule:diagnostic-before-p) count suppressions)))))

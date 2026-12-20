@@ -1,4 +1,3 @@
-suppression: The new core does not yet honor suppression comments that the old engine honors.
 form-suppression: The new core suppresses diagnostics covered by form directives that the old rule did not honor.
 runtime-intern-unintern: The old runtime-intern rule also reports calls to COMMON-LISP:UNINTERN. The new core reports them through runtime-unintern alone.
 eval-variable-designator: The old no-eval rule treats the bare variable EVAL in FUNCALL or APPLY as a reference to COMMON-LISP:EVAL.

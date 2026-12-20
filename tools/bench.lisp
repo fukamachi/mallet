@@ -69,7 +69,7 @@
   (let ((totals (make-array 4 :initial-element 0)))
     (call-with-phase-timers
      '((reader:read-source 0) (resolve:make-resolver 1) (region:analyze-regions 1)
-       (traverse:walk-rules 2) (suppression:apply-form-suppressions 3))
+       (traverse:walk-rules 2) (suppression:apply-suppressions 3))
      totals
      (lambda ()
        (let ((start (monotonic-time)))
@@ -184,7 +184,8 @@
             (pass-suppressions median))))
 
 (defun benchmark (files runs no-wait)
-  (let ((rules (preset:built-in-rules)))
+  (let ((rules (append (preset:built-in-rules)
+                       (preset:find-built-in-rules "stale-suppression"))))
     (print-conditions)
     (lint-files files rules)
     (let ((before (if no-wait (load-average) (wait-for-quiet)))

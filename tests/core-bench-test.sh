@@ -18,8 +18,8 @@ printf '%s\n' "$output"
 rules=$(ls core/rules/*.mallet.lisp | wc -l)
 definitions=$(grep -h '^[[:blank:]]*(define-rule[[:blank:]]' core/rules/*.mallet.lisp | wc -l)
 
-printf '%s\n' "$output" | LC_ALL=C awk -v lines="$lines" -v expected_rules="$rules" \
-    -v expected_definitions="$definitions" '
+printf '%s\n' "$output" | LC_ALL=C awk -v lines="$lines" -v expected_rules="$((rules + 1))" \
+    -v expected_definitions="$((definitions + 1))" '
     /^Wall seconds: median [0-9]+\.[0-9]+ min [0-9]+\.[0-9]+ max [0-9]+\.[0-9]+$/ {
         seconds = $4
         wall = (0 < $4 && $6 <= $4 && $4 <= $8)

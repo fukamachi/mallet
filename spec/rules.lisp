@@ -796,3 +796,64 @@
                          (asdf:system-relative-pathname
                           "mallet/spec" (format nil "tests/fixtures/violations/~A.~A" name type))
                          nil))))
+
+(deftest comment-and-form-suppression-spans
+  (let ((rules (mapcan #'preset:find-built-in-rules
+                       (append *text-rule-names* '("no-eval" "stale-suppression")))))
+    (dolist (case
+             '(("comment scope"
+                ("; mallet:suppress :trailing-whitespace" "  (list 1) " "(list 2) ")
+                ((3 8 "trailing-whitespace")))
+               ("missing final newline on a covered line"
+                ("; mallet:suppress :missing-final-newline" "(list" (:no-newline " 1)"))
+                ())
+               ("missing final newline on an uncovered line"
+                ("; mallet:suppress :all" "(eval x)" "(list" (:no-newline " 1)"))
+                ((3 0 "missing-final-newline")))
+               ("comment region"
+                ("; mallet:disable :consecutive-blank-lines" "" "" "" "" "(list 1)"
+                 "; mallet:enable :consecutive-blank-lines" "" "" "" "(list 2)")
+                ((10 0 "consecutive-blank-lines")))
+               ("line length outside a comment region"
+                ("; mallet:disable :all" (:long-comment) "; mallet:enable :all" (:long-comment))
+                ((4 0 "line-length")))
+               ("next form"
+                ("#+mallet (declaim (mallet:suppress-next :no-tabs))" (:tab "(list 1)")
+                 (:tab "(list 2)"))
+                ((3 0 "no-tabs")))
+               ("scope declaration"
+                ((:tab "(locally (declare (mallet:suppress :all)) (list 1))")
+                 (:tab "(list 2)"))
+                ((2 0 "no-tabs")))
+               ("directive text in tokens"
+                ("#| ; mallet:disable :all |#" "\"; mallet:disable :all\"" "(eval x)")
+                ((3 0 "no-eval")))
+               ("stale directives"
+                ("; mallet:suppress :no-eval -- no call" "(list 1)"
+                 "(declaim (mallet:suppress-next :no-eval))" "(list 2)")
+                ((1 0 "stale-suppression"
+                  "suppression for :NO-EVAL has no effect (no matching violation found) (reason: \"no call\")")
+                 (3 0 "stale-suppression"
+                  "suppression for :NO-EVAL has no effect (no matching violation found)")))))
+      (destructuring-bind (label lines expected) case
+        (testing label
+          (let* ((text (with-output-to-string (out)
+                         (dolist (line lines)
+                           (etypecase line
+                             (string (write-line line out))
+                             (cons
+                              (ecase (first line)
+                                (:tab (write-char #\Tab out) (write-line (second line) out))
+                                (:long-comment
+                                 (write-string ";;; " out)
+                                 (write-line (make-string 101 :initial-element #\x) out))
+                                (:no-newline (write-string (second line) out))))))))
+                 (source (source:make-source text))
+                 (actual (loop for diagnostic in (lint:lint text "suppression.lisp" rules)
+                               for name = (rule:diagnostic-rule-name diagnostic)
+                               collect (multiple-value-bind (line column)
+                                           (rule:diagnostic-location diagnostic source)
+                                         (append (list line column name)
+                                                 (when (equal name "stale-suppression")
+                                                   (list (diagnostic-message diagnostic))))))))
+            (ok (equal expected actual))))))))

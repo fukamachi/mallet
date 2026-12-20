@@ -3,7 +3,7 @@
   (:local-nicknames (#:text #:mallet/core/source/text)
                     (#:trivia #:mallet/core/syntax/trivia))
   (:export #:node #:make-node #:make-tree #:node-kind #:node-start #:node-end #:node-parent
-           #:node-children #:node-text #:node-label-number #:node-prefix #:node-marker #:node-name #:node-value
+           #:node-children #:node-source #:node-text #:node-label-number #:node-prefix #:node-marker #:node-name #:node-value
            #:keyword-named-p #:node-recovery-heads #:node-recovery-text
            #:map-interpolation-forms #:map-interpolation-tokens
            #:tree-comments #:nested-block-comment-p #:node-comment-placement #:node-comment-attachment

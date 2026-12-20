@@ -86,10 +86,7 @@
 (define-condition old-parse-failure (old-lint-failure) ())
 
 (defun old-diagnostics (file config)
-  (let* ((mallet/engine:*apply-suppressions*
-           (null (mallet/suppression:parse-comment-directives
-                  (uiop:read-file-string file :external-format :utf-8))))
-         (mallet/parser:*report-recovered-parse-errors*
+  (let* ((mallet/parser:*report-recovered-parse-errors*
            (not (every (lambda (rule) (eq :text (mallet/rules:rule-type rule)))
                        (mallet/config:config-rules config))))
          (violations (mallet:lint-file file :config config))

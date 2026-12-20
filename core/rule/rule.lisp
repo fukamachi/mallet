@@ -18,14 +18,14 @@
   (:export #:make-rule #:rule #:rule-name #:rule-match #:rule-message #:rule-help
            #:rule-severity #:rule-dialect #:rule-files #:rule-inside #:rule-not-inside #:rule-at
            #:make-text-rule #:make-package-rule #:make-definition-rule #:make-tree-rule #:run-file-check
-           #:rule-code-p #:rule-category #:rule-option #:with-rule-options
+           #:rule-text-check #:rule-code-p #:rule-category #:rule-option #:with-rule-options
            #:with-rule-severity #:rule-option-declared-p
            #:rule-project-index #:rule-needs-project-index-p #:exported-symbol-p #:test-package-p
            #:function-reference #:function-reference-name #:function-reference-packages
            #:lambda-list #:lambda-list-matcher #:binding-match #:binding-matcher #:package-matcher #:definition-matcher
            #:any-of #:any-of-matchers
            #:diagnostic #:make-diagnostic #:diagnostic-rule-name #:diagnostic-severity #:diagnostic-message
-           #:diagnostic-location #:diagnostic-help #:diagnostic-start #:diagnostic-end #:diagnostic-edits
+           #:diagnostic-location #:diagnostic-reported-line #:diagnostic-help #:diagnostic-start #:diagnostic-end #:diagnostic-edits
            #:edit #:make-edit #:edit-start #:edit-end #:edit-replacement #:edit-template-captures
            #:run-rule #:rule-error #:read-rules
            #:rule-option-error #:rule-option-error-reason #:rule-option-error-option
