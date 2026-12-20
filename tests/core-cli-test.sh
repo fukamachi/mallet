@@ -185,6 +185,47 @@ command cp "$work/package-fix/package.lisp" "$work/original.lisp"
 
 MALLET_TEST_CORE="$new" bash tests/cli-src-zero-violations-test.sh
 
+cat >"$work/record-cli" <<'SCRIPT'
+#!/bin/sh
+printf '%s\n' "$*" >>"$CLI_CALLS"
+exec "$CLI_TARGET" "$@"
+SCRIPT
+chmod +x "$work/record-cli"
+CLI_CALLS="$work/separator.calls" CLI_TARGET="$new" MALLET_TEST_CORE="$work/record-cli" \
+    bash tests/cli-end-of-options-separator-test.sh
+printf '%s\n' '-- -dash.lisp' '-- --fix f.lisp' >"$work/separator.expected"
+cmp "$work/separator.expected" "$work/separator.calls"
+
+CLI_CALLS="$work/exit.calls" CLI_TARGET="$new" MALLET_TEST_CORE="$work/record-cli" \
+    bash tests/cli-exit-code-test.sh
+printf '%s\n' '' --help --version --bogus-flag >"$work/startup.expected"
+head -n 4 "$work/exit.calls" >"$work/startup.calls"
+cmp "$work/startup.expected" "$work/startup.calls"
+case "$(sed -n '5p' "$work/exit.calls")" in
+    '--all --fix '*/readonly.lisp) ;;
+    *) echo "The exit-code suite did not invoke the selected CLI for the read-only file" >&2
+       exit 1 ;;
+esac
+
+cat >"$work/core-cli.sh" <<'SCRIPT'
+#!/bin/sh
+for arg do
+    case "$arg" in
+        src/|*/src/)
+            printf '%s\n' 'src/engine.lisp:419:0: warning: injected warning [runtime-intern]'
+            exit 1
+            ;;
+    esac
+done
+exec "$CLI_TARGET" "$@"
+SCRIPT
+chmod +x "$work/core-cli.sh"
+if CLI_TARGET="$old" MALLET_TEST_CORE="$work/core-cli.sh" \
+    bash tests/cli-src-zero-violations-test.sh >"$work/source-gate.out"; then
+    echo "An unrelated core-cli.sh received the source gate exceptions" >&2
+    exit 1
+fi
+
 ln -s "$new" "$work/core-link"
 "$new" --version >"$work/new.out"
 "$work/core-link" --version >"$work/link.out"

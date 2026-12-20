@@ -8,11 +8,10 @@ set -e
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-CLI="$PROJECT_DIR/bin/mallet"
-[ "${MALLET_TEST_CORE##*/}" != core-cli.sh ] || CLI="$MALLET_TEST_CORE"
+CLI="${MALLET_TEST_CORE:-$PROJECT_DIR/bin/mallet}"
 TEMP_DIR=$(mktemp -d)
 _cache="$PROJECT_DIR/.cache"
-export ASDF_OUTPUT_TRANSLATIONS="(:output-translations (t (\"$_cache/\" :implementation)) :ignore-inherited-configuration)"
+export ASDF_OUTPUT_TRANSLATIONS="${ASDF_OUTPUT_TRANSLATIONS:-(:output-translations (t (\"$_cache/\" :implementation)) :ignore-inherited-configuration)}"
 
 trap 'rm -rf "$TEMP_DIR"' EXIT
 
