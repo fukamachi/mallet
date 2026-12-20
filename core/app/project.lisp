@@ -60,10 +60,13 @@
                   "" ,path))
         (directory-source-files root patterns))))
 
+(defconstant +package-scan-entry-limit+ 100000)
+
 (defun package-scan-files (root)
-  "Return the Lisp paths under ROOT and a flag indicating complete discovery."
+  "Return the Lisp paths under ROOT, completeness, and the limit hit, if any."
   (check-type root pathname)
-  (let ((files nil))
+  (let ((files nil)
+        (count 0))
     (labels ((walk (directory)
                (let ((entries (sb-posix:opendir directory)))
                  (unwind-protect
@@ -71,19 +74,22 @@
                             for name = (unless (sb-alien:null-alien entry) (sb-posix:dirent-name entry))
                             while name
                             unless (member name '("." "..") :test #'string=)
-                              do (let* ((path (merge-pathnames (uiop:parse-native-namestring name)
-                                                               directory))
-                                        (mode (sb-posix:stat-mode (sb-posix:lstat path))))
-                                   (cond
-                                     ((sb-posix:s-isdir mode)
-                                      (let ((child (uiop:ensure-directory-pathname path)))
-                                        (unless (or (excluded-directory-p child)
-                                                    (and (plusp (logand mode #o444))
-                                                         (walk child)))
-                                          (return nil))))
-                                     ((member (pathname-type path) '("lisp" "asd" "cl" "lsp")
-                                              :test #'equalp)
-                                      (push path files))))
+                              do (when (< +package-scan-entry-limit+ (incf count))
+                                   (return-from package-scan-files
+                                     (values nil nil "100,000 directory entries")))
+                                 (let* ((path (merge-pathnames (uiop:parse-native-namestring name)
+                                                                 directory))
+                                          (mode (sb-posix:stat-mode (sb-posix:lstat path))))
+                                     (cond
+                                       ((sb-posix:s-isdir mode)
+                                        (let ((child (uiop:ensure-directory-pathname path)))
+                                          (unless (or (excluded-directory-p child)
+                                                      (and (plusp (logand mode #o444))
+                                                           (walk child)))
+                                            (return nil))))
+                                       ((member (pathname-type path) '("lisp" "asd" "cl" "lsp")
+                                                :test #'equalp)
+                                        (push path files))))
                             finally (return t))
                    (sb-posix:closedir entries)))))
       (handler-case
