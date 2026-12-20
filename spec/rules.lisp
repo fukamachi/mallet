@@ -634,7 +634,7 @@
                          (multiple-value-list (preset:find-built-in-rules alias))))))))))
   (ok (equal '(nil nil) (multiple-value-list (preset:find-built-in-rules :no-such-rule)))))
 
-(defun check-metric-parity (name file options)
+(defun check-rule-parity (name file options)
   (let* ((rules (preset:find-built-in-rules name))
          (config (mallet:make-config
                   :rules (list (apply #'mallet:make-rule
@@ -642,7 +642,7 @@
          (expected (corpus-diff::old-diagnostics file config))
          (actual (corpus-diff::new-diagnostics
                   (uiop:read-file-string file :external-format :utf-8)
-                  "metric.lisp"
+                  (file-namestring file)
                   (mapcar (lambda (rule)
                             (apply #'rule:with-rule-options rule options))
                           rules))))
@@ -660,7 +660,7 @@
                    ("cyclomatic-complexity" "coalton-cyclomatic-complexity")
                    ("comment-ratio" "comment-ratio")))
     (destructuring-bind (name fixture) entry
-      (check-metric-parity name
+      (check-rule-parity name
                            (asdf:system-relative-pathname
                             "mallet/spec" (format nil "tests/fixtures/violations/~A.lisp" fixture))
                            nil)))
@@ -676,35 +676,35 @@
                        ("comment-ratio" :max 0.3d0 :min-lines 4)
                        ("comment-ratio" :max 0.3d0 :include-docstrings t)
                        ("comment-ratio" :max 0.3d0)))
-        (check-metric-parity (first entry) file (rest entry))))))
+        (check-rule-parity (first entry) file (rest entry))))))
 
 (deftest metric-local-function-position-parity
   (let ((source (asdf:system-relative-pathname
                  "mallet/spec" "spec/rules/metrics/local-function-position.source")))
     (uiop:with-temporary-file (:pathname file :type "lisp")
       (uiop:copy-file source file)
-      (check-metric-parity "function-length" file '(:max 2)))))
+      (check-rule-parity "function-length" file '(:max 2)))))
 
 (deftest metric-reader-conditional-parity
   (let ((source (asdf:system-relative-pathname
                  "mallet/spec" "spec/rules/metrics/reader-conditional.source")))
     (uiop:with-temporary-file (:pathname file :type "lisp")
       (uiop:copy-file source file)
-      (check-metric-parity "function-length" file nil)
-      (check-metric-parity "comment-ratio" file nil))))
+      (check-rule-parity "function-length" file nil)
+      (check-rule-parity "comment-ratio" file nil))))
 
 (deftest metric-block-comment-line-endings
   (let ((source (asdf:system-relative-pathname
                  "mallet/spec" "spec/rules/metrics/flat-block-comment.source")))
     (uiop:with-temporary-file (:pathname file :type "lisp")
       (uiop:copy-file source file)
-      (check-metric-parity "comment-ratio" file nil)
+      (check-rule-parity "comment-ratio" file nil)
       (with-open-file (stream file :direction :output :if-exists :supersede)
         (loop for char across (uiop:read-file-string source)
               when (char= char #\Newline) do (write-char #\Return stream)
               do (write-char char stream)))
-      (check-metric-parity "comment-ratio" file nil)
-      (check-metric-parity "function-length" file '(:max 3)))))
+      (check-rule-parity "comment-ratio" file nil)
+      (check-rule-parity "function-length" file '(:max 3)))))
 
 (deftest metric-nested-block-comment
   (let* ((file (asdf:system-relative-pathname
@@ -720,3 +720,62 @@
                   (reader:read-source text) :count-lines t)))
     (ok (equal '("1:0 comment-ratio info") (mapcar #'car findings)))
     (ok (equal '((6 8)) counts))))
+
+(defparameter *token-rule-names*
+  '("double-colon-access" "bare-float-literal" "asdf-redundant-package-prefix"
+    "closing-paren-on-own-line"))
+
+(deftest token-rules-read-source-once
+  (let ((rules (mapcan #'preset:find-built-in-rules *token-rule-names*))
+        (read-source (fdefinition 'reader:read-source))
+        (source (format nil "(list asdf::name 1.0~% )~%"))
+        (calls 0))
+    (unwind-protect
+         (progn
+           (setf (fdefinition 'reader:read-source)
+                 (lambda (text)
+                   (when (string= text source) (incf calls))
+                   (funcall read-source text)))
+           (loop for (path expected) in
+                 '(("example.lisp" ("bare-float-literal" "closing-paren-on-own-line"
+                                    "double-colon-access"))
+                   ("example.asd" ("asdf-redundant-package-prefix"))
+                   ("example.lisp" ("bare-float-literal" "closing-paren-on-own-line"
+                                    "double-colon-access")))
+                 for count from 1
+                 do (ok (equal expected
+                               (sort (mapcar #'rule:diagnostic-rule-name
+                                             (lint:lint source path rules))
+                                     #'string<)))
+                    (ok (= calls count))))
+      (setf (fdefinition 'reader:read-source) read-source))))
+
+(deftest token-rule-cases
+  (let ((rules (mapcan #'preset:find-built-in-rules *token-rule-names*))
+        (directory (asdf:system-relative-pathname "mallet/spec" "spec/rules/token/")))
+    (do-file-cases (file directory (merge-pathnames "*.source" directory))
+      (check-built-in-source (uiop:read-file-string file) (pathname-name file) rules))))
+
+(deftest double-colon-test-package
+  (let ((rule (first (preset:find-built-in-rules "double-colon-access")))
+         (index (project:make-project-index))
+         (symbol-package "(in-package #:my-tests) (library::private)")
+         (string-package "(in-package \"my-tests\") (library::private)"))
+    (project:index-packages index (reader:read-source "(defpackage #:my-tests (:use #:rove))"))
+    (ok (= 1 (length (lint:lint symbol-package "test.lisp" (list rule)))))
+    (ok (null (lint:lint symbol-package "test.lisp" (list rule) :project-index index)))
+    (ok (= 1 (length (lint:lint symbol-package "test.lisp"
+                                (list (rule:with-rule-options rule :include-tests t))
+                                :project-index index))))
+    (ok (= 1 (length (lint:lint string-package "test.lisp" (list rule) :project-index index))))
+    (ok (= 1 (length (lint:lint "(list #+in-package #:my-tests) (library::private)"
+                                "test.lisp" (list rule) :project-index index))))))
+
+
+(deftest token-rule-fixture-parity
+  (dolist (name *token-rule-names*)
+    (let ((type (if (string= name "asdf-redundant-package-prefix") "asd" "lisp")))
+      (check-rule-parity name
+                         (asdf:system-relative-pathname
+                          "mallet/spec" (format nil "tests/fixtures/violations/~A.~A" name type))
+                         nil))))

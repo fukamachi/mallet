@@ -1,0 +1,10 @@
+(defpackage #:example (:import-from #\x #:rove)) (library::private)
+;                                                 ^^^^^^^^^^^^^^^^ double-colon-access warning
+(defpackage #:foo (:import-from #() #:rove)) pk::x
+;                                            ^^^^^ double-colon-access warning
+(defpackage #:foo (:import-from #P"foo" #:rove)) pk::x
+;                                                ^^^^^ double-colon-access warning
+(defpackage #:foo (:import-from #1=123 #:rove)) pk::x
+;                                               ^^^^^ double-colon-access warning
+(defpackage #:foo (:import-from #*10 #:rove)) pk::x
+;                                             ^^^^^ double-colon-access warning

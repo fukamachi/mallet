@@ -279,19 +279,23 @@ Supply PROJECT-INDEX-OPTION to request project facts when that boolean option is
           (let ((option (definition-matcher-project-index-option match)))
             (and option (rule-option rule option)))))))
 
-(defun make-tree-rule (name severity category files check &key options)
+(defun make-tree-rule (name severity category files check &key options project-index)
   "Construct a rule whose CHECK takes the rule, syntax tree and path.
+With PROJECT-INDEX, CHECK also takes the project index as a fourth argument.
 OPTIONS declares the rule options and their defaults."
   (check-type name string)
   (check-type severity rule-severity)
   (check-type category rule-category)
   (check-type files list)
   (check-type check function)
+  (check-type project-index boolean)
   (%make-rule :name name :base-severity severity :category category
-              :files files :tree-check check :options (declared-options name options)))
+              :project-index project-index :files files :tree-check check :options (declared-options name options)))
 
-(defun run-file-check (rule tree source path)
+(defun run-file-check (rule tree source path &optional project-index)
   (cond
+    ((and (rule-tree-check rule) (rule-project-index rule))
+     (funcall (rule-tree-check rule) rule tree path project-index))
     ((rule-tree-check rule) (funcall (rule-tree-check rule) rule tree path))
     ((rule-text-check rule) (funcall (rule-text-check rule) rule source))))
 
@@ -605,10 +609,12 @@ Set PROJECT-INDEX to T to query project facts from WHEN."
   (check-type match matcher:match)
   (project:exported-symbol-p (matcher:match-project-index match) package-name symbol-name))
 
-(defun test-package-p (match package-name)
-  "Return true when the project index records PACKAGE-NAME as a test package."
-  (check-type match matcher:match)
-  (project:test-package-p (matcher:match-project-index match) package-name))
+(defun test-package-p (context package-name)
+  "Look up PACKAGE-NAME in the project index of a match or file check."
+  (let ((index (if (typep context 'matcher:match)
+                   (matcher:match-project-index context)
+                   context)))
+    (project:test-package-p index package-name)))
 
 (defun predicate-accepts-p (rule match project-index)
   (cond
@@ -676,7 +682,7 @@ Set PROJECT-INDEX to T to query project facts from WHEN."
   (check-type path (or string pathname))
   (when (eligible-file-p rule (if (pathnamep path) (namestring path) path))
     (unless (rule-match rule)
-      (return-from run-rule (run-file-check rule tree (node:node-text tree) path)))
+      (return-from run-rule (run-file-check rule tree (node:node-text tree) path project-index)))
     (let* ((diagnostics (make-hash-table :test #'equal))
            (source (node:node-text tree))
            (alternatives (alternatives (rule-match rule)))

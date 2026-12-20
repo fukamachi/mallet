@@ -27,7 +27,9 @@
   (:import-from #:mallet/core/syntax/node
                 #:node-kind #:node-start #:node-end #:node-text #:node-name #:node-value
                 #:node-children #:node-parent #:node-marker #:node-prefix-end
-                #:keyword-named-p #:dotted-list-dot #:tree-comment-ends)
+                #:keyword-named-p #:dotted-list-dot #:tree-comment-ends #:tree-comments
+                #:node-close-start #:node-feature-condition #:node-recovery-text #:node-label-number
+                #:map-interpolation-forms)
   (:export #:make-rule #:make-text-rule #:make-package-rule #:make-definition-rule #:make-tree-rule #:define-rule #:pattern
            #:map-metric-definitions #:metric-line-counts #:metric-complexity
            #:definition-form #:definition-kind #:definition-name
@@ -42,7 +44,9 @@
            #:rule-name #:rule-category #:rule-severity #:rule-option #:with-rule-options
            #:node-kind #:node-start #:node-end #:node-text #:node-name #:node-value
            #:node-children #:node-parent #:node-marker #:node-prefix-end
-           #:keyword-named-p #:dotted-list-dot #:tree-comment-ends
+           #:keyword-named-p #:dotted-list-dot #:tree-comment-ends #:tree-comments
+           #:node-close-start #:node-feature-condition #:node-recovery-text #:node-label-number
+           #:map-interpolation-forms
            #:diagnostic #:make-diagnostic #:diagnostic-rule-name #:diagnostic-severity
            #:diagnostic-message #:diagnostic-help #:diagnostic-start #:diagnostic-end
            #:diagnostic-edits #:edit #:make-edit #:edit-start #:edit-end #:edit-replacement

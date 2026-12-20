@@ -3,7 +3,7 @@
   (:local-nicknames (#:text #:mallet/core/source/text)
                     (#:trivia #:mallet/core/syntax/trivia))
   (:export #:node #:make-node #:make-tree #:node-kind #:node-start #:node-end #:node-parent
-           #:node-children #:node-text #:node-prefix #:node-marker #:node-name #:node-value
+           #:node-children #:node-text #:node-label-number #:node-prefix #:node-marker #:node-name #:node-value
            #:keyword-named-p #:node-recovery-heads #:node-recovery-text
            #:map-interpolation-forms #:map-interpolation-tokens
            #:tree-comments #:nested-block-comment-p #:node-comment-placement #:node-comment-attachment
@@ -124,6 +124,13 @@
     (let* ((text (node-text node))
            (opening (position #\| text)))
       (search "#|" text :start2 (1+ opening)))))
+
+(defun node-label-number (node marker)
+  (when (eq (node-kind node) :dispatch)
+    (let* ((text (node-text node))
+           (end (position-if-not #'digit-char-p text :start 1)))
+      (when (and end (< 1 end) (char= (char text end) marker))
+        (parse-integer text :start 1 :end end)))))
 
 (defun node-recovery-text (node)
   (when (or (node-recovery-start node) (node-recovery-end node))

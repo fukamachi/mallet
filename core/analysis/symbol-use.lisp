@@ -133,17 +133,10 @@
                   (record-raw-token table text start end (+ (node:node-start node) start)))
                 (setf start (max (1+ start) end)))))))
 
-(defun label-number (node marker)
-  (when (eq (node:node-kind node) :dispatch)
-    (let* ((text (node:node-text node))
-           (end (position-if-not #'digit-char-p text :start 1)))
-      (when (and end (< 1 end) (char= (char text end) marker))
-        (parse-integer text :start 1 :end end)))))
-
 (defun operands-visible-p (node)
   (case (node:node-kind node)
     ((:root :list :quote :function :backquote :unquote :unquote-splicing :feature) t)
-    (:dispatch (label-number node #\=))))
+    (:dispatch (node:node-label-number node #\=))))
 
 (defun map-interpolated-nodes (function node)
   (node:map-interpolation-forms
@@ -155,7 +148,7 @@
 (defun form-labels (form)
   (let ((labels nil))
     (labels ((index (node)
-               (let ((number (label-number node #\=)))
+               (let ((number (node:node-label-number node #\=)))
                  (when number
                    (push (cons number (first (node:node-children node))) labels)))
                (mapc #'index (node:node-children node))
@@ -176,7 +169,7 @@
     (labels ((scan (node)
                (record-use table node)
                (record-export-strings table node)
-               (let ((reference (label-number node #\#)))
+               (let ((reference (node:node-label-number node #\#)))
                  (when (and reference (not (gethash reference followed)))
                    (setf (gethash reference followed) t)
                    (let ((target (cdr (assoc reference labels))))
