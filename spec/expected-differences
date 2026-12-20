@@ -1,2 +1,6 @@
 runtime-unintern.lisp 5:2 runtime-intern warning old runtime-intern-unintern
 runtime-unintern.lisp 9:2 runtime-intern warning old runtime-intern-unintern
+
+# Fix differences use the fixture filename, fix, and the difference class.
+unused-imported-symbols.lisp fix old-fixer-damages-source
+unused-local-nicknames.lisp fix old-fixer-damages-source

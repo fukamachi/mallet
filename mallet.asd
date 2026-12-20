@@ -296,11 +296,11 @@
    (:file "spec/reference" :depends-on ("spec/file-cases"))
    (:file "spec/pattern" :depends-on ("spec/file-cases"))
    (:file "spec/rule" :depends-on ("spec/file-cases"))
-   (:file "spec/fix-plan" :depends-on ("spec/file-cases"))
+   (:file "spec/expected-diff")
+   (:file "spec/fix-plan" :depends-on ("spec/file-cases" "spec/expected-diff"))
    (:file "spec/engine" :depends-on ("spec/rule" "spec/file-cases"))
    (:file "spec/rules" :depends-on ("spec/rule" "spec/file-cases" "spec/layer-check"))
-   (:file "spec/project-index" :depends-on ("spec/file-cases"))
-   (:file "spec/expected-diff")))
+   (:file "spec/project-index" :depends-on ("spec/file-cases"))))
 
 (defsystem "mallet/core-corpus-diff"
   :depends-on ("mallet" "mallet/core")

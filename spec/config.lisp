@@ -267,19 +267,39 @@
 (deftest preset-and-cli-precedence
   (call-with-config
    "(:mallet-preset :inherited (:enable :line-length :max 75))
-    (:mallet-preset :selected (:enable :line-length :max 85))
-    (:mallet-config (:extends :inherited) (:enable :line-length :max 95))"
+    (:mallet-preset :selected (:enable :line-length :max 85)
+                              (:enable :consecutive-blank-lines)
+                              (:enable :constant-naming))
+    (:mallet-config (:extends :inherited)
+                    (:enable :line-length :max 95)
+                    (:disable :constant-naming)
+                    (:for-paths (\"/check.lisp\") (:enable :line-length :max 115)))"
    (lambda (path)
      (flet ((settings (&rest options)
               (core-preset-settings (apply #'config:load-config path options) path)))
-       (ok (equal (old-preset-settings (mallet/config:load-config path) path)
-                  (settings)))
        (ok (equal '(("line-length" :info (95))) (settings)))
-       (ok (equal '(("line-length" :info (85))) (settings :preset-override :selected)))
-       (ok (null (settings :preset-override :selected :disable-rules '(:line-length))))
-       (ok (equal '(("line-length" :info (105)))
-                  (settings :preset-override :selected :disable-rules '(:line-length)
-                            :enable-rules '((:line-length :max 105)))))))))
+       (let ((selected (settings :preset-override :selected)))
+         (ok (equal (old-preset-settings (mallet/config:load-config path :preset-override :selected)
+                                         path)
+                    selected))
+         (ok (equal '("line-length" :info (95)) (assoc "line-length" selected :test #'equal)))
+         (ok (assoc "consecutive-blank-lines" selected :test #'equal))
+         (ok (null (assoc "constant-naming" selected :test #'equal))))
+       (let* ((file (merge-pathnames "check.lisp" path))
+              (old (old-preset-settings (mallet/config:load-config path :preset-override :selected)
+                                        file))
+              (new (core-preset-settings (config:load-config path :preset-override :selected)
+                                         file)))
+         (ok (equal old new))
+         (ok (equal '("line-length" :info (115)) (assoc "line-length" new :test #'equal))))
+       (ok (null (assoc "line-length"
+                        (settings :preset-override :selected :disable-rules '(:line-length))
+                        :test #'equal)))
+       (ok (equal '("line-length" :info (105))
+                  (assoc "line-length"
+                         (settings :preset-override :selected :disable-rules '(:line-length)
+                                   :enable-rules '((:line-length :max 105)))
+                         :test #'equal)))))))
 
 (deftest implicit-and-explicit-built-in-presets
   (call-with-config

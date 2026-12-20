@@ -166,18 +166,13 @@
                             :rules (select-rules rules disabled severities
                                                  (explicit-severity-names specs)))))))
 
-(defun apply-selected-preset (rules selected selected-disabled)
-  (let ((names (append selected-disabled (mapcar #'rule:rule-name selected))))
-    (append selected
-            (remove-if (lambda (rule) (member (rule:rule-name rule) names :test #'equal))
-                       rules))))
-
 (defun parse-config (form directory presets preset-override enable-rules disable-rules)
   (let ((severities (category-severities (rest form)))
         (specs nil)
         (disabled nil)
         (base-rules nil)
         (base-disabled nil)
+        (extends-seen nil)
         (ignore nil)
         (overrides nil))
     (dolist (directive (rest form))
@@ -192,26 +187,22 @@
              (push (parse-path-override directive rules disabled severities) overrides)))
           (:set-severity nil)
           (:extends
-           (unless preset-override
-             (multiple-value-setq (base-rules base-disabled)
-               (resolve-preset (second directive) presets))))
+           (setf extends-seen t)
+           (multiple-value-setq (base-rules base-disabled)
+             (resolve-preset (or preset-override (second directive)) presets)))
           (otherwise (invalid-config :unknown-directive (first directive) "Unknown config directive: ~S" (first directive))))))
-    (when (and (null form) (null preset-override))
-      (multiple-value-setq (base-rules base-disabled) (resolve-preset :default presets)))
-    (multiple-value-bind (selected selected-disabled)
-        (when preset-override (resolve-preset preset-override presets))
-      (setf selected (select-rules selected selected-disabled severities nil))
-      (flet ((finish-rules (rules disabled)
-               (apply-cli-rules (apply-selected-preset rules selected selected-disabled)
-                                disabled severities enable-rules disable-rules)))
-        (multiple-value-bind (rules disabled)
-            (overlay-rules base-rules base-disabled specs disabled)
-          (dolist (override overrides)
-            (setf (path-override-rules override) (finish-rules (path-override-rules override) nil)))
-          (make-config :directory directory :ignore ignore :overrides (nreverse overrides)
-                       :rules (finish-rules
-                               (select-rules rules nil severities (explicit-severity-names specs))
-                               (set-difference disabled (mapcar #'rule:rule-name selected) :test #'equal))))))))
+    (when (and (not extends-seen) (or preset-override (null form)))
+      (multiple-value-setq (base-rules base-disabled)
+        (resolve-preset (or preset-override :default) presets)))
+    (dolist (override overrides)
+      (setf (path-override-rules override)
+            (apply-cli-rules (path-override-rules override) nil severities enable-rules disable-rules)))
+    (multiple-value-bind (rules disabled)
+        (overlay-rules base-rules base-disabled specs disabled)
+      (make-config :directory directory :ignore ignore :overrides (nreverse overrides)
+                   :rules (apply-cli-rules
+                           (select-rules rules nil severities (explicit-severity-names specs))
+                           disabled severities enable-rules disable-rules)))))
 
 (defun resolve-config (&key (directory (uiop:getcwd)) preset-override enable-rules disable-rules)
   "Resolve built-in and command-line settings without a config file."

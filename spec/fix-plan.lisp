@@ -6,7 +6,8 @@
                     (#:rule #:mallet/core/rule/rule)
                     (#:shapes #:mallet/core/analysis/cl-shapes)
                     (#:reader #:mallet/core/syntax/reader))
-  (:import-from #:mallet/spec/file-cases #:do-file-cases))
+  (:import-from #:mallet/spec/file-cases #:do-file-cases)
+  (:import-from #:mallet/spec/expected-diff #:check-fixture-differences))
 (in-package #:mallet/spec/fix-plan)
 
 (defun apply-round (source diagnostics limit &optional lookup run-trees)
@@ -132,7 +133,8 @@
           (rules (mallet/core/rules/preset:preset-rules :all))
           (config (mallet/config:get-built-in-config :all))
           (old-directory (merge-pathnames "old-fix/" directory))
-          (new-directory (merge-pathnames "new-fix/" directory)))
+          (new-directory (merge-pathnames "new-fix/" directory))
+          (differences nil))
       (ensure-directories-exist old-directory)
       (ensure-directories-exist new-directory)
       (dolist (file (append (directory (merge-pathnames "tests/fixtures/fix/*.lisp" root))
@@ -161,10 +163,40 @@
                      (expected (uiop:read-file-string
                                 (if (probe-file expected-file) expected-file old)))
                      (actual (uiop:read-file-string new)))
+                (unless (string= actual (uiop:read-file-string old))
+                  (push (format nil "~A fix" (file-namestring file)) differences))
                 (ok (string= actual expected))
                 (ok (null (nth-value 1 (reader:read-source actual))))
                 (files:fix-files (list new) rules)
-                (ok (string= actual (uiop:read-file-string new)))))))))))
+                (ok (string= actual (uiop:read-file-string new))))))))
+      (ok (check-fixture-differences (nreverse differences) :fix)))))
+
+(defun source-bytes (path)
+  (with-open-file (stream path :element-type '(unsigned-byte 8))
+    (let ((bytes (make-array (file-length stream) :element-type '(unsigned-byte 8))))
+      (read-sequence bytes stream)
+      bytes)))
+
+(defun readable-source-p (path)
+  (handler-case
+      (null (nth-value 1 (reader:read-source (uiop:read-file-string path :external-format :utf-8))))
+    (sb-int:stream-decoding-error () nil)))
+
+(deftest violation-fixtures-remain-readable
+  (with-fix-directory (directory)
+    (let ((fixtures (asdf:system-relative-pathname "mallet/spec" "tests/fixtures/violations/"))
+          (rules (mallet/core/rules/preset:preset-rules :all)))
+      (dolist (file (directory (merge-pathnames "**/*.*" fixtures)))
+        (testing (enough-namestring file fixtures)
+          (let ((copy (merge-pathnames (enough-namestring file fixtures)
+                                       (merge-pathnames "violation-fixes/" directory)))
+                (readable (readable-source-p file)))
+            (ensure-directories-exist copy)
+            (uiop:copy-file file copy)
+            (files:fix-files (list copy) rules)
+            (if readable
+                (ok (readable-source-p copy))
+                (ok (equalp (source-bytes file) (source-bytes copy))))))))))
 
 (deftest file-fix-layout
   (with-fix-directory (directory)
