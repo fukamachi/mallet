@@ -266,8 +266,8 @@
   (format *error-output* "~&Package scan for ~A exceeded the limit of ~A.~%"
           (uiop:native-namestring root) limit))
 
-(defun scan-package-project (root listings jobs candidates preview-texts)
-  (multiple-value-bind (paths complete-p limit) (project:package-scan-files root listings)
+(defun scan-package-project (root jobs candidates preview-texts)
+  (multiple-value-bind (paths complete-p limit) (project:package-scan-files root)
     (when limit (report-package-scan-limit root limit))
     (when complete-p
       (let ((used-names (make-hash-table :test #'equalp))
@@ -304,28 +304,18 @@
                          (sb-ext:octets-to-string bytes :end count :external-format :utf-8)
                          candidates used-names))))))))))))))
 
-(defun package-project-uses (path jobs projects directories candidates preview-texts)
-  (let ((directory (uiop:pathname-directory-pathname path)))
-    (multiple-value-bind (cached present-p) (gethash directory directories)
-      (when present-p (return-from package-project-uses cached)))
-    (setf (gethash directory directories)
-          (handler-case
-              (multiple-value-bind (root listings limit) (project:package-scan-root path)
-                (multiple-value-bind (uses scanned-p) (gethash root projects)
-                  (cond
-                    (limit
-                     (unless scanned-p
-                       (report-package-scan-limit root limit)
-                       (setf (gethash root projects) nil))
-                     nil)
-                    (scanned-p uses)
-                    (t
-                     (setf (gethash root projects)
-                           (handler-case
-                               (scan-package-project root listings jobs candidates preview-texts)
-                             ((or file-error stream-error sb-posix:syscall-error
-                                  sb-int:character-decoding-error) () nil)))))))
-            ((or file-error sb-posix:syscall-error sb-int:character-decoding-error) () nil)))))
+(defun package-project-uses (path jobs projects candidates preview-texts)
+  (handler-case
+      (let ((root (project:project-root path '("qlfile" ".git" ".mallet.lisp") t)))
+        (multiple-value-bind (uses scanned-p) (gethash root projects)
+          (if scanned-p
+              uses
+              (setf (gethash root projects)
+                    (handler-case
+                        (scan-package-project root jobs candidates preview-texts)
+                      ((or file-error stream-error sb-posix:syscall-error
+                           sb-int:character-decoding-error) () nil))))))
+    ((or file-error sb-posix:syscall-error sb-int:character-decoding-error) () nil)))
 
 (defun pending-package-edits-p (result)
   (and (member (fix-result-status result) '(:unchanged :fixed))
@@ -384,7 +374,6 @@
 
 (defun plan-package-fixes (jobs by-path projected candidates line-length indexes preview-texts)
   (let ((projects (make-hash-table :test #'equal))
-        (directories (make-hash-table :test #'equal))
         (waiting (make-hash-table :test #'equalp))
         (queued (make-hash-table :test #'eq))
         (queue nil))
@@ -392,7 +381,7 @@
       (when (pending-package-edits-p (fix-job-result job))
         (setf (fix-job-external job)
               (package-project-uses (source-file-path (fix-job-file job))
-                                    by-path projects directories candidates preview-texts))
+                                    by-path projects candidates preview-texts))
         (when (fix-job-external job)
           (setf (gethash job queued) t)
           (push job queue))))
