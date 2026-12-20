@@ -4,7 +4,7 @@
                     (#:trivia #:mallet/core/syntax/trivia)
                     (#:packages #:mallet/core/analysis/package-table)
                     (#:project #:mallet/core/analysis/project))
-  (:export #:walk-nodes #:name-used-p #:nickname-used-p #:hidden-package-entry-use-p))
+  (:export #:walk-nodes #:name-used-p #:nickname-used-p))
 (in-package #:mallet/core/analysis/symbol-use)
 
 (defstruct table
@@ -132,13 +132,6 @@
                 (when (< start end)
                   (record-raw-token table text start end (+ (node:node-start node) start)))
                 (setf start (max (1+ start) end)))))))
-
-(defun hidden-package-entry-use-p (node kind name spelling)
-  (let ((table (make-table)))
-    (record-raw-uses table node (node:node-text node))
-    (ecase kind
-      (:import (name-used-p table name (node:node-start node) spelling))
-      (:nickname (nickname-used-p table name (node:node-start node) spelling)))))
 
 (defun operands-visible-p (node)
   (case (node:node-kind node)

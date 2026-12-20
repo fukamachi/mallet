@@ -89,6 +89,7 @@
 
 (defmacro with-fix-directory ((directory) &body body)
   `(let ((,directory (uiop:ensure-directory-pathname (uiop:getenv "MALLET_CORPUS_TEST_DIR"))))
+     (write-source (merge-pathnames "qlfile" ,directory) "")
      ,@body))
 
 (deftest file-fix-safety
@@ -154,12 +155,16 @@
                         and do (setf offset (node:node-end node)))
                 problems)))))
 
-(defun source-without-findings (source diagnostics name)
+(defun source-without-findings (source diagnostics name &optional kept-entries)
   (with-output-to-string (output)
     (loop with offset = 0
           for finding in diagnostics
           when (and (string= name (rule:diagnostic-rule-name finding))
-                    (rule:diagnostic-edits finding))
+                    (rule:diagnostic-edits finding)
+                    (not (some (lambda (edit)
+                                 (member (first (rule:edit-package-entry edit)) kept-entries
+                                         :test #'equalp))
+                               (rule:diagnostic-edits finding))))
             do (write-string source output :start offset :end (rule:diagnostic-start finding))
                (setf offset (rule:diagnostic-end finding))
           finally (write-string source output :start offset))))
@@ -171,14 +176,15 @@
         always start
         do (setf offset (+ start (length token)))))
 
-(defun check-fix-damage-difference (source diagnostics name old new)
-  (multiple-value-bind (expected expected-problems)
+(defun check-fix-damage-difference (source diagnostics name old new &optional kept-entries)
+  (multiple-value-bind (all-removed problems)
       (source-tokens (source-without-findings source diagnostics name))
-    (multiple-value-bind (actual actual-problems) (source-tokens new)
-      (and (null expected-problems)
-           (null actual-problems)
-           (equal expected actual)
-           (not (retains-source-tokens-p expected old))))))
+    (and (null problems)
+         (not (retains-source-tokens-p all-removed old))
+         (multiple-value-bind (expected expected-problems)
+             (source-tokens (source-without-findings source diagnostics name kept-entries))
+           (multiple-value-bind (actual actual-problems) (source-tokens new)
+             (and (null expected-problems) (null actual-problems) (equal expected actual)))))))
 
 (deftest file-fix-fixtures
   (with-fix-directory (directory)
@@ -190,14 +196,15 @@
           (differences nil))
       (ensure-directories-exist old-directory)
       (ensure-directories-exist new-directory)
-      (write-source (merge-pathnames "qlfile" new-directory) "")
       (dolist (file (append (directory (merge-pathnames "tests/fixtures/fix/*.lisp" root))
                             (loop for type in '("lisp" "asd" "ct")
                                   append (directory (merge-pathnames
                                                      (format nil "tests/fixtures/violations/*.~A" type)
                                                      root)))))
         (let* ((old (merge-pathnames (file-namestring file) old-directory))
-              (new (merge-pathnames (file-namestring file) new-directory))
+              (fixture-directory (merge-pathnames (format nil "~A/" (file-namestring file))
+                                                  new-directory))
+              (new (merge-pathnames (file-namestring file) fixture-directory))
               (source (uiop:read-file-string file))
               (violations (mallet:lint-file file :config config))
               (diagnostics (lint:lint source (file-namestring file) rules)))
@@ -205,6 +212,8 @@
                     (some #'mallet/violation:violation-fix violations)
                     (some #'rule:diagnostic-edits diagnostics))
             (testing (file-namestring file)
+              (ensure-directories-exist new)
+              (write-source (merge-pathnames "qlfile" fixture-directory) "")
               (write-source old source)
               (write-source new source)
               (ok (loop repeat 10
@@ -220,8 +229,10 @@
                      (actual (uiop:read-file-string new))
                      (legacy (uiop:read-file-string old)))
                 (unless (string= actual legacy)
-                  (let ((classified (check-fix-damage-difference
-                                     source diagnostics (pathname-name file) legacy actual)))
+                  (let* ((name (pathname-name file))
+                         (kept-entries (when (string= name "unused-local-nicknames") '("A")))
+                         (classified (check-fix-damage-difference
+                                      source diagnostics name legacy actual kept-entries)))
                     (ok classified)
                     (when classified
                       (push (format nil "~A fix" (file-namestring file)) differences))))
@@ -392,7 +403,7 @@
                 (ok (equal (list name) (mapcar #'rule:diagnostic-rule-name
                                               (files:fix-result-diagnostics result))))
                 (ok (string= (format nil "~A~%" input) (uiop:read-file-string file)))))
-            (write-source other (format nil "(in-package #:unrelated)~%(~A)~%" reference))
+            (delete-file other)
             (dolist (form (append (mapcar (lambda (syntax) (format nil syntax reference))
                                          '("#(~A)" "#2A((~A))" "#S(probe :slot ~A)" "#.'~A"))
                                   (when (string= name "unused-imported-symbols")
@@ -426,3 +437,144 @@
             (write-source file (source before))
             (ok (eq :fixed (files:fix-result-status (first (files:fix-files (list file) rules)))))
             (ok (string= (source after) (uiop:read-file-string file)))))))))
+
+(deftest file-fix-invalid-utf8
+  (with-fix-directory (directory)
+    (let ((file (merge-pathnames "invalid-utf8.lisp" directory))
+          (rules (mallet/core/rules/preset:find-built-in-rules :missing-final-newline)))
+      (with-open-file (stream file :direction :output :element-type '(unsigned-byte 8))
+        (write-byte 255 stream))
+      (ok (eq :read-error (files:fix-result-status (first (files:fix-files (list file) rules)))))
+      (ok (equalp #(255) (source-bytes file))))))
+
+(deftest file-fix-concurrent-source-change
+  (with-fix-directory (directory)
+    (let ((file (merge-pathnames "concurrent-change.lisp" directory))
+          (rules (mallet/core/rules/preset:find-built-in-rules :missing-final-newline))
+          (input "(list :écriture #\\Tab)")
+          (later " ; user's later edit"))
+      (flet ((append-edit ()
+               (with-open-file (stream file :direction :output :if-exists :append)
+                 (write-string later stream))))
+        (dolist (hook '(files::write-fixed-text files::read-text))
+          (let ((original (symbol-function hook))
+                (reads 0))
+            (write-source file input)
+            (unwind-protect
+                 (progn
+                   (setf (symbol-function hook)
+                         (ecase hook
+                           (files::write-fixed-text
+                            (lambda (stream text)
+                              (funcall original stream text)
+                              (append-edit)))
+                           (files::read-text
+                            (lambda (path)
+                              (let ((text (funcall original path)))
+                                (when (= 2 (incf reads)) (append-edit))
+                                text)))))
+                   (ok (eq :write-error
+                           (files:fix-result-status (first (files:fix-files (list file) rules))))))
+              (setf (symbol-function hook) original))
+            (ok (string= (concatenate 'string input later) (uiop:read-file-string file)))
+            (ok (null (directory (merge-pathnames ".mallet-*" directory))))))))))
+
+(deftest file-fix-temp-mode-mismatch
+  (with-fix-directory (directory)
+    (let ((file (merge-pathnames "mode-mismatch.lisp" directory))
+          (source "(list 1)")
+          (rules (mallet/core/rules/preset:find-built-in-rules :missing-final-newline))
+          (chmod (symbol-function 'sb-posix:chmod))
+          (intervened nil))
+      (write-source file source)
+      (funcall chmod file #o641)
+      (unwind-protect
+          (sb-ext:without-package-locks
+             (setf (symbol-function 'sb-posix:chmod)
+                   (lambda (path mode)
+                     (declare (ignore mode))
+                     (setf intervened t)
+                     (funcall chmod path #o600)))
+             (ok (eq :write-error (files:fix-result-status (first (files:fix-files (list file) rules))))))
+        (sb-ext:without-package-locks
+          (setf (symbol-function 'sb-posix:chmod) chmod)))
+      (ok intervened)
+      (ok (string= source (uiop:read-file-string file)))
+      (ok (= #o641 (logand #o7777 (sb-posix:stat-mode (sb-posix:stat file)))))
+      (ok (null (directory (merge-pathnames ".mallet-*" directory)))))))
+
+(deftest file-fix-package-uses-after-other-fixes
+  (with-fix-directory (directory)
+    (let* ((project (merge-pathnames "package-after-fixes/" directory))
+           (definition (merge-pathnames "definition.lisp" project))
+           (consumer (merge-pathnames "consumer.input" project))
+           (source (format nil "(defpackage #:audit-stale (:use #:cl) (:import-from #:sb-ext #:gc))~%(in-package #:audit-stale)~%(defun anchor () nil)~%"))
+           (rules (append
+                   (rule:read-rules "(define-rule replace-marker (:match (cl:identity :audit-marker))
+                                      (:message \"replace marker\") (:severity :info) (:fix (function gc)))")
+                   (mallet/core/rules/preset:find-built-in-rules :unused-imported-symbols))))
+      (ensure-directories-exist definition)
+      (write-source (merge-pathnames "qlfile" project) "")
+      (dolist (paths (list (list definition consumer) (list consumer definition)))
+        (write-source definition source)
+        (write-source consumer (format nil "(in-package #:audit-stale)~%(identity :audit-marker)~%"))
+        (let ((result (find definition (files:fix-files paths rules)
+                            :key #'files:fix-result-path :test #'equal)))
+          (ok (eq :unchanged (files:fix-result-status result)))
+          (ok (equal '("unused-imported-symbols")
+                     (mapcar #'rule:diagnostic-rule-name (files:fix-result-diagnostics result)))))
+        (ok (string= source (uiop:read-file-string definition)))
+        (ok (string= (format nil "(in-package #:audit-stale)~%(function gc)~%")
+                     (uiop:read-file-string consumer)))))))
+
+(deftest file-fix-package-project-text
+  (with-fix-directory (directory)
+    (let* ((project (merge-pathnames "package-project-text/" directory))
+           (file (merge-pathnames "definition.lisp" project))
+           (import (format nil "(defpackage #:audit-alias (:use #:cl) (:import-from #:sb-ext #:gc))~%(in-package #:audit-alias)~%(defun anchor () nil)~%"))
+           (nickname (format nil "(defpackage #:|Audit:odd| (:use #:cl) (:local-nicknames (#:ext #:sb-ext)))~%(in-package #:|Audit:odd|)~%(defun anchor () nil)~%")))
+      (ensure-directories-exist file)
+      (write-source (merge-pathnames "qlfile" project) "")
+      (dolist (case '(("sub/use.lisp" :import "(defpackage #:down (:shadowing-import-from #:audit-alias \"GC\"))")
+                      ("sub/use.lisp" :import "(defpackage #:down (:local-nicknames (#:short #:audit-alias))) 'short::gc")
+                      ("sub/use.lisp" :nickname "(in-package #:|Audit:odd|) 'ext:gc")
+                      (".private/use.lisp" :nickname "'ext:gc")
+                      ("use.cl" :nickname "'ext:gc")
+                      ("use.lsp" :nickname "#-unlikely #.(quote EXT)")
+                      ("use.lsp" :nickname "(list #\\| #\\\\ 'ext:gc)")
+                      ("use.asd" :nickname "(list #\\Ext)")
+                      ("link.lisp" :nickname "\"Ext:gc\"")
+                      ("use.lisp" :import :invalid)
+                      ("use.lisp" :import :unreadable)
+                      ("use.lisp" :import "; gc~%#| #| GC |# gc |#~%(list gcd \"gcd\")")))
+        (destructuring-bind (relative kind use) case
+          (let* ((other (merge-pathnames relative project))
+                 (link-p (string= relative "link.lisp"))
+                 (payload (if link-p (merge-pathnames "payload.txt" project) other))
+                 (safe (and (stringp use) (char= #\; (char use 0))))
+                 (name (ecase kind
+                         (:import "unused-imported-symbols")
+                         (:nickname "unused-local-nicknames")))
+                 (source (ecase kind (:import import) (:nickname nickname)))
+                 (rules (mallet/core/rules/preset:find-built-in-rules name)))
+            (ensure-directories-exist payload)
+            (write-source file source)
+            (unwind-protect
+                 (progn
+                   (case use
+                     (:invalid
+                      (with-open-file (stream payload :direction :output :element-type '(unsigned-byte 8))
+                        (write-byte 255 stream)))
+                     (:unreadable
+                      (write-source payload "")
+                      (sb-posix:chmod payload 0))
+                     (otherwise (write-source payload (format nil use))))
+                   (when link-p (sb-posix:symlink (namestring payload) (namestring other)))
+                   (let ((result (first (files:fix-files (list file) rules))))
+                     (ok (eq (if safe :fixed :unchanged) (files:fix-result-status result)) relative)
+                     (unless safe
+                       (ok (equal (list name) (mapcar #'rule:diagnostic-rule-name
+                                                     (files:fix-result-diagnostics result))))
+                       (ok (string= source (uiop:read-file-string file))))))
+              (when link-p (sb-posix:unlink other))
+              (delete-file payload))))))))

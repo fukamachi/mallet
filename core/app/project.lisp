@@ -4,7 +4,7 @@
                     (#:reader #:mallet/core/syntax/reader)
                     (#:rule #:mallet/core/rule/rule))
   (:export #:build-project-index #:project-index-for-file #:excluded-directory-p
-           #:project-root #:project-source-files))
+           #:project-root #:project-source-files #:package-scan-files))
 (in-package #:mallet/core/app/project)
 
 (defparameter *excluded-directories*
@@ -13,7 +13,7 @@
 (defun excluded-directory-p (directory)
   (member (first (last (pathname-directory directory))) *excluded-directories* :test #'equal))
 
-(defun project-root (file &optional (file-markers '("qlfile")))
+(defun project-root (file &optional (file-markers '("qlfile")) asdf-marker-p)
   (let ((start (uiop:pathname-directory-pathname file)))
     (loop for directory = start then parent
           for parent = (uiop:pathname-parent-directory-pathname directory)
@@ -21,7 +21,8 @@
                            (uiop:directory-exists-p (merge-pathnames marker directory)))
                          '(".git/" ".hg/" ".qlot/"))
                    (some (lambda (marker) (uiop:file-exists-p (merge-pathnames marker directory)))
-                         file-markers))
+                         file-markers)
+                     (and asdf-marker-p (uiop:directory-files directory "*.asd")))
             return directory
           when (or (null parent) (equal parent directory))
             return start)))
@@ -58,6 +59,35 @@
                   ,@(loop for name in *excluded-directories* append (list "--exclude-dir" name))
                   "" ,path))
         (directory-source-files root patterns))))
+
+(defun package-scan-files (root)
+  "Return the Lisp paths under ROOT and a flag indicating complete discovery."
+  (check-type root pathname)
+  (let ((files nil))
+    (labels ((walk (directory)
+               (let ((entries (sb-posix:opendir directory)))
+                 (unwind-protect
+                      (loop for entry = (sb-posix:readdir entries)
+                            for name = (unless (sb-alien:null-alien entry) (sb-posix:dirent-name entry))
+                            while name
+                            unless (member name '("." "..") :test #'string=)
+                              do (let* ((path (merge-pathnames (uiop:parse-native-namestring name)
+                                                               directory))
+                                        (mode (sb-posix:stat-mode (sb-posix:lstat path))))
+                                   (cond
+                                     ((sb-posix:s-isdir mode)
+                                      (unless (and (plusp (logand mode #o444))
+                                                   (walk (uiop:ensure-directory-pathname path)))
+                                        (return nil)))
+                                     ((member (pathname-type path) '("lisp" "asd" "cl" "lsp")
+                                              :test #'equalp)
+                                      (push path files))))
+                            finally (return t))
+                   (sb-posix:closedir entries)))))
+      (handler-case
+          (let ((complete-p (walk root)))
+            (values files complete-p))
+        ((or file-error sb-posix:syscall-error) () (values nil nil))))))
 
 (defun build-project-index (root)
   (check-type root pathname)

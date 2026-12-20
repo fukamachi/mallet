@@ -2,7 +2,8 @@
   (:use #:cl)
   (:local-nicknames (#:text #:mallet/core/source/text))
   (:export #:whitespace-p #:block-comment-end #:line-comment-end #:line-comment-marker
-           #:comment-placement #:escaped-text-end #:raw-package-marker #:preserved-token-name))
+           #:comment-placement #:escaped-text-end #:raw-package-marker #:preserved-token-name
+           #:character-literal-end #:source-name-occurs-p))
 (in-package #:mallet/core/syntax/trivia)
 
 (defun whitespace-p (char)
@@ -71,3 +72,80 @@
                   (write-char (char text index) out)))
                (#\|)
                (otherwise (write-char char out))))))
+
+(defun token-delimiter-p (char)
+  (or (whitespace-p char) (find char "()\"';`,")))
+
+(defun character-literal-end (text start &optional (end (length text)))
+  (check-type text string)
+  (or (position-if #'token-delimiter-p text :start (min end (1+ start)) :end end) end))
+
+(defun name-delimiter-p (char)
+  (or (token-delimiter-p char) (char= char #\:)))
+
+(defun symbol-run-end (text start end)
+  (loop with index = start
+        while (< index end)
+        for char = (char text index)
+        do (cond
+             ((name-delimiter-p char) (return index))
+             ((char= char #\|) (setf index (escaped-text-end text index end char)))
+             ((char= char #\\) (setf index (min end (+ index 2))))
+             (t (incf index)))
+        finally (return index)))
+
+(defun string-literal-name-p (name text start end)
+  (let ((value (with-output-to-string (output)
+                 (loop for index from (1+ start) below end
+                       for char = (char text index)
+                       do (case char
+                            (#\" (return))
+                            (#\\
+                             (incf index)
+                             (when (< index end) (write-char (char text index) output)))
+                            (otherwise (write-char char output)))))))
+    (or (string-equal name value)
+        (loop for start = (position-if-not #'name-delimiter-p value)
+                then (position-if-not #'name-delimiter-p value :start limit)
+              while start
+              for limit = (or (position-if #'name-delimiter-p value :start start) (length value))
+              thereis (string-equal name value :start2 start :end2 limit)))))
+
+(defun dispatch-run (name text index end)
+  (let* ((dispatch (position-if-not #'digit-char-p text :start (1+ index) :end end))
+         (marker (when dispatch (char text dispatch))))
+    (case marker
+      (#\| (or (block-comment-end text dispatch end) end))
+      (#\\
+       (let* ((from (1+ dispatch))
+              (limit (character-literal-end text from end)))
+         (values limit (string-equal name text :start2 from :end2 limit))))
+      (otherwise (if dispatch (1+ dispatch) end)))))
+
+(defun source-name-occurs-p (name text &key (start 0) (end (length text)))
+  "Find NAME in source text, including reader operands and strings, outside comments."
+  (check-type name string)
+  (check-type text string)
+  (loop with index = start
+        while (< index end)
+        for char = (char text index)
+        do (cond
+             ((char= char #\;) (setf index (line-comment-end text index)))
+             ((char= char #\")
+              (let ((limit (escaped-text-end text index end char)))
+                (when (string-literal-name-p name text index limit) (return t))
+                (setf index limit)))
+             ((char= char #\#)
+              (multiple-value-bind (limit matched-p) (dispatch-run name text index end)
+                (when matched-p (return t))
+                (setf index limit)))
+             ((char= char #\,)
+              (incf index)
+              (when (and (< index end) (find (char text index) "@."))
+                (incf index)))
+             ((name-delimiter-p char) (incf index))
+             (t
+              (let ((limit (symbol-run-end text index end)))
+                (when (string-equal name (preserved-token-name text index limit))
+                  (return t))
+                (setf index limit))))))

@@ -142,22 +142,31 @@
                                  (append (reverse (mapcar #'car presets))
                                          (registry:built-in-preset-names))))))))
 
+(defun cli-rule-variants (spec previous severities)
+  (loop for rule in (instantiate-rules (list spec))
+        for category = (assoc (rule:rule-category rule) severities)
+        for matching = (remove-if-not
+                        (lambda (configured)
+                          (and (eq (rule:rule-match configured) (rule:rule-match rule))
+                               (eq (rule:rule-text-check configured) (rule:rule-text-check rule))))
+                        previous)
+        append (cond
+                 ((getf (third spec) :severity) (list rule))
+                 (matching
+                  (loop for severity in (remove-duplicates (mapcar #'rule:rule-severity matching))
+                        collect (rule:with-rule-severity rule severity)))
+                 (category (list (rule:with-rule-severity rule (cdr category))))
+                 (t (list rule)))))
+
 (defun apply-cli-rules (rules disabled severities enable-rules disable-rules)
   (let* ((specs (mapcar (lambda (entry) (enable-spec (cons :enable entry))) enable-rules))
          (names (mapcar #'first specs))
          (configured
            (loop for spec in specs
                  for name = (first spec)
-                 for previous = (find name rules :test #'equal :key #'rule:rule-name)
-                 unless (and previous
-                             (not (eq spec (assoc name specs :test #'equal))))
-                   append (loop for rule in (instantiate-rules (list spec))
-                                for category = (assoc (rule:rule-category rule) severities)
-                                collect (cond
-                                          ((getf (third spec) :severity) rule)
-                                          (previous (rule:with-rule-severity rule (rule:rule-severity previous)))
-                                          (category (rule:with-rule-severity rule (cdr category)))
-                                          (t rule))))))
+                 for previous = (remove-if-not (lambda (rule) (equal name (rule:rule-name rule))) rules)
+                 unless (and previous (not (eq spec (assoc name specs :test #'equal))))
+                   append (cli-rule-variants spec previous severities))))
     (append configured
             (select-rules rules
                           (append names disabled (mapcar #'resolve-rule disable-rules))

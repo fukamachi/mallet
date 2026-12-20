@@ -57,7 +57,7 @@
         while parent
         finally (return current)))
 
-(defun remove-package-operand (operand clause-header-size package-entry)
+(defun remove-package-operand (operand clause-header-size name)
   (let* ((clause (rule:node-parent operand))
          (target (if (and clause
                           (= (length (rule:node-children clause)) (1+ clause-header-size)))
@@ -90,7 +90,11 @@
                          previous-newline)
                      suffix))
             (t (values start (or suffix line-end))))
-        (list (rule:make-edit :start from :end to :package-entry package-entry))))))
+        (list (rule:make-edit :start from :end to
+                              :package-entry (list (or (rule:node-name name)
+                                                       (rule:designator-spelling name))
+                                                   (rule:node-start operand)
+                                                   (rule:node-end operand))))))))
 
 (defun unused-local-nicknames (rule entry uses)
   (loop for arguments in (rule:package-clauses entry "LOCAL-NICKNAMES")
@@ -111,10 +115,7 @@
                                                            nickname (rule:designator-spelling package))
                                                    (rule:node-end pair)
                                                    (remove-package-operand
-                                                    pair 1 (list :nickname
-                                                                 (rule:package-entry-name entry)
-                                                                 nickname
-                                                                 (rule:designator-name name)))))))))))
+                                                    pair 1 name)))))))))
 
 (defun same-designator-p (left right)
   (and (eq (eq :none (rule:node-marker left)) (eq :none (rule:node-marker right)))
@@ -142,10 +143,7 @@
                                                   (rule:designator-name symbol) source)
                                           (rule:node-end symbol)
                                           (remove-package-operand
-                                           symbol 2 (list :import
-                                                          (rule:package-entry-name entry)
-                                                          (rule:designator-name symbol)
-                                                          (rule:designator-spelling symbol))))))))
+                                           symbol 2 symbol))))))
 
 (defparameter *package-rules*
   (list (rule:make-package-rule "no-package-use" :warning :practice #'no-package-use

@@ -337,6 +337,19 @@
          (ok (equal (remove-duplicates (old-preset-settings old path) :test #'equal)
                     (core-preset-settings new path))))))))
 
+(deftest repeated-cli-enables-preserve-severities
+  (call-with-config
+   "(:mallet-config (:extends :none)
+      (:enable :line-length :max 17 :severity :warning)
+      (:enable :line-length :max 19 :severity :error))"
+   (lambda (path)
+     (let* ((enables '((:line-length :max 29) (:line-length :max 31)))
+            (old (mallet/config:apply-cli-overrides
+                  (mallet/config:load-config path) (list :enable-rules enables)))
+            (new (config:load-config path :enable-rules enables)))
+       (ok (equal (old-preset-settings old path)
+                  (core-preset-settings new path)))))))
+
 (deftest unknown-preset-report
   (call-with-config
    "(:mallet-preset :y) (:mallet-preset :x (:extends :absent))
