@@ -4,6 +4,8 @@ cd "$(dirname "$0")/.."
 root=$(pwd -P)
 work=$(mktemp -d)
 trap 'chmod 755 "$work/readonly" 2>/dev/null || true; rm -rf "$work"' EXIT
+resolved_work=$(CDPATH= cd "$work" && pwd -P)
+work=$resolved_work
 old="$root/bin/mallet"
 new="$root/scripts/core-cli.sh"
 
@@ -32,7 +34,7 @@ for name in .qlot .bundle-libs .git .svn .hg node_modules _build .claude .cache 
     mkdir "$work/discovery/$name"
     command cp "$work/discovery/example.lisp" "$work/discovery/$name/hidden.lisp"
 done
-command cp "$work/discovery/example.lisp" "$work/discovery/example.Lisp"
+command cp "$work/discovery/example.lisp" "$work/discovery/odd.Lisp"
 compare --no-color --format line "$work/discovery"
 compare --no-color --format line "$work/discovery/*.lisp"
 compare --no-color --format line "$work/discovery/example.lisp" "$work/discovery/example.lisp"
