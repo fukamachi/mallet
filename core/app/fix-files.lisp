@@ -290,9 +290,9 @@
                  (let ((stat (sb-posix:stat path)))
                    (unless (readable-package-source-p stat)
                      (return-from scan-package-project nil))
+                   (check-byte-limit (sb-posix:stat-size stat))
                    (cond
                      (job
-                      (check-byte-limit (sb-posix:stat-size stat))
                       (decf remaining (sb-posix:stat-size stat)))
                      (t
                       (multiple-value-bind (bytes count)

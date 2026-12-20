@@ -66,7 +66,8 @@
   "Return the Lisp paths under ROOT, completeness, and the limit hit, if any."
   (check-type root pathname)
   (let ((files nil)
-        (count 0))
+        (count 0)
+        (limit nil))
     (labels ((walk (directory)
                (let ((entries (sb-posix:opendir directory)))
                  (unwind-protect
@@ -75,8 +76,8 @@
                             while name
                             unless (member name '("." "..") :test #'string=)
                               do (when (< +package-scan-entry-limit+ (incf count))
-                                   (return-from package-scan-files
-                                     (values nil nil "100,000 directory entries")))
+                                   (setf limit "100,000 directory entries")
+                                   (return nil))
                                  (let* ((path (merge-pathnames (uiop:parse-native-namestring name)
                                                                   directory))
                                          (mode (sb-posix:stat-mode (sb-posix:lstat path))))
@@ -94,8 +95,8 @@
                    (sb-posix:closedir entries)))))
       (handler-case
           (let ((complete-p (walk root)))
-            (values files complete-p))
-        ((or file-error sb-posix:syscall-error) () (values nil nil))))))
+            (values (when complete-p files) complete-p limit))
+        ((or file-error sb-posix:syscall-error) () (values nil nil limit))))))
 
 (defun build-project-index (root)
   (check-type root pathname)
