@@ -3,7 +3,7 @@
   (:local-nicknames (#:node #:mallet/core/syntax/node))
   (:export #:make-resolver #:names-symbol-p #:common-lisp-external-names #:symbol-prefix
            #:coalton-common-lisp-export-p #:canonical-package-name
-           #:operator-package #:share-package-context))
+           #:operator-package #:share-package-context #:current-package #:source-package-name))
 (in-package #:mallet/core/analysis/symbol-resolve)
 
 (defparameter *common-lisp-externals*

@@ -26,7 +26,7 @@
            #:any-of #:any-of-matchers
            #:diagnostic #:make-diagnostic #:diagnostic-rule-name #:diagnostic-severity #:diagnostic-message
            #:diagnostic-location #:diagnostic-reported-line #:diagnostic-help #:diagnostic-start #:diagnostic-end #:diagnostic-edits
-           #:edit #:make-edit #:edit-start #:edit-end #:edit-replacement #:edit-template-captures
+           #:edit #:make-edit #:edit-start #:edit-end #:edit-replacement #:edit-template-captures #:edit-package-entry
            #:run-rule #:rule-error #:read-rules
            #:rule-option-error #:rule-option-error-reason #:rule-option-error-option
            #:alternatives #:eligible-file-p #:prepare-matcher #:try-alternative
@@ -331,6 +331,7 @@ OPTIONS declares the rule options and their defaults."
   (start 0 :type (integer 0) :read-only t)
   (end 0 :type (integer 0) :read-only t)
   (replacement "" :type string :read-only t)
+  (package-entry nil :type list :read-only t)
   (template-captures nil :type (or null vector) :read-only t))
 
 (defun pattern-binds-p (pattern name test)

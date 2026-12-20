@@ -19,6 +19,7 @@
   protected
   lookup
   limit
+  (line-break (string #\Newline))
   (column 0)
   (output (make-array 0 :element-type 'character :adjustable t :fill-pointer 0)))
 
@@ -45,7 +46,7 @@
         (text-column text start end (placement-column placement))))
 
 (defun newline-at (placement column)
-  (emit placement (string #\Newline))
+  (emit placement (placement-line-break placement))
   (emit placement (make-string column :initial-element #\Space)))
 
 (defun protected-start-p (placement start)
@@ -514,11 +515,13 @@
         finally (return (- limit column))))
 
 (defun lay-out-span (source tree lookup span)
-  (destructuring-bind (start end &key replacement-tree captures line-length column) span
+  (destructuring-bind (start end &key replacement-tree captures line-length column
+                                 (line-break (string #\Newline))) span
     (when (comments-carried-p tree start end captures)
       (catch 'unsafe-layout
         (let* ((placement (make-placement :source source :protected (protected-nodes tree)
-                                          :lookup lookup :limit line-length :column column))
+                                          :lookup lookup :limit line-length :column column
+                                          :line-break line-break))
                (pieces (layout-pieces replacement-tree captures))
                (suffix (or (position #\Newline source :start end) (length source)))
                (reserve (suffix-reserve source end suffix line-length))

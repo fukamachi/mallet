@@ -22,15 +22,18 @@
                     (#:region #:mallet/core/analysis/region)))
 (in-package #:mallet/spec/rules)
 
-(defun built-in-diagnostic-marks (source path rules &key project-index)
+(defun built-in-diagnostic-marks (source path rules &key project-index allow-edits)
   (loop for diagnostic in (lint:lint source path rules :project-index project-index)
-        collect (rule-spec::diagnostic-mark diagnostic source)))
+        collect (if allow-edits
+                    (butlast (rule-spec::diagnostic-mark diagnostic source :allow-edits t))
+                    (rule-spec::diagnostic-mark diagnostic source))))
 
-(defun check-built-in-source (source path rules &key (compare-message t) project-index)
+(defun check-built-in-source (source path rules &key (compare-message t) project-index allow-edits)
   (let* ((expected (loop for mark in (source-marks source)
                          collect (rule-spec::expected-diagnostic mark :compare-message compare-message
                                                                        :message-optional t)))
-         (marks (built-in-diagnostic-marks source path rules :project-index project-index))
+         (marks (built-in-diagnostic-marks source path rules :project-index project-index
+                                          :allow-edits allow-edits))
          (actual (loop for mark in marks
                        for remaining = expected then (rest remaining)
                        collect (if (= (length (first remaining)) 4) (subseq mark 0 4) mark))))
@@ -216,7 +219,7 @@
     (do-file-cases (file directory (merge-pathnames "*.source" directory))
       (let* ((path (pathname-name file))
              (marks (check-built-in-source (uiop:read-file-string file) path rules
-                                           :compare-message nil)))
+                                           :compare-message nil :allow-edits t)))
         (when (string= "unreadable.lisp" path)
           (let ((nickname (find "unused-local-nicknames" marks :key #'third :test #'string=)))
             (ok (and nickname (search "unused:whole" (fifth nickname))))))))))

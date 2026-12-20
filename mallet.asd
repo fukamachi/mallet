@@ -201,7 +201,7 @@
   :perform (test-op (o c) (symbol-call :rove '#:run c)))
 
 (defsystem "mallet/core"
-  :depends-on ("eclector" "trivial-glob")
+  :depends-on ("eclector" "trivial-glob" "sb-posix")
   :components
   ((:file "core/source/text")
    (:file "core/syntax/trivia" :depends-on ("core/source/text"))
@@ -279,6 +279,7 @@
                                          "core/rule/rule" "core/syntax/reader"))
    (:file "core/app/text-format" :depends-on ("core/source/text" "core/rule/rule"))
    (:file "core/app/project" :depends-on ("core/analysis/project" "core/syntax/reader" "core/rule/rule"))
+   (:file "core/app/fix-files" :depends-on ("core/app/fix-plan" "core/app/project" "core/engine/lint"))
    (:file "core/app/dev-lint" :depends-on ("core/app/text-format" "core/engine/lint"
                                           "core/rules" "core/app/project"))))
 
@@ -295,11 +296,11 @@
    (:file "spec/reference" :depends-on ("spec/file-cases"))
    (:file "spec/pattern" :depends-on ("spec/file-cases"))
    (:file "spec/rule" :depends-on ("spec/file-cases"))
-   (:file "spec/fix-plan" :depends-on ("spec/file-cases"))
+   (:file "spec/expected-diff")
+   (:file "spec/fix-plan" :depends-on ("spec/file-cases" "spec/expected-diff"))
    (:file "spec/engine" :depends-on ("spec/rule" "spec/file-cases"))
    (:file "spec/rules" :depends-on ("spec/rule" "spec/file-cases" "spec/layer-check"))
-   (:file "spec/project-index" :depends-on ("spec/file-cases"))
-   (:file "spec/expected-diff")))
+   (:file "spec/project-index" :depends-on ("spec/file-cases"))))
 
 (defsystem "mallet/core-corpus-diff"
   :depends-on ("mallet" "mallet/core")

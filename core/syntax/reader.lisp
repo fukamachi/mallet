@@ -319,12 +319,6 @@
 
 (defparameter *syntax-readtable* (make-readtable))
 
-(defun character-literal-end (text start)
-  (or (position-if (lambda (char)
-                     (or (trivia:whitespace-p char) (find char "()\"';`,")))
-                   text :start (min (length text) (+ start 3)))
-      (length text)))
-
 (defun recovery-interpolation-end (stream start)
   (file-position stream start)
   (handler-case
@@ -370,7 +364,7 @@
 (defun recovery-object-end (stream text index limit char dispatch next)
   (cond
     ((eql next #\?) (or (recovery-interpolation-end stream (1+ dispatch)) (1+ dispatch)))
-    ((eql next #\\) (character-literal-end text (1- dispatch)))
+    ((eql next #\\) (trivia:character-literal-end text (1+ dispatch) limit))
     ((eql next #\() (values (1+ dispatch) 1))
     (dispatch (1+ dispatch))
     ((char= char #\") (values (trivia:escaped-text-end text index limit char)))

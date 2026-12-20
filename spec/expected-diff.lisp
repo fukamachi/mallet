@@ -3,7 +3,8 @@
   (:local-nicknames (#:lint #:mallet/core/engine/lint)
                     (#:preset #:mallet/core/rules/preset)
                     (#:rule #:mallet/core/rule/rule)
-                    (#:source #:mallet/core/source/text)))
+                    (#:source #:mallet/core/source/text))
+  (:export #:check-fixture-differences))
 (in-package #:mallet/spec/expected-diff)
 
 (defun fields (line)
@@ -97,15 +98,29 @@
               compared omitted)
       differences)))
 
+(defun check-fixture-differences (differences kind)
+  (let* ((root (asdf:system-source-directory "mallet/spec"))
+         (entries (data-lines (merge-pathnames "spec/expected-differences" root)))
+         (classes (read-difference-classes (merge-pathnames "spec/difference-classes" root)))
+         (fix-class "old-fixer-damages-source"))
+    (flet ((fix-entry-p (entry)
+             (string= (first (last (fields entry) 2)) "fix")))
+      (report-differences
+       differences
+       (ecase kind
+         (:fix (remove-if-not #'fix-entry-p entries))
+         (:diagnostic (remove-if #'fix-entry-p entries)))
+       (ecase kind
+         (:fix (remove-if-not (lambda (class) (equal (car class) fix-class)) classes))
+         (:diagnostic (remove fix-class classes :key #'car :test #'equal)))
+       *standard-output*))))
+
 (deftest expected-fixture-differences
   (uiop:symbol-call :mallet/spec/file-cases :call-timed "expected-fixture-differences"
     (lambda ()
-      (let* ((root (asdf:system-source-directory "mallet/spec"))
-             (directory (merge-pathnames "tests/fixtures/violations/" root))
-             (differences (fixture-differences directory (preset:built-in-rules) *standard-output*))
-             (entries (data-lines (merge-pathnames "spec/expected-differences" root)))
-             (classes (read-difference-classes (merge-pathnames "spec/difference-classes" root))))
-        (ok (report-differences differences entries classes *standard-output*))))))
+      (let* ((directory (asdf:system-relative-pathname "mallet/spec" "tests/fixtures/violations/"))
+             (differences (fixture-differences directory (preset:built-in-rules) *standard-output*)))
+        (ok (check-fixture-differences differences :diagnostic))))))
 
 (deftest rejected-differences
   (uiop:symbol-call :mallet/spec/file-cases :call-timed "rejected-differences"

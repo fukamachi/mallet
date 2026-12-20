@@ -43,6 +43,7 @@
      (and (equal side "old") (equal name "runtime-unintern")))
     ((equal class "nested-block-comment")
      (member name '("comment-ratio" "function-length") :test #'equal))
+    ((equal class "old-fixer-damages-source") nil)
     ((equal class "lambda-list-location")
      (and (member side '("old" "new") :test #'equal)
           (member name '("mixed-optional-and-key" "no-allow-other-keys") :test #'equal)))
@@ -55,18 +56,21 @@
          (accepted (make-hash-table :test #'equal))
          (valid t))
     (dolist (entry (data-lines file))
-      (multiple-value-bind (difference class name side) (accepted-fields entry)
-        (cond
-          ((not (member class classes :test #'equal))
-           (format t "unknown class ~A~%" entry)
-           (setf valid nil))
-          ((member name rule-names :test #'equal)
-           (cond
-             ((valid-class-entry-p class name side)
-              (push class (gethash difference accepted)))
-             (t
-              (format t "invalid class entry ~A~%" entry)
-              (setf valid nil)))))))
+      (unless (equal (rest (remove "" (uiop:split-string entry :separator '(#\Space #\Tab))
+                                   :test #'string=))
+                     '("fix" "old-fixer-damages-source"))
+        (multiple-value-bind (difference class name side) (accepted-fields entry)
+          (cond
+            ((not (member class classes :test #'equal))
+             (format t "unknown class ~A~%" entry)
+             (setf valid nil))
+            ((member name rule-names :test #'equal)
+             (cond
+               ((valid-class-entry-p class name side)
+                (push class (gethash difference accepted)))
+               (t
+                (format t "invalid class entry ~A~%" entry)
+                (setf valid nil))))))))
     (values accepted valid)))
 
 (defun diagnostic (line column name severity message)
@@ -145,7 +149,8 @@
          (class (or required-class
                     (find-if (lambda (class)
                                (cond
-                                 ((equal class "lambda-list-location") nil)
+                                 ((equal class "old-fixer-damages-source") nil)
+    ((equal class "lambda-list-location") nil)
                                  ((equal class "nested-block-comment")
                                   (funcall nested-block-comment-p))
                                  (t t)))

@@ -4,7 +4,7 @@
                     (#:registry #:mallet/core/rules/preset)
                     (#:rule #:mallet/core/rule/rule))
   (:export #:config-error #:config-error-reason #:config-error-item #:load-config #:discover-config
-           #:get-rules-for-file #:file-ignored-p))
+           #:get-rules-for-file #:file-ignored-p #:resolve-config))
 (in-package #:mallet/core/app/config)
 
 (define-condition config-error (simple-error)
@@ -102,34 +102,92 @@
   (loop for spec in specs
         when (getf (third spec) :severity) collect (first spec)))
 
-(defun unsupported-extends (directive)
-  (invalid-config :unsupported-extends (second directive) ":extends is not supported yet (~S)" (second directive)))
+(defun overlay-rules (base-rules base-disabled specs disabled)
+  (let ((names (mapcar #'first specs)))
+    (values (append (instantiate-rules specs)
+                    (remove-if (lambda (rule) (member (rule:rule-name rule) names :test #'equal))
+                               base-rules))
+            (union disabled (set-difference base-disabled names :test #'equal) :test #'equal))))
 
-(defun parse-path-override (directive specs disabled severities)
-  (let ((patterns (validate-patterns (second directive) :for-paths))
-        (base-rules (instantiate-rules (reverse specs)))
-        (local-specs nil)
-        (local-disabled nil))
-    (dolist (form (cddr directive))
-      (when (consp form)
-        (case (first form)
-          (:enable (push (enable-spec form) local-specs))
-          (:disable (push (resolve-rule (second form)) local-disabled))
-          (:extends (unsupported-extends form)))))
-    (let* ((local-specs (nreverse local-specs))
-           (names (mapcar #'first local-specs))
-           (rules (append (remove-if (lambda (rule) (member (rule:rule-name rule) names :test #'equal))
-                                     base-rules)
-                          (instantiate-rules local-specs)))
-           (disabled (append local-disabled (set-difference disabled names :test #'equal))))
-      (make-path-override :patterns patterns
-                          :rules (select-rules rules disabled severities
-                                               (explicit-severity-names local-specs))))))
+(defun rule-directives (forms)
+  (loop for form in forms
+        when (consp form)
+          if (eq (first form) :enable) collect (enable-spec form) into specs
+          else if (eq (first form) :disable) collect (resolve-rule (second form)) into disabled
+        finally (return (values specs disabled))))
 
-(defun parse-config (form directory)
+(defun resolve-preset (name presets &optional chain)
+  (unless (keywordp name)
+    (invalid-config :invalid-preset name "Expected a preset name keyword, got ~S" name))
+  (when (member name chain)
+    (invalid-config :circular-preset name "Circular preset reference: ~S"
+                    (reverse (cons name chain))))
+  (let ((definition (assoc name presets)))
+    (cond
+      (definition
+       (let ((parent (second (find :extends (reverse (cdr definition))
+                                   :key (lambda (form) (when (consp form) (first form)))))))
+         (multiple-value-bind (base disabled)
+             (cond
+               ((null parent) (values nil nil))
+               ((and (eq parent name) (registry:built-in-preset-p name))
+                (registry:preset-rules name))
+               (t (resolve-preset parent presets (cons name chain))))
+           (multiple-value-bind (specs local-disabled) (rule-directives (cdr definition))
+             (overlay-rules base disabled specs local-disabled)))))
+      ((registry:built-in-preset-p name) (registry:preset-rules name))
+      (t (invalid-config :unknown-preset name "Unknown preset: ~A~%Available presets: ~{~A~^, ~}"
+                         (string-downcase name)
+                         (mapcar #'string-downcase
+                                 (append (reverse (mapcar #'car presets))
+                                         (registry:built-in-preset-names))))))))
+
+(defun cli-rule-variants (spec previous severities)
+  (loop for rule in (instantiate-rules (list spec))
+        for category = (assoc (rule:rule-category rule) severities)
+        for matching = (remove-if-not
+                        (lambda (configured)
+                          (and (eq (rule:rule-match configured) (rule:rule-match rule))
+                               (eq (rule:rule-text-check configured) (rule:rule-text-check rule))))
+                        previous)
+        append (cond
+                 ((getf (third spec) :severity) (list rule))
+                 (matching
+                  (loop for severity in (remove-duplicates (mapcar #'rule:rule-severity matching))
+                        collect (rule:with-rule-severity rule severity)))
+                 (category (list (rule:with-rule-severity rule (cdr category))))
+                 (t (list rule)))))
+
+(defun apply-cli-rules (rules disabled severities enable-rules disable-rules)
+  (let* ((specs (mapcar (lambda (entry) (enable-spec (cons :enable entry))) enable-rules))
+         (names (mapcar #'first specs))
+         (configured
+           (loop for spec in specs
+                 for name = (first spec)
+                 for previous = (remove-if-not (lambda (rule) (equal name (rule:rule-name rule))) rules)
+                 unless (and previous (not (eq spec (assoc name specs :test #'equal))))
+                   append (cli-rule-variants spec previous severities))))
+    (append configured
+            (select-rules rules
+                          (append names disabled (mapcar #'resolve-rule disable-rules))
+                          nil nil))))
+
+(defun parse-path-override (directive rules disabled severities)
+  (let ((patterns (validate-patterns (second directive) :for-paths)))
+    (multiple-value-bind (specs local-disabled) (rule-directives (cddr directive))
+      (multiple-value-bind (rules disabled)
+          (overlay-rules rules disabled specs local-disabled)
+        (make-path-override :patterns patterns
+                            :rules (select-rules rules disabled severities
+                                                 (explicit-severity-names specs)))))))
+
+(defun parse-config (form directory presets preset-override enable-rules disable-rules)
   (let ((severities (category-severities (rest form)))
         (specs nil)
         (disabled nil)
+        (base-rules nil)
+        (base-disabled nil)
+        (extends-seen nil)
         (ignore nil)
         (overrides nil))
     (dolist (directive (rest form))
@@ -138,19 +196,40 @@
           (:enable (push (enable-spec directive) specs))
           (:disable (push (resolve-rule (second directive)) disabled))
           (:ignore (setf ignore (validate-patterns (rest directive) :ignore)))
-          (:for-paths (push (parse-path-override directive specs disabled severities) overrides))
+          (:for-paths
+           (multiple-value-bind (rules disabled)
+               (overlay-rules base-rules base-disabled (reverse specs) disabled)
+             (push (parse-path-override directive rules disabled severities) overrides)))
           (:set-severity nil)
-          (:extends (unsupported-extends directive))
+          (:extends
+           (setf extends-seen t)
+           (multiple-value-setq (base-rules base-disabled)
+             (resolve-preset (or preset-override (second directive)) presets)))
           (otherwise (invalid-config :unknown-directive (first directive) "Unknown config directive: ~S" (first directive))))))
-    (make-config :directory directory :ignore ignore :overrides (nreverse overrides)
-                 :rules (select-rules (instantiate-rules specs) disabled severities
-                                      (explicit-severity-names specs)))))
+    (when (and (not extends-seen) (or preset-override (null form)))
+      (multiple-value-setq (base-rules base-disabled)
+        (resolve-preset (or preset-override :default) presets)))
+    (dolist (override overrides)
+      (setf (path-override-rules override)
+            (apply-cli-rules (path-override-rules override) nil severities enable-rules disable-rules)))
+    (multiple-value-bind (rules disabled)
+        (overlay-rules base-rules base-disabled specs disabled)
+      (make-config :directory directory :ignore ignore :overrides (nreverse overrides)
+                   :rules (apply-cli-rules
+                           (select-rules rules nil severities (explicit-severity-names specs))
+                           disabled severities enable-rules disable-rules)))))
+
+(defun resolve-config (&key (directory (uiop:getcwd)) preset-override enable-rules disable-rules)
+  "Resolve built-in and command-line settings without a config file."
+  (check-type directory pathname)
+  (parse-config nil directory nil preset-override enable-rules disable-rules))
 
 (defun read-config-form (stream)
   (let ((*read-eval* nil)
         (*readtable* (copy-readtable nil))
         (eof (gensym))
-        (config-form nil))
+        (config-form nil)
+        (presets nil))
     (loop for form = (read stream nil eof)
           for head = (if (consp form) (first form) form)
           until (eq form eof)
@@ -159,11 +238,17 @@
                 (when config-form
                   (invalid-config :duplicate-form :mallet-config "Multiple :mallet-config forms found; at most one is allowed."))
                 (setf config-form form))
-               (:mallet-preset (invalid-config :unsupported-preset :mallet-preset ":mallet-preset is not supported yet"))
+               (:mallet-preset
+                (let ((name (second form)))
+                  (unless (keywordp name)
+                    (invalid-config :invalid-preset name "Expected a preset name keyword, got ~S" name))
+                  (when (assoc name presets)
+                    (invalid-config :duplicate-preset name "Duplicate preset name: ~S" name))
+                  (push (cons name (cddr form)) presets)))
                (otherwise
                 (let ((item (if (consp head) :malformed-form head)))
                   (invalid-config :unknown-form item "Unknown config form: ~S" item)))))
-    (or config-form (invalid-config :missing-config-form nil "A file without a :mallet-config form is not supported yet"))))
+    (values config-form presets)))
 
 (defun report-config-failure (path condition)
   (multiple-value-bind (reason cause item)
@@ -181,7 +266,7 @@
         (otherwise (values :simple-error (princ-to-string condition))))
     (invalid-config reason item "Failed to parse config file: ~A~%Cause: ~A" path cause)))
 
-(defun load-config (path)
+(defun load-config (path &key preset-override enable-rules disable-rules)
   "Read a .mallet.lisp file and resolve its rule settings."
   (let ((path (etypecase path
                 (pathname path)
@@ -190,7 +275,9 @@
       (invalid-config :file-not-found path "Config file not found: ~A" path))
     (handler-case
         (with-open-file (stream path)
-          (parse-config (read-config-form stream) (uiop:pathname-directory-pathname path)))
+          (multiple-value-bind (form presets) (read-config-form stream)
+            (parse-config form (uiop:pathname-directory-pathname path)
+                          presets preset-override enable-rules disable-rules)))
       ((or end-of-file reader-error stream-error type-error rule:rule-error simple-error) (condition)
         (report-config-failure path condition)))))
 

@@ -53,3 +53,4 @@ needless-let-star-active-negative-feature: The old reader drops a method behind 
 suppress-next-text-only: The core honors SUPPRESS-NEXT for text rules even when no form rule is enabled. The old engine processes the directive only when a form rule is enabled.
 suppression-after-block-comment: The core honors a directive in a line comment after the closing delimiter of a multiline block comment. The old engine misses that directive.
 unused-loop-variables-using: The core reports unused variables bound by LOOP USING clauses. The old rule misses these bindings.
+old-fixer-damages-source: The old fix removes source text that the finding does not name, comments included.
