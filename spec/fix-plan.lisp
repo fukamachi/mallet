@@ -88,7 +88,7 @@
     (write-string text stream)))
 
 (defmacro with-fix-directory ((directory) &body body)
-  `(let ((,directory (uiop:ensure-directory-pathname (uiop:getenv "MALLET_CORPUS_TEST_DIR"))))
+  `(let ((,directory (truename (uiop:ensure-directory-pathname (uiop:getenv "MALLET_CORPUS_TEST_DIR")))))
      (write-source (merge-pathnames "qlfile" ,directory) "")
      ,@body))
 
