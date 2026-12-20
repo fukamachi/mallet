@@ -112,6 +112,69 @@ check_incomplete_and_ignored() {
     test ! -s "$work/fix.err"
 }
 
+check_virtual_source() {
+    if [ -f /proc/self/comm ] && [ ! -s /proc/self/comm ]; then
+        setup_project virtual-source
+        ln -s /proc/self/comm "$project/virtual.lisp"
+        check_fix removed
+    fi
+}
+
+check_preview_sources() {
+    setup_project preview
+    touch "$project/other.lisp"
+    chmod 000 "$project/other.lisp"
+    export MALLET_FIX_SCAN_PROJECT="$project/"
+    if [ "${ASDF_OUTPUT_TRANSLATIONS+x}" != x ]; then
+        export ASDF_OUTPUT_TRANSLATIONS="(:output-translations (t (\"$PWD/.cache/\" :implementation)) :ignore-inherited-configuration)"
+    fi
+    cat >"$work/check-preview.lisp" <<'LISP'
+(let ((*standard-output* (make-broadcast-stream))
+      (*error-output* (make-broadcast-stream))
+      (*trace-output* (make-broadcast-stream)))
+  (asdf:load-system "mallet/core-cli"))
+
+(let* ((root (uiop:ensure-directory-pathname (uiop:getenv "MALLET_FIX_SCAN_PROJECT")))
+       (path (merge-pathnames "package.lisp" root))
+       (other (merge-pathnames "other.lisp" root))
+       (rules (mallet/core/rules/preset:find-built-in-rules :unused-imported-symbols))
+       (preview (make-hash-table :test #'equal))
+       (original (uiop:read-file-string path)))
+  (flet ((fix-status ()
+           (mallet/core/app/fix-files:fix-result-status
+            (first (mallet/core/app/fix-files:fix-files (list path) rules :preview-texts preview)))))
+    (setf (gethash other preview) "")
+    (assert (eq :fixed (fix-status)))
+    (assert (not (search "when-let" (gethash path preview))))
+    (remhash path preview)
+    (let ((comment (make-string (* 2 1024 1024)
+                                :initial-element (code-char #xe9))))
+      (setf (char comment 0) #\;
+            (gethash other preview) (concatenate 'string comment " "))
+      (assert (eq :fixed (fix-status)))
+      (remhash path preview)
+      (setf (gethash other preview) (concatenate 'string comment "  "))
+      (let ((warning (with-output-to-string (*error-output*)
+                       (assert (eq :unchanged (fix-status))))))
+        (assert (search "4 MiB per file" warning)))
+      (assert (null (gethash path preview))))
+    (let ((comment (make-string (* 245 1024 1024) :element-type 'base-char
+                                                  :initial-element #\Space)))
+      (setf (char comment 0) #\;
+            (gethash other preview) comment))
+    (assert (eq :unchanged (fix-status)))
+    (assert (null (gethash path preview)))
+    (assert (string= original (uiop:read-file-string path)))))
+LISP
+    PATH="$work/bin:$PATH" sbcl --noinform --no-sysinit --no-userinit --non-interactive \
+        --load .qlot/setup.lisp \
+        --eval '(setf (symbol-value (find-symbol "*PROJECT-ROOT*" "QLOT/LOCAL-INIT/SETUP")) (uiop:getcwd))' \
+        --load "$work/check-preview.lisp" >"$work/preview.out" 2>"$work/preview.err" ||
+        { tail -50 "$work/preview.err" >&2; return 1; }
+    test "$(wc -l <"$work/preview.err")" -eq 1
+    grep -F "$project/" "$work/preview.err" | grep -F '4 MiB per file'
+}
+
 case "${1:-all}" in
     all)
         check_heap
@@ -119,8 +182,13 @@ case "${1:-all}" in
         check_limit total '64 MiB'
         check_limit entries '100,000'
         check_incomplete_and_ignored
+        check_virtual_source
+        check_preview_sources
         ;;
     heap) check_heap ;;
+    incomplete) check_incomplete_and_ignored ;;
+    virtual) check_virtual_source ;;
+    preview) check_preview_sources ;;
     file) check_limit file '4 MiB' ;;
     total) check_limit total '64 MiB' ;;
     entries) check_limit entries '100,000' ;;

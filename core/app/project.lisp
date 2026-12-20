@@ -4,7 +4,7 @@
                     (#:reader #:mallet/core/syntax/reader)
                     (#:rule #:mallet/core/rule/rule))
   (:export #:build-project-index #:project-index-for-file #:excluded-directory-p
-           #:project-root #:project-source-files #:package-scan-files))
+           #:project-root #:project-source-files #:package-scan-root #:package-scan-files))
 (in-package #:mallet/core/app/project)
 
 (defparameter *excluded-directories*
@@ -13,16 +13,17 @@
 (defun excluded-directory-p (directory)
   (member (first (last (pathname-directory directory))) *excluded-directories* :test #'equal))
 
-(defun project-root (file &optional (file-markers '("qlfile")) asdf-marker-p)
+(defun project-root (file &optional (file-markers '("qlfile")) additional-marker-p)
   (let ((start (uiop:pathname-directory-pathname file)))
     (loop for directory = start then parent
           for parent = (uiop:pathname-parent-directory-pathname directory)
           when (or (some (lambda (marker)
                            (uiop:directory-exists-p (merge-pathnames marker directory)))
                          '(".git/" ".hg/" ".qlot/"))
-                   (some (lambda (marker) (uiop:file-exists-p (merge-pathnames marker directory)))
+                   (some (lambda (marker)
+                           (uiop:file-exists-p (merge-pathnames marker directory)))
                          file-markers)
-                     (and asdf-marker-p (uiop:directory-files directory "*.asd")))
+                   (and additional-marker-p (funcall additional-marker-p directory)))
             return directory
           when (or (null parent) (equal parent directory))
             return start)))
@@ -62,39 +63,82 @@
 
 (defconstant +package-scan-entry-limit+ 100000)
 
-(defun package-scan-files (root)
+(defun map-directory-entries (function directory)
+  (let ((entries (sb-posix:opendir directory)))
+    (unwind-protect
+         (loop for entry = (sb-posix:readdir entries)
+               for name = (unless (sb-alien:null-alien entry) (sb-posix:dirent-name entry))
+               while name
+               unless (member name '("." "..") :test #'string=)
+                 do (funcall function name))
+      (sb-posix:closedir entries))))
+
+(defun directory-entry-path (directory name)
+  (merge-pathnames (uiop:parse-native-namestring name) directory))
+
+(defun asdf-marker-p (directory name)
+  (let ((path (directory-entry-path directory name)))
+    (when (equal (pathname-type path) "asd")
+      (handler-case
+          (not (sb-posix:s-isdir (sb-posix:stat-mode (sb-posix:stat path))))
+        (sb-posix:syscall-error (condition)
+          (unless (member (sb-posix:syscall-errno condition)
+                          (list sb-posix:enoent sb-posix:enotdir sb-posix:eloop))
+            (error condition)))))))
+
+(defun package-scan-root (file)
+  "Return the root, directory entries already read, and any discovery limit hit."
+  (check-type file pathname)
+  (let ((listings (make-hash-table :test #'equal))
+        (count 0))
+    (values
+     (project-root
+      file '("qlfile" ".git" ".mallet.lisp")
+      (lambda (directory)
+        (let ((names nil))
+          (map-directory-entries
+           (lambda (name)
+             (when (< +package-scan-entry-limit+ (incf count))
+               (return-from package-scan-root
+                 (values directory nil "100,000 directory entries")))
+             (push name names))
+           directory)
+          (setf names (nreverse names)
+                (gethash directory listings) names)
+          (some (lambda (name) (asdf-marker-p directory name)) names))))
+     listings)))
+
+(defun package-scan-files (root listings)
   "Return the Lisp paths under ROOT, completeness, and the limit hit, if any."
   (check-type root pathname)
+  (check-type listings hash-table)
   (let ((files nil)
         (count 0))
     (labels ((walk (directory)
-               (let ((entries (sb-posix:opendir directory)))
-                 (unwind-protect
-                      (loop for entry = (sb-posix:readdir entries)
-                            for name = (unless (sb-alien:null-alien entry) (sb-posix:dirent-name entry))
-                            while name
-                            unless (member name '("." "..") :test #'string=)
-                              do (when (< +package-scan-entry-limit+ (incf count))
-                                   (return-from package-scan-files
-                                     (values nil nil "100,000 directory entries")))
-                                 (let* ((path (merge-pathnames (uiop:parse-native-namestring name)
-                                                                 directory))
-                                          (mode (sb-posix:stat-mode (sb-posix:lstat path))))
-                                     (cond
-                                       ((sb-posix:s-isdir mode)
-                                        (let ((child (uiop:ensure-directory-pathname path)))
-                                          (unless (or (excluded-directory-p child)
-                                                      (and (plusp (logand mode #o444))
-                                                           (walk child)))
-                                            (return nil))))
-                                       ((member (pathname-type path) '("lisp" "asd" "cl" "lsp")
-                                                :test #'equalp)
-                                        (push path files))))
-                            finally (return t))
-                   (sb-posix:closedir entries)))))
+               (flet ((visit (name)
+                        (when (< +package-scan-entry-limit+ (incf count))
+                          (return-from package-scan-files
+                            (values nil nil "100,000 directory entries")))
+                        (let* ((path (directory-entry-path directory name))
+                               (mode (sb-posix:stat-mode (sb-posix:lstat path))))
+                          (cond
+                            ((sb-posix:s-isdir mode)
+                             (let ((child (uiop:ensure-directory-pathname path)))
+                               (unless (excluded-directory-p child)
+                                 (unless (plusp (logand mode #o444))
+                                   (return-from package-scan-files (values nil nil)))
+                                 (walk child))))
+                            ((member (pathname-type path) '("lisp" "asd" "cl" "lsp")
+                                     :test #'equalp)
+                             (push path files))))))
+                 (multiple-value-bind (names present-p) (gethash directory listings)
+                   (if present-p
+                       (mapc #'visit names)
+                       (map-directory-entries #'visit directory))))))
       (handler-case
-          (let ((complete-p (walk root)))
-            (values files complete-p))
+          (progn
+            (walk root)
+            (values files t))
         ((or file-error sb-posix:syscall-error) () (values nil nil))))))
 
 (defun build-project-index (root)

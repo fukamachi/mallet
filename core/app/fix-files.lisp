@@ -214,20 +214,45 @@
     ((< +package-scan-file-limit+ size) "4 MiB per file")
     ((< remaining size) "64 MiB total source")))
 
-(defun read-package-source-bytes (path stat)
-  (let* ((descriptor (sb-posix:open path (logior sb-posix:o-rdonly sb-posix:o-nonblock)))
-         (fd descriptor))
+(defun preview-package-source-size (text remaining)
+  (let ((size (length text))
+        (limit (min remaining +package-scan-file-limit+)))
+    (when (<= size limit)
+      (setf size 0)
+      (loop for character across text
+            for code = (char-code character)
+            do (incf size (cond ((< code #x80) 1)
+                                ((< code #x800) 2)
+                                ((< code #x10000) 3)
+                                (t 4)))
+            when (< limit size)
+              do (return)))
+    size))
+
+(defun read-package-source-bytes (path stat remaining)
+  (let ((fd (sb-posix:open path (logior sb-posix:o-rdonly sb-posix:o-nonblock))))
     (unwind-protect
          (when (same-file-p stat (sb-posix:fstat fd))
-           (let* ((size (sb-posix:stat-size stat))
+           (let* ((descriptor fd)
+                  (capacity (1+ (min remaining +package-scan-file-limit+)))
+                  (size (min capacity (sb-posix:stat-size stat)))
                   (bytes (make-array size :element-type '(unsigned-byte 8)))
                   (stream (sb-sys:make-fd-stream fd :input t :element-type '(unsigned-byte 8))))
              (setf fd nil)
              (with-open-stream (input stream)
-               (when (and (= size (read-sequence bytes input))
-                          (same-file-p stat (sb-posix:fstat descriptor))
-                          (null (read-byte input nil nil)))
-                 bytes))))
+               (loop with start = 0
+                     for count = (read-sequence bytes input :start start)
+                     for extra = (when (and (= (length bytes) count) (< count capacity))
+                                   (read-byte input nil nil))
+                     unless extra
+                       return (when (same-file-p stat (sb-posix:fstat descriptor))
+                                (values bytes count))
+                     do (let ((buffer (make-array (min capacity (max 4096 (* 2 count)))
+                                                  :element-type '(unsigned-byte 8))))
+                          (replace buffer bytes)
+                          (setf (aref buffer count) extra
+                                bytes buffer
+                                start (1+ count)))))))
       (when fd (sb-posix:close fd)))))
 
 (defun note-package-source-names (text candidates used-names)
@@ -241,43 +266,66 @@
   (format *error-output* "~&Package scan for ~A exceeded the limit of ~A.~%"
           (uiop:native-namestring root) limit))
 
-(defun scan-package-project (root jobs candidates preview-texts)
-  (multiple-value-bind (paths complete-p limit) (project:package-scan-files root)
+(defun scan-package-project (root listings jobs candidates preview-texts)
+  (multiple-value-bind (paths complete-p limit) (project:package-scan-files root listings)
     (when limit (report-package-scan-limit root limit))
     (when complete-p
       (let ((used-names (make-hash-table :test #'equalp))
             (remaining +package-scan-byte-limit+))
-        (dolist (path paths used-names)
-          (let* ((job (gethash path jobs))
-                 (preview (when (and (null job) preview-texts) (gethash path preview-texts)))
-                 (stat (sb-posix:stat path))
-                 (size (if preview
-                           (length (sb-ext:string-to-octets preview :external-format :utf-8))
-                           (sb-posix:stat-size stat))))
-            (unless (readable-package-source-p stat) (return nil))
-            (let ((read-limit (package-scan-byte-limit size remaining)))
-              (when read-limit
-                (report-package-scan-limit root read-limit)
-                (return nil)))
-            (decf remaining size)
-            (unless job
-              (let* ((bytes (unless preview (read-package-source-bytes path stat)))
-                     (text (or preview (when bytes
-                                         (sb-ext:octets-to-string bytes :external-format :utf-8)))))
-                (unless text (return nil))
-                (note-package-source-names text candidates used-names)))))))))
+        (flet ((check-byte-limit (size)
+                 (let ((read-limit (package-scan-byte-limit size remaining)))
+                   (when read-limit
+                     (report-package-scan-limit root read-limit)
+                     (return-from scan-package-project nil)))))
+          (dolist (path paths used-names)
+            (let* ((job (gethash path jobs))
+                   (preview (when (and (null job) preview-texts) (gethash path preview-texts))))
+              (cond
+                (preview
+                 (let ((size (preview-package-source-size preview remaining)))
+                   (check-byte-limit size)
+                   (decf remaining size)
+                   (note-package-source-names preview candidates used-names)))
+                (t
+                 (let ((stat (sb-posix:stat path)))
+                   (unless (readable-package-source-p stat)
+                     (return-from scan-package-project nil))
+                   (cond
+                     (job
+                      (check-byte-limit (sb-posix:stat-size stat))
+                      (decf remaining (sb-posix:stat-size stat)))
+                     (t
+                      (multiple-value-bind (bytes count)
+                          (read-package-source-bytes path stat remaining)
+                        (unless bytes (return-from scan-package-project nil))
+                        (check-byte-limit count)
+                        (decf remaining count)
+                        (note-package-source-names
+                         (sb-ext:octets-to-string bytes :end count :external-format :utf-8)
+                         candidates used-names))))))))))))))
 
-(defun package-project-uses (path jobs projects candidates preview-texts)
-  (handler-case
-      (let ((root (project:project-root path '("qlfile" ".git" ".mallet.lisp") t)))
-        (multiple-value-bind (cached present-p) (gethash root projects)
-          (if present-p
-              cached
-              (setf (gethash root projects)
-                    (handler-case (scan-package-project root jobs candidates preview-texts)
-                      ((or file-error stream-error sb-posix:syscall-error
-                           sb-int:character-decoding-error) () nil))))))
-    ((or file-error sb-posix:syscall-error) () nil)))
+(defun package-project-uses (path jobs projects directories candidates preview-texts)
+  (let ((directory (uiop:pathname-directory-pathname path)))
+    (multiple-value-bind (cached present-p) (gethash directory directories)
+      (when present-p (return-from package-project-uses cached)))
+    (setf (gethash directory directories)
+          (handler-case
+              (multiple-value-bind (root listings limit) (project:package-scan-root path)
+                (multiple-value-bind (uses scanned-p) (gethash root projects)
+                  (cond
+                    (limit
+                     (unless scanned-p
+                       (report-package-scan-limit root limit)
+                       (setf (gethash root projects) nil))
+                     nil)
+                    (scanned-p uses)
+                    (t
+                     (setf (gethash root projects)
+                           (handler-case
+                               (scan-package-project root listings jobs candidates preview-texts)
+                             ((or file-error stream-error sb-posix:syscall-error
+                                  sb-int:character-decoding-error) () nil)))))))
+            ((or file-error sb-posix:syscall-error sb-int:character-decoding-error) () nil)))))
 
 (defun pending-package-edits-p (result)
   (and (member (fix-result-status result) '(:unchanged :fixed))
@@ -336,6 +384,7 @@
 
 (defun plan-package-fixes (jobs by-path projected candidates line-length indexes preview-texts)
   (let ((projects (make-hash-table :test #'equal))
+        (directories (make-hash-table :test #'equal))
         (waiting (make-hash-table :test #'equalp))
         (queued (make-hash-table :test #'eq))
         (queue nil))
@@ -343,7 +392,7 @@
       (when (pending-package-edits-p (fix-job-result job))
         (setf (fix-job-external job)
               (package-project-uses (source-file-path (fix-job-file job))
-                                    by-path projects candidates preview-texts))
+                                    by-path projects directories candidates preview-texts))
         (when (fix-job-external job)
           (setf (gethash job queued) t)
           (push job queue))))
