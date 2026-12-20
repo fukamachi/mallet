@@ -4,7 +4,7 @@
                     (#:resolve #:mallet/core/analysis/symbol-resolve)
                     (#:shape #:mallet/core/analysis/shape)
                     (#:cl-shapes #:mallet/core/analysis/cl-shapes))
-  (:export #:analyze-regions #:node-region))
+  (:export #:analyze-regions #:node-region #:lisp-head-p))
 (in-package #:mallet/core/analysis/region)
 
 (defstruct (region (:constructor make-region (dialect certain-p)))
@@ -170,6 +170,12 @@ Data takes precedence over reader-conditional ambiguity."
                                       (t depth))
                                     quote-depth deferred-p))
                    ((eq kind :list) (visit-list children region role depth deferred-p))
+                   ((and (eq kind :opaque) (eq class :form))
+                    (node:map-interpolation-forms
+                     (lambda (delimiter start end forms)
+                       (declare (ignore delimiter start end))
+                       (visit-children forms region :form 0))
+                     node))
                    (escape-p (visit-children children region child-role (1- depth) nil deferred-p))
                    ((eq kind :quote) (visit-children children region child-role depth depth deferred-p))
                    ((eq kind :backquote)

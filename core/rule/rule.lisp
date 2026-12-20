@@ -119,6 +119,7 @@ to include DESTRUCTURING-BIND lambda lists."
   (option-values nil :type list)
   (dialect '(:common-lisp) :type list :read-only t)
   (files nil :type list :read-only t)
+  (lisp-only nil :type boolean :read-only t)
   (inside nil :type (or null pat:pattern) :read-only t)
   (not-inside nil :type (or null pat:pattern) :read-only t)
   (at nil :type (or null string) :read-only t)
@@ -141,9 +142,10 @@ to include DESTRUCTURING-BIND lambda lists."
              (member (and (rest type) (every #'keywordp (rest type))))))))
 
 (defun copy-option-value (value)
-  (if (consp value)
-      (mapcar (lambda (name) (if (stringp name) (copy-seq name) name)) value)
-      value))
+  (typecase value
+    (cons (mapcar (lambda (name) (if (stringp name) (copy-seq name) name)) value))
+    (string (copy-seq value))
+    (otherwise value)))
 
 (define-condition rule-option-error (rule-error)
   ((reason :initarg :reason :reader rule-option-error-reason)
@@ -154,10 +156,12 @@ to include DESTRUCTURING-BIND lambda lists."
          :detail (apply #'format nil control arguments)))
 
 (defun checked-option-value (rule-name option-name type value)
-  (unless (if (eq type :names)
-              (and (proper-list-p value)
-                   (every (lambda (name) (typep name '(or string symbol character))) value))
-              (typep value type))
+  (unless (case type
+            (:names
+             (and (proper-list-p value)
+                  (every (lambda (name) (typep name '(or string symbol character))) value)))
+            (list (proper-list-p value))
+            (otherwise (typep value type)))
     (let ((*print-circle* t))
       (invalid-rule-option :invalid-option-value option-name
                            "Rule ~A option ~S expects ~S, got ~S" rule-name option-name type value)))
@@ -178,6 +182,7 @@ to include DESTRUCTURING-BIND lambda lists."
 
 (defun option-declaration (rule name &optional (errorp t))
   (or (assoc name (rule-options rule))
+      (assoc name '((:file-types list nil) (:description string "")))
       (when errorp
         (invalid-rule-option :unknown-option name "Rule ~A has no option ~S" (rule-name rule) name))))
 
@@ -283,7 +288,7 @@ Supply PROJECT-INDEX-OPTION to request project facts when that boolean option is
           (let ((option (definition-matcher-project-index-option match)))
             (and option (rule-option rule option)))))))
 
-(defun make-tree-rule (name severity category files check &key options project-index token-check-p)
+(defun make-tree-rule (name severity category files check &key options project-index token-check-p lisp-only)
   "Construct a rule whose CHECK takes the rule, syntax tree and path.
 With PROJECT-INDEX, CHECK also takes the project index as a fourth argument.
 OPTIONS declares the rule options and their defaults."
@@ -295,7 +300,7 @@ OPTIONS declares the rule options and their defaults."
   (check-type project-index boolean)
   (check-type token-check-p boolean)
   (%make-rule :name name :base-severity severity :category category
-              :project-index project-index :files files :tree-check check
+              :project-index project-index :files files :lisp-only lisp-only :tree-check check
               :token-check-p token-check-p :options (declared-options name options)))
 
 (defun run-file-check (rule tree source path &optional project-index)
@@ -511,10 +516,16 @@ Set PROJECT-INDEX to T to query project facts from WHEN."
     (every (lambda (char) (char= char #\*)) (subseq glob pattern))))
 
 (defun eligible-file-p (rule path)
-  (when (or (rule-text-check rule) (typep (rule-match rule) '(or package-matcher definition-matcher)))
-    (let ((type (pathname-type (uiop:parse-native-namestring path))))
-      (return-from eligible-file-p
-        (or (null type) (string-equal type "lisp")))))
+  (let ((file-types (assoc :file-types (rule-option-values rule))))
+    (when (or file-types (rule-lisp-only rule) (rule-text-check rule)
+              (typep (rule-match rule) '(or package-matcher definition-matcher)))
+      (let ((type (or (pathname-type (uiop:parse-native-namestring path)) "lisp")))
+        (return-from eligible-file-p
+          (if file-types
+              (multiple-value-bind (keyword present)
+                  (find-symbol (string-upcase type) :keyword)
+                (and present (member keyword (cdr file-types))))
+              (string-equal type "lisp"))))))
   (let ((files (rule-files rule))
         (name (subseq path (1+ (or (position #\/ path :from-end t) -1)))))
     (or (null files)
