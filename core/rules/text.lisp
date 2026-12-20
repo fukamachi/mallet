@@ -14,21 +14,22 @@
 (defun horizontal-space-p (char)
   (member char '(#\Space #\Tab)))
 
-(defun finding (rule offset message &key reported-line)
+(defun finding (rule offset message &key reported-line edits)
   (rule:make-diagnostic :rule-name (rule:rule-name rule)
                         :severity (rule:rule-severity rule)
                         :message message :start offset :end offset
-                        :reported-line reported-line))
+                        :reported-line reported-line :edits edits))
 
 (defun trailing-whitespace (rule source)
   (line-diagnostics
    source
    (lambda (start end)
-     (when (and (< start end) (horizontal-space-p (char source (1- end))))
-       (let ((last-content (position-if-not #'horizontal-space-p source
-                                            :start start :end end :from-end t)))
-         (finding rule (if last-content (1+ last-content) start)
-                  "Line has trailing whitespace"))))))
+     (let* ((last-content (position-if-not #'horizontal-space-p source
+                                           :start start :end end :from-end t))
+            (trailing (if last-content (1+ last-content) start)))
+       (when (< trailing end)
+         (finding rule trailing "Line has trailing whitespace"
+                  :edits (list (rule:make-edit :start trailing :end end))))))))
 
 (defun no-tabs (rule source)
   (line-diagnostics
@@ -42,7 +43,9 @@
   (let ((end (length source)))
     (when (and (plusp end) (char/= #\Newline (char source (1- end))))
       (list (finding rule end "File must end with a newline"
-                     :reported-line (count #\Newline source))))))
+                     :reported-line (count #\Newline source)
+                     :edits (list (rule:make-edit :start end :end end
+                                                 :replacement (string #\Newline))))))))
 
 (defun line-length (rule source)
   (let ((max (rule:rule-option rule :max)))
@@ -65,7 +68,8 @@
          ((position-if-not #'horizontal-space-p source :start start :end end)
           (prog1 (when excess-start
                    (finding rule excess-start
-                            (format nil "More than ~A consecutive blank lines" max)))
+                            (format nil "More than ~A consecutive blank lines" max)
+                            :edits (list (rule:make-edit :start excess-start :end start))))
             (setf blank-count 0 excess-start nil)))
          ((= (incf blank-count) (1+ max))
           (setf excess-start start)

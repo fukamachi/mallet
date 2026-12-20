@@ -201,7 +201,7 @@
   :perform (test-op (o c) (symbol-call :rove '#:run c)))
 
 (defsystem "mallet/core"
-  :depends-on ("eclector" "trivial-glob")
+  :depends-on ("eclector" "trivial-glob" "sb-posix")
   :components
   ((:file "core/source/text")
    (:file "core/syntax/trivia" :depends-on ("core/source/text"))
@@ -279,6 +279,7 @@
                                          "core/rule/rule" "core/syntax/reader"))
    (:file "core/app/text-format" :depends-on ("core/source/text" "core/rule/rule"))
    (:file "core/app/project" :depends-on ("core/analysis/project" "core/syntax/reader" "core/rule/rule"))
+   (:file "core/app/fix-files" :depends-on ("core/app/fix-plan" "core/app/project" "core/engine/lint"))
    (:file "core/app/dev-lint" :depends-on ("core/app/text-format" "core/engine/lint"
                                           "core/rules" "core/app/project"))))
 

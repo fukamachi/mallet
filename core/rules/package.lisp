@@ -4,10 +4,10 @@
   (:export #:*package-rules*))
 (in-package #:mallet/core/rules/package)
 
-(defun finding (rule node message &optional (end (rule:node-end node)))
+(defun finding (rule node message &optional (end (rule:node-end node)) edits)
   (rule:make-diagnostic :rule-name (rule:rule-name rule)
                         :severity (rule:rule-severity rule)
-                        :message message :start (rule:node-start node) :end end))
+                        :message message :start (rule:node-start node) :end end :edits edits))
 
 (defun exempt-package-p (name allowed)
   (or (member name '("CL" "COMMON-LISP" "COALTON" "COALTON-PRELUDE") :test #'string-equal)
@@ -48,6 +48,49 @@
     (list (finding rule (rule:package-entry-form entry)
                    "File uses in-package without a defpackage in the same file; each file should define its own package"))))
 
+(defun horizontal-space-p (character)
+  (member character '(#\Space #\Tab #\Return)))
+
+(defun source-root (node)
+  (loop for current = node then parent
+        for parent = (rule:node-parent current)
+        while parent
+        finally (return current)))
+
+(defun remove-package-operand (operand clause-header-size)
+  (let* ((clause (rule:node-parent operand))
+         (target (if (and clause
+                          (= (length (rule:node-children clause)) (1+ clause-header-size)))
+                     clause
+                     operand))
+         (start (rule:node-start target))
+         (end (rule:node-end target))
+         (source (rule:node-text (source-root target)))
+         (previous-newline (position #\Newline source :end start :from-end t))
+         (line-start (if previous-newline (1+ previous-newline) 0))
+         (line-end (or (position #\Newline source :start end) (length source)))
+         (standalone (not (position-if-not #'horizontal-space-p source :start line-start :end start)))
+         (suffix (position-if-not #'horizontal-space-p source :start end :end line-end)))
+    (when (and (eq operand (rule:package-operand-location operand))
+               (eq target (rule:package-operand-location target)))
+      (list
+       (cond
+         ((and standalone (null suffix))
+          (rule:make-edit :start line-start :end (min (length source) (1+ line-end))))
+         ((and standalone previous-newline suffix
+               (loop for index from suffix below line-end
+                     always (or (horizontal-space-p (char source index))
+                                (char= (char source index) #\))))
+               (let ((previous-start (position #\Newline source :end previous-newline :from-end t)))
+                 (not (find #\; source :start (if previous-start (1+ previous-start) 0)
+                                       :end previous-newline))))
+          (rule:make-edit :start (if (and (plusp previous-newline)
+                                          (char= (char source (1- previous-newline)) #\Return))
+                                     (1- previous-newline)
+                                     previous-newline)
+                          :end suffix))
+         (t (rule:make-edit :start start :end (or suffix line-end))))))))
+
 (defun unused-local-nicknames (rule entry uses)
   (loop for arguments in (rule:package-clauses entry "LOCAL-NICKNAMES")
         append (loop for pair in arguments
@@ -65,7 +108,8 @@
                                     (list (finding rule (rule:package-operand-location pair)
                                                    (format nil "Local nickname '~A' (for ~A) is unused"
                                                            nickname (rule:designator-spelling package))
-                                                   (rule:node-end pair)))))))))
+                                                   (rule:node-end pair)
+                                                   (remove-package-operand pair 1)))))))))
 
 (defun same-designator-p (left right)
   (and (eq (eq :none (rule:node-marker left)) (eq :none (rule:node-marker right)))
@@ -91,7 +135,8 @@
                          collect (finding rule (rule:package-operand-location symbol)
                                           (format nil "Imported symbol '~A' from ~A is unused"
                                                   (rule:designator-name symbol) source)
-                                          (rule:node-end symbol))))))
+                                          (rule:node-end symbol)
+                                          (remove-package-operand symbol 2))))))
 
 (defparameter *package-rules*
   (list (rule:make-package-rule "no-package-use" :warning :practice #'no-package-use
