@@ -5,7 +5,6 @@
                     (#:errors #:mallet/errors)
                     (#:formatter #:mallet/formatter)
                     (#:fix-files #:mallet/core/app/fix-files)
-                    (#:fix-plan #:mallet/core/app/fix-plan)
                     (#:legacy-config #:mallet/config)
                     (#:legacy-rule #:mallet/rules)
                     (#:project #:mallet/core/app/project)
@@ -180,7 +179,7 @@
    :test #'equal :from-end t))
 
 (defstruct fix-input
-  path text tree problems failure rules writer-rules metadata diagnostics)
+  path text failure rules writer-rules metadata diagnostics)
 
 (defun read-fix-text (path)
   (handler-case
@@ -197,57 +196,14 @@
 (defun prepare-fix-input (path config legacy indexes)
   (multiple-value-bind (rules metadata) (file-lint-rules path config legacy)
     (multiple-value-bind (text failure) (read-fix-text path)
-      (multiple-value-bind (tree problems) (when text (reader:read-source text))
-        (make-fix-input :path path :text text :tree tree :problems problems :failure failure
-                        :rules rules :writer-rules rules :metadata metadata
-                        :diagnostics (when text
-                                       (dev-lint:lint-project-source text (uiop:native-namestring path)
-                                                                     path rules indexes)))))))
-
-(defun preview-fix (input indexes run-trees project-trees)
-  (let* ((path (fix-input-path input))
-         (name (uiop:native-namestring path))
-         (rules (fix-input-rules input))
-         (original (fix-input-text input))
-         (seen (make-hash-table :test #'equal)))
-    (loop for text = original then next
-          for diagnostics = (fix-input-diagnostics input)
-            then (dev-lint:lint-project-source text name path rules indexes)
-          for problems = (if (eq text original)
-                             (fix-input-problems input)
-                             (nth-value 1 (reader:read-source text)))
-          for next = (unless problems
-                       (fix-plan:apply-fixes
-                        text (if (eq rules (fix-input-writer-rules input))
-                                 diagnostics
-                                 (remove-if (lambda (diagnostic)
-                                              (some #'rule:edit-package-entry
-                                                    (rule:diagnostic-edits diagnostic)))
-                                            diagnostics))
-                        :run-trees run-trees :project-trees project-trees))
-          do (cond
-               (problems (return (values :read-error (fix-input-diagnostics input) problems original)))
-               ((string= text next)
-                (return (values (if (eq text original) :unchanged :fixed) diagnostics nil text)))
-               ((gethash next seen)
-                (return (values :unstable (fix-input-diagnostics input)
-                                "Fixes repeat a previous source state" original))))
-             (setf (gethash text seen) t))))
+      (make-fix-input :path path :text text :failure failure
+                      :rules rules :writer-rules rules :metadata metadata
+                      :diagnostics (when text
+                                     (dev-lint:lint-project-source text (uiop:native-namestring path)
+                                                                   path rules indexes))))))
 
 (defun fix-project-root (path)
   (project:project-root path '("qlfile" ".git" ".mallet.lisp")))
-
-(defun preview-project-trees (path paths projects)
-  (let ((root (fix-project-root path)))
-    (multiple-value-bind (trees present-p) (gethash root projects)
-      (if present-p
-          trees
-          (setf (gethash root projects)
-                (loop for path in (project:project-source-files root)
-                      for file = (fix-path path)
-                      unless (gethash file paths)
-                        collect (let ((text (read-fix-text file)))
-                                  (when text (reader:read-source text)))))))))
 
 (defun deferred-package-rule-p (rule)
   (rule:deferred-package-matcher-p (rule:rule-match rule)))
@@ -275,9 +231,10 @@
                   (setf (fix-input-writer-rules sibling)
                         (remove-if #'deferred-package-rule-p (fix-input-rules sibling))))))))))))
 
-(defun apply-cli-fixes (inputs)
+(defun apply-cli-fixes (inputs dry-run)
   (let ((groups nil)
-        (results (make-hash-table :test #'equal)))
+        (results (make-hash-table :test #'equal))
+        (preview-texts (when dry-run (make-hash-table :test #'equal))))
     (dolist (input inputs)
       (unless (fix-input-failure input)
         (let* ((rules (fix-input-writer-rules input))
@@ -286,7 +243,8 @@
               (push (fix-input-path input) (cdr group))
               (push (list rules (fix-input-path input)) groups)))))
     (dolist (group (nreverse groups))
-      (dolist (result (fix-files:fix-files (nreverse (cdr group)) (car group)))
+      (dolist (result (fix-files:fix-files (nreverse (cdr group)) (car group)
+                                          :preview-texts preview-texts))
         (setf (gethash (fix-files:fix-result-path result) results) result)))
     results))
 
@@ -354,11 +312,10 @@
   (when unfixed
     (format t "~D violation~:P cannot be auto-fixed.~%" (length unfixed))))
 
-(defun written-fix-result (result input indexes)
+(defun cli-fix-result (result input indexes)
   (let* ((status (fix-files:fix-result-status result))
          (path (fix-input-path input))
-         (text (when (eq status :fixed)
-                 (uiop:read-file-string path :external-format :utf-8)))
+         (text (fix-files:fix-result-text result))
          (diagnostics
            (cond
              ((eq (fix-input-rules input) (fix-input-writer-rules input))
@@ -370,34 +327,21 @@
 
 (defun run-fix-files (paths config legacy threshold dry-run)
   (let* ((indexes (make-hash-table :test #'equal))
-         (projects (make-hash-table :test #'equal))
-         (paths-set (make-hash-table :test #'equal))
          (inputs (loop for path in paths
                        unless (config:file-ignored-p config path)
                          collect (prepare-fix-input path config legacy indexes)))
-         (results (unless dry-run
+         (results (progn
                     (protect-package-fixes inputs)
-                    (apply-cli-fixes inputs)))
+                    (apply-cli-fixes inputs dry-run)))
          (fixed 0)
          (unfixed nil)
          (write-failed nil))
-    (when dry-run (protect-package-fixes inputs))
     (dolist (input inputs)
-      (setf (gethash (fix-input-path input) paths-set) t))
-    (dolist (input inputs)
-      (let* ((path (fix-input-path input))
-             (result (when results (gethash path results))))
+      (let ((result (gethash (fix-input-path input) results)))
         (multiple-value-bind (status diagnostics detail text)
-            (cond
-              (result (written-fix-result result input indexes))
-              ((fix-input-failure input)
-               (values :read-error nil (fix-input-failure input)))
-              (t
-               (preview-fix input indexes
-                            (loop for other in inputs
-                                  unless (eq other input)
-                                    collect (unless (fix-input-problems other) (fix-input-tree other)))
-                            (lambda () (preview-project-trees path paths-set projects)))))
+            (if result
+                (cli-fix-result result input indexes)
+                (values :read-error nil (fix-input-failure input)))
           (when (member status '(:write-error :unstable)) (setf write-failed t))
           (multiple-value-bind (count findings)
               (report-fix-result input status diagnostics detail text)

@@ -153,4 +153,34 @@ test "$status" -eq 1
 grep -F 'unused-imported-symbols' "$work/new.out"
 cmp "$work/definition/package.lisp" "$work/original.lisp"
 
+mkdir "$work/package-fix"
+touch "$work/package-fix/qlfile"
+cat >"$work/package-fix/package.lisp" <<'SOURCE'
+(defpackage #:probe
+  (:use #:cl)
+  (:import-from #:alexandria #:when-let)
+  (:local-nicknames (#:ext #:sb-ext)))
+(in-package #:probe)
+(defun marker () nil)
+SOURCE
+command cp "$work/package-fix/package.lisp" "$work/original.lisp"
+(
+    cd "$work/package-fix"
+    run_package_fix() {
+        "$new" --no-color --none --enable unused-imported-symbols \
+            --enable unused-local-nicknames "$1" package.lisp
+    }
+    run_package_fix --fix-dry-run >"$work/preview.out"
+    grep -Fx 'Would fix 2 violations (dry run - no files changed).' "$work/preview.out"
+    cmp package.lisp "$work/original.lisp"
+    run_package_fix --fix >"$work/fix.out"
+    grep -Fx 'Fixed 2 violations.' "$work/fix.out"
+    for rule in unused-imported-symbols unused-local-nicknames; do
+        grep -F "$rule" "$work/preview.out" >"$work/preview-rule.out"
+        grep -F "$rule" "$work/fix.out" >"$work/fix-rule.out"
+        cmp "$work/preview-rule.out" "$work/fix-rule.out"
+    done
+    ! grep -E 'when-let|local-nicknames' package.lisp
+)
+
 MALLET_TEST_CORE="$new" bash tests/cli-src-zero-violations-test.sh

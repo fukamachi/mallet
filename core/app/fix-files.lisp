@@ -7,11 +7,11 @@
                     (#:rule #:mallet/core/rule/rule)
                     (#:trivia #:mallet/core/syntax/trivia))
   (:export #:fix-files #:fix-result-path #:fix-result-status #:fix-result-diagnostics
-           #:fix-result-detail))
+           #:fix-result-detail #:fix-result-text))
 (in-package #:mallet/core/app/fix-files)
 
 (defstruct fix-result
-  path status diagnostics detail)
+  path status diagnostics detail text)
 
 (defstruct source-file
   path text tree problems stat failure)
@@ -22,7 +22,7 @@
 (defun permission-bits (stat)
   (logand #o7777 (sb-posix:stat-mode stat)))
 
-(defun read-source-file (path)
+(defun read-source-file (path &optional preview-texts)
   (handler-case
       (let ((stat (sb-posix:lstat path)))
         (cond
@@ -31,7 +31,8 @@
           ((zerop (logand #o444 (permission-bits stat)))
            (make-source-file :path path :failure "Source file has no read permission"))
           (t
-           (let ((text (read-text path)))
+           (let ((text (or (when preview-texts (gethash path preview-texts))
+                           (read-text path))))
              (multiple-value-bind (tree problems) (reader:read-source text)
                (make-source-file :path path :text text :stat stat :tree tree :problems problems))))))
     ((or file-error stream-error sb-posix:syscall-error) (condition)
@@ -48,14 +49,17 @@
 (defun write-fixed-text (stream text)
   (write-string text stream))
 
-(defun atomic-replace (file text)
+(defun save-fixed-text (file text preview-texts)
   (declare (notinline sb-posix:chmod))
   (let* ((path (source-file-path file))
          (stat (source-file-stat file))
          (name (uiop:native-namestring path))
          (mode (permission-bits stat)))
     (unless (and (plusp (logand #o222 mode)) (sb-posix:access name sb-posix:w-ok))
-      (return-from atomic-replace "Source file is read-only"))
+      (return-from save-fixed-text "Source file is read-only"))
+    (when preview-texts
+      (setf (gethash path preview-texts) text)
+      (return-from save-fixed-text nil))
     (multiple-value-bind (fd temporary)
         (sb-posix:mkstemp
          (uiop:native-namestring
@@ -69,24 +73,25 @@
                (finish-output output))
              (sb-posix:chmod temporary mode)
              (unless (= mode (permission-bits (sb-posix:stat temporary)))
-               (return-from atomic-replace "Could not preserve file permissions"))
+               (return-from save-fixed-text "Could not preserve file permissions"))
              (unless (and (same-file-p stat (sb-posix:lstat name))
                           (let ((current (read-text path)))
                             (and (same-file-p stat (sb-posix:lstat name))
                                  (string= (source-file-text file) current))))
-               (return-from atomic-replace "Source file changed during the fix run"))
+               (return-from save-fixed-text "Source file changed during the fix run"))
              (sb-posix:rename temporary name)
              (setf temporary nil))
         (when fd (sb-posix:close fd))
         (when temporary (sb-posix:unlink temporary))))))
 
-(defun fix-source-file (file rules run-trees line-length indexes &optional package-check)
+(defun fix-source-file (file rules run-trees line-length indexes preview-texts &optional package-check)
   (let* ((path (source-file-path file))
          (original (source-file-text file))
          (name (uiop:native-namestring path))
          (first-diagnostics nil))
-    (flet ((result (status diagnostics &optional detail)
-             (make-fix-result :path path :status status :diagnostics diagnostics :detail detail)))
+    (flet ((result (status diagnostics &optional detail text)
+             (make-fix-result :path path :status status :diagnostics diagnostics :detail detail
+                              :text text)))
       (when (source-file-failure file)
         (return-from fix-source-file (result :read-error nil (source-file-failure file))))
       (let ((index (project:project-index-for-file path name rules indexes))
@@ -112,12 +117,12 @@
                      (if (zerop round)
                          (result :unchanged diagnostics)
                          (let ((failure
-                                 (handler-case (atomic-replace file fixed)
+                                 (handler-case (save-fixed-text file fixed preview-texts)
                                    ((or file-error stream-error sb-posix:syscall-error) (condition)
                                      condition))))
                            (if failure
                                (result :write-error first-diagnostics failure)
-                               (result :fixed diagnostics))))))
+                               (result :fixed diagnostics nil fixed))))))
                  (setf (gethash source seen) t)
                  (when (gethash fixed seen)
                    (return (result :unstable first-diagnostics
@@ -139,18 +144,19 @@
           (read-text path)))
     ((or file-error stream-error sb-posix:syscall-error) () nil)))
 
-(defun package-scan-texts (path inputs)
+(defun package-scan-texts (path inputs preview-texts)
   (handler-case
       (let ((root (project:project-root path '("qlfile" ".git" ".mallet.lisp") t)))
         (multiple-value-bind (paths complete-p) (project:package-scan-files root)
           (when complete-p
             (let ((texts (loop for other in (union inputs paths :test #'equal)
                                unless (equal path other)
-                                 collect (read-package-scan-text other))))
+                                 collect (or (when preview-texts (gethash other preview-texts))
+                                             (read-package-scan-text other)))))
               (values texts (not (member nil texts)))))))
     ((or file-error sb-posix:syscall-error) () nil)))
 
-(defun package-edit-check (path inputs)
+(defun package-edit-check (path inputs preview-texts)
   (let ((scanned-p nil)
         (complete-p nil)
         (texts nil))
@@ -158,7 +164,7 @@
       (let ((entry (rule:edit-package-entry edit)))
         (when entry
           (unless scanned-p
-            (multiple-value-setq (texts complete-p) (package-scan-texts path inputs))
+            (multiple-value-setq (texts complete-p) (package-scan-texts path inputs preview-texts))
             (setf scanned-p t))
           (destructuring-bind (name start end) entry
             (and complete-p name
@@ -173,14 +179,16 @@
                (some #'rule:edit-package-entry (rule:diagnostic-edits diagnostic)))
              (fix-result-diagnostics result))))
 
-(defun fix-files (paths rules &key (line-length 100))
+(defun fix-files (paths rules &key (line-length 100) preview-texts)
   "Fix PATHS and return one result per distinct path, in input order.
-Each result carries the remaining diagnostics and, on failure, the reason."
+Each result carries the remaining diagnostics and either the rewritten text or the failure reason, when applicable.
+When PREVIEW-TEXTS is supplied, record rewrites in that hash table instead of on disk."
   (check-type paths list)
   (check-type rules list)
   (check-type line-length (integer 1))
+  (check-type preview-texts (or null hash-table))
   (let* ((inputs (remove-duplicates (mapcar #'source-path paths) :test #'equal :from-end t))
-         (files (mapcar #'read-source-file inputs))
+         (files (loop for path in inputs collect (read-source-file path preview-texts)))
          (indexes (make-hash-table :test #'equal))
          (results (loop for file in files
                         collect (fix-source-file
@@ -188,7 +196,7 @@ Each result carries the remaining diagnostics and, on failure, the reason."
                                  (loop for other in files
                                        unless (or (eq file other) (source-file-problems other))
                                          collect (source-file-tree other))
-                                 line-length indexes))))
+                                 line-length indexes preview-texts))))
     (loop for file in files
           for path in inputs
           for result in results
@@ -196,7 +204,10 @@ Each result carries the remaining diagnostics and, on failure, the reason."
                     ((pending-package-edits-p result)
                      (let ((package-result
                              (fix-source-file
-                              (if (eq :fixed (fix-result-status result)) (read-source-file path) file)
-                              rules nil line-length indexes (package-edit-check path inputs))))
+                              (if (eq :fixed (fix-result-status result))
+                                  (read-source-file path preview-texts)
+                                  file)
+                              rules nil line-length indexes preview-texts
+                              (package-edit-check path inputs preview-texts))))
                        (if (eq :unchanged (fix-result-status package-result)) result package-result)))
                     (t result)))))
