@@ -27,9 +27,13 @@ setup_project() {
 }
 
 check_fix() {
-    run_fix --fix >"$work/fix.out" 2>"$work/fix.err" || { cat "$work/fix.err" >&2; return 1; }
+    run_fix --fix >"$work/fix.out" 2>"$work/fix.err" || { cat "$work/fix.err" "$work/fix.out" >&2; return 1; }
     if [ "$1" = removed ]; then
-        test ! -s "$work/fix.err"
+        if [ -s "$work/fix.err" ]; then
+            echo "unexpected output on standard error:" >&2
+            cat "$work/fix.err" >&2
+            return 1
+        fi
         grep -Fx 'Fixed 2 violations.' "$work/fix.out"
         if grep -F 'when-let' "$project/package.lisp"; then
             return 1
