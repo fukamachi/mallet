@@ -68,7 +68,8 @@ check_core_source() {
     fi
 }
 
-if [ "${MALLET_TEST_CORE+x}" = x ]; then
+# make test sets MALLET_TEST_CORE to an image of the old command.
+if [ "${CLI##*/}" = core-cli.sh ]; then
     run_test "core lint on src/ allows only the approved sites"
     check_core_source
     run_test "core lint on src/ at info threshold allows only the approved sites"

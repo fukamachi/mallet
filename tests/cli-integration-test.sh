@@ -131,7 +131,7 @@ for file in "$VIOLATIONS_DIR"/*.lisp "$VIOLATIONS_DIR"/*.asd; do
             test_start "Violation file '$filename' matches expected violations"
 
             EXPECTED_LINES=$(grep -v '^#' "$expected_file" | grep -v '^$')
-            if [ "${MALLET_TEST_CORE+x}" = x ] && [ "$filename" = runtime-unintern.lisp ]; then
+            if [ "${CLI##*/}" = core-cli.sh ] && [ "$filename" = runtime-unintern.lisp ]; then
                 EXPECTED_LINES=$(printf '%s\n' "$EXPECTED_LINES" |
                     grep -vE '^(5|9):2 runtime-intern warning$')
             fi
