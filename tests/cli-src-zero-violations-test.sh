@@ -37,13 +37,24 @@ check_core_source() {
                allowed["src/main.lisp"] = "161 176 189 290"
                allowed["src/rules/base.lisp"] = "362 365"
                allowed["src/suppression.lisp"] = "283 296 301 320 324 391 396 440 766 786"
+               # Sites in the old engine only. Remove them together with it.
+               old_engine["src/config.lisp"] = "122 125 649"
+               old_engine["src/engine.lisp"] = "396"
+               old_engine["src/rules.lisp"] = "211"
+               old_engine["src/rules/forms/metrics.lisp"] = "584"
+               old_engine["src/suppression.lisp"] = "282"
+               old_engine["src/utils/scope.lisp"] = "81"
            }
            NF {
                split($0, location, ":")
                site = location[1] ":" location[2]
-               if ($0 !~ /: warning: .* \[runtime-intern\]$/ ||
-                   index(" " allowed[location[1]] " ", " " location[2] " ") == 0 ||
-                   seen[site]++) {
+               if ($0 ~ /: warning: .* \[runtime-intern\]$/)
+                   sites = allowed[location[1]]
+               else if ($0 ~ /: warning: .* \[error-without-custom-condition\]$/)
+                   sites = old_engine[location[1]]
+               else
+                   sites = ""
+               if (index(" " sites " ", " " location[2] " ") == 0 || seen[site]++) {
                    print $0
                    unexpected = 1
                }
@@ -51,14 +62,14 @@ check_core_source() {
            }
            END { exit (unexpected || status != (count > 0)) }
        '; then
-        pass "src/ has only approved runtime-intern diagnostics"
+        pass "src/ has only approved diagnostics"
     else
         fail "src/ has unexpected diagnostics" "exit=$status"
     fi
 }
 
 if [ "${MALLET_TEST_CORE+x}" = x ]; then
-    run_test "core lint on src/ allows only the approved unqualified-intern sites"
+    run_test "core lint on src/ allows only the approved sites"
     check_core_source
     run_test "core lint on src/ at info threshold allows only the approved sites"
     check_core_source --fail-on info

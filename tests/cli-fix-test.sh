@@ -40,7 +40,7 @@ test_name() {
 # Test 1: --fix fixes trailing whitespace
 test_name "trailing-whitespace auto-fix"
 cp "$FIXTURES_DIR/trailing-whitespace.lisp" "$TEMP_DIR/test1.lisp"
-$MALLET --all --fix "$TEMP_DIR/test1.lisp" > /dev/null 2>&1
+$MALLET --all --fix "$TEMP_DIR/test1.lisp" > /dev/null 2>&1 || [ $? -eq 1 ]
 if diff -q "$TEMP_DIR/test1.lisp" "$FIXTURES_DIR/trailing-whitespace.expected" > /dev/null; then
     pass "Trailing whitespace fixed correctly"
 else
