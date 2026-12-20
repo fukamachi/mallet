@@ -311,3 +311,8 @@
   :depends-on ("mallet/core")
   :components
   ((:file "tools/bench")))
+
+(defsystem "mallet/core-cli"
+  :depends-on ("mallet" "mallet/core")
+  :components
+  ((:file "core/app/cli")))
