@@ -18,14 +18,14 @@
   (:export #:make-rule #:rule #:rule-name #:rule-match #:rule-message #:rule-help
            #:rule-severity #:rule-dialect #:rule-files #:rule-inside #:rule-not-inside #:rule-at
            #:make-text-rule #:make-package-rule #:make-definition-rule #:make-tree-rule #:run-file-check
-           #:rule-code-p #:rule-category #:rule-option #:with-rule-options
+           #:rule-text-check #:rule-token-check-p #:rule-code-p #:rule-category #:rule-option #:with-rule-options
            #:with-rule-severity #:rule-option-declared-p
            #:rule-project-index #:rule-needs-project-index-p #:exported-symbol-p #:test-package-p
            #:function-reference #:function-reference-name #:function-reference-packages
            #:lambda-list #:lambda-list-matcher #:binding-match #:binding-matcher #:package-matcher #:definition-matcher
            #:any-of #:any-of-matchers
            #:diagnostic #:make-diagnostic #:diagnostic-rule-name #:diagnostic-severity #:diagnostic-message
-           #:diagnostic-location #:diagnostic-help #:diagnostic-start #:diagnostic-end #:diagnostic-edits
+           #:diagnostic-location #:diagnostic-reported-line #:diagnostic-help #:diagnostic-start #:diagnostic-end #:diagnostic-edits
            #:edit #:make-edit #:edit-start #:edit-end #:edit-replacement #:edit-template-captures
            #:run-rule #:rule-error #:read-rules
            #:rule-option-error #:rule-option-error-reason #:rule-option-error-option
@@ -56,11 +56,14 @@
        (symbol (string-downcase
                 (concatenate 'string (package-name (symbol-package input)) ":" (symbol-name input))))))))
 
+(defparameter *binding-matcher-kinds*
+  '(:unused-local-function :unused-loop-variable :independent-let-star :unused-variable))
+
 (defstruct (binding-matcher (:constructor make-binding-matcher (kind)))
-  (kind :unused-local-function :type (member :unused-local-function) :read-only t))
+  (kind :unused-local-function :type keyword :read-only t))
 
 (defun binding-match (kind)
-  (unless (eq kind :unused-local-function)
+  (unless (member kind *binding-matcher-kinds*)
     (invalid-rule "Unknown binding matcher ~S" kind))
   (make-binding-matcher kind))
 
@@ -122,6 +125,7 @@ to include DESTRUCTURING-BIND lambda lists."
   (fix nil :type (or null fix:fix-template) :read-only t)
   (when nil :type (or null function) :read-only t)
   (tree-check nil :type (or null function) :read-only t)
+  (token-check-p nil :type boolean :read-only t)
   (text-check nil :type (or null function) :read-only t)
   (project-index nil :type boolean :read-only t))
 
@@ -279,7 +283,7 @@ Supply PROJECT-INDEX-OPTION to request project facts when that boolean option is
           (let ((option (definition-matcher-project-index-option match)))
             (and option (rule-option rule option)))))))
 
-(defun make-tree-rule (name severity category files check &key options project-index)
+(defun make-tree-rule (name severity category files check &key options project-index token-check-p)
   "Construct a rule whose CHECK takes the rule, syntax tree and path.
 With PROJECT-INDEX, CHECK also takes the project index as a fourth argument.
 OPTIONS declares the rule options and their defaults."
@@ -289,8 +293,10 @@ OPTIONS declares the rule options and their defaults."
   (check-type files list)
   (check-type check function)
   (check-type project-index boolean)
+  (check-type token-check-p boolean)
   (%make-rule :name name :base-severity severity :category category
-              :project-index project-index :files files :tree-check check :options (declared-options name options)))
+              :project-index project-index :files files :tree-check check
+              :token-check-p token-check-p :options (declared-options name options)))
 
 (defun run-file-check (rule tree source path &optional project-index)
   (cond
@@ -348,7 +354,10 @@ OPTIONS declares the rule options and their defaults."
     (pat:pattern (pattern-binds-p alternative name test))
     (binding-matcher
      (or (funcall test name "?BINDING")
-         (and template-p (funcall test name "?FUNCTION"))))
+         (and template-p
+              (case (binding-matcher-kind alternative)
+                (:unused-local-function (funcall test name "?FUNCTION"))
+                ((:unused-loop-variable :unused-variable) (funcall test name "?VARIABLE"))))))
     ((or package-matcher definition-matcher) nil)
     (lambda-list-matcher
      (or (funcall test name "?LAMBDA-LIST")
@@ -557,12 +566,23 @@ Set PROJECT-INDEX to T to query project facts from WHEN."
                                      (cons "?CONTEXT" (lambdas:entry-context entry))))))))
 
 (defun match-binding (matcher table node dialects)
-  (let ((entry (gethash node table)))
+  (let ((entry (gethash node table))
+        (kind (binding-matcher-kind matcher)))
     (when (and entry (member :common-lisp dialects)
-               (ecase (binding-matcher-kind matcher)
-                 (:unused-local-function (binding:unused-local-function-p entry))))
-      (values node (make-match (list (cons "?BINDING" node)
-                                     (cons "?FUNCTION" (binding:written-name node))))))))
+               (ecase kind
+                 (:unused-local-function (binding:unused-local-function-p entry))
+                 (:unused-loop-variable (binding:unused-loop-variable-p entry))
+                 (:unused-variable (binding:unused-variable-p entry))
+                 (:independent-let-star (eq kind (binding:binding-kind entry)))))
+      (let ((name (case kind
+                    (:unused-local-function "?FUNCTION")
+                    ((:unused-loop-variable :unused-variable) "?VARIABLE"))))
+        (values (or (binding:binding-report-node entry) node)
+                (make-match (cons (cons "?BINDING" node)
+                                  (when name
+                                    (list (cons name (if (equal name "?VARIABLE")
+                                                         (binding:written-variable-name node)
+                                                         (binding:written-name node))))))))))))
 
 (defun match-at-node (alternative prepared node resolver analysis dialects)
   (etypecase alternative
@@ -586,18 +606,20 @@ Set PROJECT-INDEX to T to query project facts from WHEN."
      (string< (diagnostic-rule-name left) (diagnostic-rule-name right)))
     (t (string< (diagnostic-message left) (diagnostic-message right)))))
 
-(defun record-match (diagnostics rule target captures priority source via listed)
+(defun record-match (diagnostics rule target captures priority source via listed binding-p)
   (let* ((at (rule-at rule))
          (point (if at (captured-node (cdr (assoc at captures :test #'string-equal))) target))
          (start (node:node-start point))
          (end (node:node-end point))
-         (span (cons start end))
-         (previous (gethash span diagnostics)))
+         (message (when binding-p
+                    (render-template (rule-message rule) captures source via listed)))
+         (key (if binding-p (list start end message) (cons start end)))
+         (previous (gethash key diagnostics)))
     (when (or (null previous) (< priority (car previous)))
-      (setf (gethash span diagnostics)
+      (setf (gethash key diagnostics)
             (cons priority (make-diagnostic
                             :rule-name (rule-name rule) :severity (rule-severity rule)
-                            :message (render-template (rule-message rule) captures source via listed)
+                            :message (or message (render-template (rule-message rule) captures source via listed))
                             :help (render-template (rule-help rule) captures source via listed)
                             :start start :end end
                             :edits (when (rule-fix rule)
@@ -669,7 +691,8 @@ Set PROJECT-INDEX to T to query project facts from WHEN."
                  (predicate-accepts-p rule match project-index))
         (record-match diagnostics rule target (matcher:match-captures match) priority source via
                       (when (function-reference-p alternative)
-                        (function-reference-spelling alternative))))
+                        (function-reference-spelling alternative))
+                      (binding-matcher-p alternative)))
       t)))
 
 (defun collected-diagnostics (table)
@@ -783,7 +806,7 @@ Set PROJECT-INDEX to T to query project facts from WHEN."
     (unless (clause-arguments-p key arguments)
       (invalid-rule "Wrong number of arguments in ~A" (node:node-text clause)))
     (case key
-      (:binding (list (binding-match (data-choice (first arguments) '(:unused-local-function)))))
+      (:binding (list (binding-match (data-choice (first arguments) *binding-matcher-kinds*))))
       (:match (mapcar #'data-pattern arguments))
       (:function-reference (mapcar #'data-reference arguments))
       (:lambda-list

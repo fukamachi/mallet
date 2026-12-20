@@ -162,5 +162,6 @@
 
 (defparameter *token-rules*
   (list (rule:make-tree-rule "double-colon-access" :warning :practice nil #'double-colon-access
-                             :options '((:include-tests boolean nil)) :project-index t)
-        (rule:make-tree-rule "bare-float-literal" :info :practice nil #'bare-float-literal)))
+                             :options '((:include-tests boolean nil)) :project-index t :token-check-p t)
+        (rule:make-tree-rule "bare-float-literal" :info :practice nil #'bare-float-literal
+                             :token-check-p t)))

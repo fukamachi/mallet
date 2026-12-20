@@ -1,6 +1,6 @@
 (defpackage #:mallet/core/source/text
   (:use #:cl)
-  (:export #:make-source #:source-text #:offset-line-column))
+  (:export #:make-source #:source-text #:line-offset #:offset-line-column))
 (in-package #:mallet/core/source/text)
 
 (defstruct (source (:constructor %make-source (text line-starts)))
@@ -29,3 +29,11 @@
                  (setf low middle)
                  (setf high middle)))
     (values (1+ low) (- offset (aref starts low)))))
+
+(defun line-offset (source line)
+  "Return the start offset of the one-based LINE, or NIL outside SOURCE."
+  (check-type source source)
+  (check-type line (integer 0))
+  (let ((starts (source-line-starts source)))
+    (when (<= 1 line (length starts))
+      (aref starts (1- line)))))

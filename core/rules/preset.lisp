@@ -6,6 +6,9 @@
 
 (defvar *built-in-rules* nil)
 
+(defparameter *stale-suppression-rule*
+  (mallet/rule:make-tree-rule "stale-suppression" :warning :cleanliness nil (constantly nil)))
+
 (defun load-built-in-rules (paths)
   (setf *built-in-rules*
         (loop for path in paths
@@ -28,7 +31,8 @@
                                    mallet/core/rules/naming:*naming-rules*
                                    mallet/core/rules/coalton:*coalton-rules*
                                    mallet/core/rules/error-usage:*error-rules*
-                                   (list mallet/core/rules/interned-package-symbol:*interned-package-symbol-rule*))
+                                   (list mallet/core/rules/interned-package-symbol:*interned-package-symbol-rule*
+                                         *stale-suppression-rule*))
                   when (string-equal canonical (rule-name rule))
                     collect rule)
             alias-p)))

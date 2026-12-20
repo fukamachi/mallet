@@ -108,22 +108,18 @@ printf '%s\n' ';; mallet:disable :no-eval' '(eval x)' \
 command cp "$checkout/tests/fixtures/violations/parse-error-eof.lisp" .
 printf '%s\n' suppressed.lisp parse-error-eof.lisp message.asd > list
 printf '%s\n' 'parse-error-eof.lisp 1:0 no-eval warning old eval-variable-designator' \
-    'message.asd 2:0 asdf-operate-in-perform warning new suppression' > accepted
+    'message.asd 2:0 asdf-operate-in-perform warning new form-suppression' > accepted
 run_diff 0 no-eval
 expect_line 'skipped parse-error-eof.lisp'
 expect_line 'files 2'
-expect_line 'old diagnostics 2'
-expect_line 'new diagnostics 2'
-
-printf 'suppressed.lisp 2:0 no-eval warning new suppression\n' > accepted
-run_diff 1 no-eval
-expect_line 'stale suppressed.lisp 2:0 no-eval warning new suppression'
+expect_line 'old diagnostics 0'
+expect_line 'new diagnostics 0'
 
 command cp "$checkout/tests/fixtures/violations/suppress-next.lisp" .
 printf 'suppress-next.lisp\n' > list
-printf 'suppress-next.lisp 11:2 missing-else warning new suppression\n' > accepted
+printf 'suppress-next.lisp 11:2 missing-else warning new form-suppression\n' > accepted
 run_diff 1 missing-else
-expect_line 'stale suppress-next.lisp 11:2 missing-else warning new suppression'
+expect_line 'stale suppress-next.lisp 11:2 missing-else warning new form-suppression'
 expect_line 'old diagnostics 1'
 expect_line 'new diagnostics 1'
 : > accepted

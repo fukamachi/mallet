@@ -43,6 +43,12 @@
     ("asdf-component-strings" :practice :warning)
     ("asdf-reader-conditional" :practice :info)))
 
+(defparameter *unused-rest-rule-names* '("unused-loop-variables" "needless-let*"))
+
+(defun without-unused-rest-rules (rules)
+  (remove-if (lambda (rule) (member (rule-name rule) *unused-rest-rule-names* :test #'equal))
+             rules))
+
 (deftest built-in-rule-cases
   (let ((directory (asdf:system-relative-pathname "mallet/spec" "spec/rules/"))
         (rules (preset:built-in-rules))
@@ -51,10 +57,14 @@
     (do-file-cases (file directory (merge-pathnames "*.source" directory))
       (let* ((path (pathname-name file))
              (stem (pathname-name (pathname path)))
-             (case-rules (if (or (assoc stem *asdf-rule-metadata* :test #'equal)
-                                 (equal stem "asdf-pattern-rules"))
-                             asdf-rules
-                             rules)))
+             (case-rules (cond
+                           ((or (assoc stem *asdf-rule-metadata* :test #'equal)
+                                (equal stem "asdf-pattern-rules"))
+                            asdf-rules)
+                           ((member stem '("unused-variables" "unused-local-functions") :test #'equal)
+                            (preset:find-built-in-rules stem))
+                           ((equal stem "loop-pattern") (without-unused-rest-rules rules))
+                           (t rules))))
         (check-built-in-source (uiop:read-file-string file) path case-rules
                                :compare-message (not (member path
                                                              '("define-package-inheritance"
@@ -219,7 +229,7 @@
                            12))
 
 (deftest suppression-fixtures-over-ported-rules
-  (let ((rules (preset:built-in-rules)))
+  (let ((rules (without-unused-rest-rules (preset:built-in-rules))))
     (dolist (case '(("clean/suppress-next-clean.lisp")
                     ("no-violations/declaim-suppress-inner.lisp")
                     ("violations/suppress-next-last-subform.lisp")
@@ -348,18 +358,22 @@
   '("no-eval" "runtime-intern" "runtime-unintern" "no-ignore-errors"
     "asdf-operate-in-perform" "missing-else" "progn-in-conditional"
     "redundant-progn" "missing-otherwise" "wrong-otherwise"
-    "mixed-optional-and-key" "no-allow-other-keys" "unused-local-functions"))
+    "mixed-optional-and-key" "no-allow-other-keys" "unused-local-functions"
+    "unused-loop-variables" "needless-let*" "unused-variables"))
+
+(defun built-in-rule-file-stem (name)
+  (if (string= name "needless-let*") "needless-let-star" name))
 
 (deftest built-in-rule-files
   (let ((directory (asdf:system-relative-pathname "mallet/core" "core/rules/")))
     (ok (equal (sort (mapcar #'pathname-name
                              (directory (merge-pathnames "*.mallet.lisp" directory)))
                      #'string<)
-               (sort (mapcar (lambda (name) (concatenate 'string name ".mallet"))
+               (sort (mapcar (lambda (name) (concatenate 'string (built-in-rule-file-stem name) ".mallet"))
                              *built-in-rule-names*)
                      #'string<)))
     (dolist (name *built-in-rule-names*)
-      (let ((file (merge-pathnames (concatenate 'string name ".mallet.lisp") directory)))
+      (let ((file (merge-pathnames (concatenate 'string (built-in-rule-file-stem name) ".mallet.lisp") directory)))
         (when (probe-file file)
           (let ((rules (mallet/rule:read-rules (uiop:read-file-string file))))
             (ok rules)
@@ -613,7 +627,10 @@
                    ("consecutive-blank-lines" :format :info)
                    ("mixed-optional-and-key" :correctness :error)
                    ("no-allow-other-keys" :practice :warning)
-                   ("unused-local-functions" :cleanliness :warning)))
+                   ("unused-local-functions" :cleanliness :warning)
+                   ("unused-loop-variables" :cleanliness :info)
+                   ("needless-let*" :style :warning)
+                   ("unused-variables" :cleanliness :warning)))
     (destructuring-bind (name category severity &optional alias) entry
       (multiple-value-bind (instances alias-p) (preset:find-built-in-rules name)
         (let ((expected (if (member name *text-rule-names* :test #'string=)
@@ -779,3 +796,94 @@
                          (asdf:system-relative-pathname
                           "mallet/spec" (format nil "tests/fixtures/violations/~A.~A" name type))
                          nil))))
+
+(deftest comment-and-form-suppression-spans
+  (let ((rules (mapcan #'preset:find-built-in-rules
+                       (append *text-rule-names* '("no-eval" "stale-suppression" "bare-float-literal")))))
+    (dolist (case
+             '(("comment scope"
+                ("; mallet:suppress :trailing-whitespace" "  (list 1) " "(list 2) ")
+                ((3 8 "trailing-whitespace")))
+               ("missing final newline on a covered line"
+                ("; mallet:suppress :missing-final-newline" "(list" (:no-newline " 1)"))
+                ())
+               ("missing final newline on an uncovered line"
+                ("; mallet:suppress :all" "(eval x)" "(list" (:no-newline " 1)"))
+                ((3 0 "missing-final-newline")))
+               ("standalone comment covers a token after a form"
+                ("; mallet:suppress :bare-float-literal" "(list 1) 2.0")
+                ())
+               ("declaim region leaves token diagnostics visible"
+                ("(declaim (mallet:disable :bare-float-literal))" "(list 1) 2.0"
+                 "(declaim (mallet:enable :bare-float-literal))")
+                ((2 9 "bare-float-literal")))
+               ("comment region"
+                ("; mallet:disable :consecutive-blank-lines" "" "" "" "" "(list 1)"
+                 "; mallet:enable :consecutive-blank-lines" "" "" "" "(list 2)")
+                ((10 0 "consecutive-blank-lines")))
+               ("line length outside a comment region"
+                ("; mallet:disable :all" (:long-comment) "; mallet:enable :all" (:long-comment))
+                ((4 0 "line-length")))
+               ("next form"
+                ("#+mallet (declaim (mallet:suppress-next :no-tabs))" (:tab "(list 1)")
+                 (:tab "(list 2)"))
+                ((3 0 "no-tabs")))
+               ("scope declaration"
+                ((:tab "(locally (declare (mallet:suppress :all)) (list 1))")
+                 (:tab "(list 2)"))
+                ((2 0 "no-tabs")))
+               ("directive text in tokens"
+                ("#| ; mallet:disable :all |#" "\"; mallet:disable :all\"" "(eval x)")
+                ((3 0 "no-eval")))
+               ("comment disable closed by declaim"
+                ("; mallet:disable :no-eval" "(eval x)"
+                 "(declaim (mallet:enable :no-eval))" "(eval y)")
+                ((4 0 "no-eval")))
+               ("declaim disable closed by comment"
+                ("(declaim (mallet:disable :no-eval))" "(eval x)"
+                 "; mallet:enable :no-eval" "(eval y)")
+                ((4 0 "no-eval")))
+               ("comment directive prefix is case sensitive"
+                ("; MALLET:suppress :no-eval" "(eval x)")
+                ((2 0 "no-eval")))
+               ("comment directive allows adjacent rule name"
+                ("; mallet:suppress:all" "(eval x)")
+                ())
+               ("region takes precedence over one-form suppression"
+                ("; mallet:disable :all" "; mallet:suppress :no-eval" "(eval x)")
+                ((2 0 "stale-suppression"
+                  "suppression for :NO-EVAL has no effect (no matching violation found)")))
+               ("unused form-rule disable regions"
+                ("; mallet:disable :no-eval" "(list 1)" "; mallet:enable :no-eval"
+                 "(declaim (mallet:disable :no-eval))" "(list 2)"
+                 "(declaim (mallet:enable :no-eval))" "(eval x)")
+                ((7 0 "no-eval")))
+               ("stale directives"
+                ("; mallet:suppress :no-eval -- no call" "(list 1)"
+                 "(declaim (mallet:suppress-next :no-eval))" "(list 2)")
+                ((1 0 "stale-suppression"
+                  "suppression for :NO-EVAL has no effect (no matching violation found) (reason: \"no call\")")
+                 (3 0 "stale-suppression"
+                  "suppression for :NO-EVAL has no effect (no matching violation found)")))))
+      (destructuring-bind (label lines expected) case
+        (testing label
+          (let* ((text (with-output-to-string (out)
+                         (dolist (line lines)
+                           (etypecase line
+                             (string (write-line line out))
+                             (cons
+                              (ecase (first line)
+                                (:tab (write-char #\Tab out) (write-line (second line) out))
+                                (:long-comment
+                                 (write-string ";;; " out)
+                                 (write-line (make-string 101 :initial-element #\x) out))
+                                (:no-newline (write-string (second line) out))))))))
+                 (source (source:make-source text))
+                 (actual (loop for diagnostic in (lint:lint text "suppression.lisp" rules)
+                               for name = (rule:diagnostic-rule-name diagnostic)
+                               collect (multiple-value-bind (line column)
+                                           (rule:diagnostic-location diagnostic source)
+                                         (append (list line column name)
+                                                 (when (equal name "stale-suppression")
+                                                   (list (diagnostic-message diagnostic))))))))
+            (ok (equal expected actual))))))))

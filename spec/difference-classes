@@ -1,4 +1,3 @@
-suppression: The new core does not yet honor suppression comments that the old engine honors.
 form-suppression: The new core suppresses diagnostics covered by form directives that the old rule did not honor.
 runtime-intern-unintern: The old runtime-intern rule also reports calls to COMMON-LISP:UNINTERN. The new core reports them through runtime-unintern alone.
 eval-variable-designator: The old no-eval rule treats the bare variable EVAL in FUNCALL or APPLY as a reference to COMMON-LISP:EVAL.
@@ -22,3 +21,35 @@ text-inside-token: The old engine reports text inside a string, comment or bar-e
 unreadable-form-tokens: The old engine reports tokens inside a form marked as a read problem or inside an opaque operand of an unknown dispatch character.
 read-macro-recovery: In .asd forms containing #. or #?, the old reader can drop source prefixes during recovery or introduce prefixes from an interpolation expansion. The new core reports the source prefixes.
 conditional-label-recovery: In an .asd form with a reader label that refers to itself through a reader conditional, the old reader can drop a redundant prefix on a later operand. The new core reports that source prefix.
+unused-variables-unknown-binding-operator: The old rule matches the spelling of foreign binding operators such as FOREIGN:LET, even when the core cannot resolve their binding semantics.
+unused-variables-destructured-macro-operand: The old rule treats a list headed by CL:LET as executable even in a destructured operand of a source-defined macro, where CL:LET is used as a marker.
+unused-variables-nested-quasiquote: The old rule misses a reference reached by matching unquotes across nested backquotes, as in Serapeum's SORT-VALUES/NETWORK.
+unused-variables-clause-shadow: The old rule treats a reference to a HANDLER-CASE or RESTART-CASE parameter as a use of an outer binding of the same name.
+unused-variables-local-function-parameter-shadow: The old rule treats a reference to a FLET parameter as a use of an outer binding of the same name.
+unused-variables-slot-shadow: The old rule treats a reference to a WITH-SLOTS symbol macro as a use of an outer binding of the same name.
+unused-variables-do-initializer: The old rule misses a reference to an outer variable in the initializer of a DO binding with the same name.
+unused-variables-loop-parallel-initializer: The old rule misses a reference to an outer variable in a later initializer of a parallel LOOP binding group, before the group's new bindings take effect.
+unused-variables-repeated-let-star: The old rule can miss an unused earlier LET* binding of a repeated name or attribute its warning to the later binding.
+unused-variables-active-negative-feature: The old engine can miss a binding or a use within a negative reader conditional. The core checks bindings, references and declarations in the active operand.
+unused-variables-optional-destructuring: The old rule can miss an unused variable nested in the destructuring pattern of an optional parameter.
+unused-variables-loop-into-shadow: The old rule treats a reference to a LOOP accumulation variable introduced by INTO as a use of an outer binding of the same name.
+unused-variables-dotted-macro-rest: The old rule misses an unused parameter in the dotted tail of a macro lambda list.
+unused-variables-destructured-parameters: The old rule can miss unused variables and supplied-p parameters in destructuring patterns under &KEY, &REST, &BODY and &OPTIONAL.
+unused-variables-destructuring-aux: The old rule misses unused &AUX bindings of DESTRUCTURING-BIND.
+unused-variables-binding-default-reference: The old rule misses a reference in a nested destructuring default or in a :NO-ERROR or RESTART-CASE parameter default.
+unused-variables-unwalked-binding: The old rule skips bindings in class and struct initializers, COND tests, HANDLER-BIND, local definition bodies and some standard forms inside macro operands.
+unused-variables-called-lambda-parameter: The old rule misses unused parameters in HANDLER-BIND, RESTART-BIND and directly called lambdas.
+unused-variables-binding-shadow: The old rule can attribute a reference to an outer binding when a LABELS, DEFMETHOD or BOA constructor parameter, or a binding in DESTRUCTURING-BIND or WITH-OPEN-FILE, shadows it.
+unused-variables-non-variable-position: The old rule counts names in type, class, struct or operator positions, or a matching string in a MACROLET definition body, as variable references.
+unused-variables-template-binding-list: The old rule can misread an unquoted expression in a backquoted template as a binding list.
+unused-variables-destructured-key-default: The old rule misses references to earlier parameters in destructured &KEY defaults.
+unused-variables-lambda-pattern-name: The old rule can misread a destructuring pattern whose first variable is LAMBDA as a lambda form.
+unused-variables-case-sensitive-symbols: The old rule can miss an unused escaped variable when another variable differing only in case is referenced.
+unused-variables-literal-macro-reference: The old rule reports a caller's variable whose only use is a literal reference emitted by a called MACROLET or same-file DEFMACRO template. The core counts that reference and emits no warning for the variable.
+unused-variables-loop-later-for-step: The old rule misses an unused outer binding when a THEN expression refers to a variable of the same name introduced by a later FOR clause. The core reports the outer binding because the later FOR variable is in scope during stepping.
+needless-let-star-dynamic-binding: The core skips LET* bindings that are or may be dynamic, since later initializers can observe them before a LET would bind them.
+unused-loop-variables-nested-quasiquote: The old rule misses a reference reached by matching unquotes across nested backquotes, as with FN in the CFFI CMUCL, MCL, OpenMCL and SCL backends.
+needless-let-star-active-negative-feature: The old reader drops a method behind an active negative reader conditional in c-toolchain.lisp. The core checks LET* in the active method.
+suppress-next-text-only: The core honors SUPPRESS-NEXT for text rules even when no form rule is enabled. The old engine processes the directive only when a form rule is enabled.
+suppression-after-block-comment: The core honors a directive in a line comment after the closing delimiter of a multiline block comment. The old engine misses that directive.
+unused-loop-variables-using: The core reports unused variables bound by LOOP USING clauses. The old rule misses these bindings.

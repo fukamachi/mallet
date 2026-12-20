@@ -264,7 +264,10 @@
      (:static-file "wrong-otherwise.mallet.lisp")
      (:static-file "mixed-optional-and-key.mallet.lisp")
      (:static-file "no-allow-other-keys.mallet.lisp")
-     (:static-file "unused-local-functions.mallet.lisp"))
+     (:static-file "unused-local-functions.mallet.lisp")
+     (:static-file "unused-loop-variables.mallet.lisp")
+     (:static-file "needless-let-star.mallet.lisp")
+     (:static-file "unused-variables.mallet.lisp"))
     :perform (load-op :after (operation component)
                (declare (ignore operation))
                (symbol-call :mallet/core/rules/preset :load-built-in-rules
