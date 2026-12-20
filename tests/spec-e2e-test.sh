@@ -10,4 +10,5 @@ fi
 
 sh tests/core-lint-test.sh
 sh tests/core-corpus-diff-test.sh
+sh tests/core-cli-test.sh
 sh tests/core-bench-test.sh

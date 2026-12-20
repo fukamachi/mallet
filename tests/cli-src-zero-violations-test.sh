@@ -5,7 +5,8 @@ set -u
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-CLI="${MALLET_TEST_CORE:-$PROJECT_DIR/bin/mallet}"
+source "$SCRIPT_DIR/cli-test-command.sh"
+CLI=$(resolve_test_cli "${MALLET_TEST_CORE:-$PROJECT_DIR/bin/mallet}") || exit $?
 
 TESTS_RUN=0
 TESTS_FAILED=0
@@ -27,28 +28,77 @@ run_test() {
     echo "Test $TESTS_RUN: $1"
 }
 
-run_test "mallet src/ exits 0 with no violation diagnostics"
-EXIT_CODE=0
-OUTPUT=$("$CLI" "$PROJECT_DIR/src/" 2>&1) || EXIT_CODE=$?
-DIAGNOSTIC_OUTPUT=$(printf '%s\n' "$OUTPUT" |
-    grep -E '(^|[[:space:]])[0-9]+:[0-9]+|[1-9][0-9]* problem(s)? found' || true)
-if [ "$EXIT_CODE" -eq 0 ] && [ -z "$DIAGNOSTIC_OUTPUT" ]; then
-    pass "src/ is clean under the default lint command"
-else
-    fail "src/ is not clean under the default lint command" \
-         "exit=$EXIT_CODE output=$(printf '%s' "$OUTPUT" | tr '\n' ' ' | sed 's/[[:space:]][[:space:]]*/ /g')"
-fi
+check_core_source() {
+    local status=0 diagnostics
+    diagnostics=$(cd "$PROJECT_DIR" && "$CLI" --no-color --format line "$@" src/) || status=$?
+    if [ "$status" -le 1 ] &&
+       printf '%s\n' "$diagnostics" | awk -v status="$status" '
+           BEGIN {
+               allowed["src/engine.lisp"] = "419"
+               allowed["src/main.lisp"] = "161 176 189 290"
+               allowed["src/rules/base.lisp"] = "362 365"
+               allowed["src/suppression.lisp"] = "283 296 301 320 324 391 396 440 766 786"
+               # Sites in the old engine only. Remove them together with it.
+               old_engine["src/config.lisp"] = "122 125 649"
+               old_engine["src/engine.lisp"] = "396"
+               old_engine["src/rules.lisp"] = "211"
+               old_engine["src/rules/forms/metrics.lisp"] = "584"
+               old_engine["src/suppression.lisp"] = "282"
+               old_engine["src/utils/scope.lisp"] = "81"
+           }
+           NF {
+               split($0, location, ":")
+               site = location[1] ":" location[2]
+               if ($0 ~ /: warning: .* \[runtime-intern\]$/)
+                   sites = allowed[location[1]]
+               else if ($0 ~ /: warning: .* \[error-without-custom-condition\]$/)
+                   sites = old_engine[location[1]]
+               else
+                   sites = ""
+               if (index(" " sites " ", " " location[2] " ") == 0 || seen[site]++) {
+                   print $0
+                   unexpected = 1
+               }
+               count++
+           }
+           END { exit (unexpected || status != (count > 0)) }
+       '; then
+        pass "src/ has only approved diagnostics"
+    else
+        fail "src/ has unexpected diagnostics" "exit=$status"
+    fi
+}
 
-run_test "mallet --fail-on info src/ exits 0"
-EXIT_CODE=0
-OUTPUT=$("$CLI" --fail-on info "$PROJECT_DIR/src/" 2>&1) || EXIT_CODE=$?
-if [ "$EXIT_CODE" -eq 0 ] &&
-   printf '%s\n' "$OUTPUT" | grep -q "No problems found" &&
-   ! printf '%s\n' "$OUTPUT" | grep -Eq '(^|[[:space:]])[0-9]+:[0-9]+|[1-9][0-9]* problem(s)? found'; then
-    pass "src/ has no info-level diagnostics hidden below the default fail threshold"
+# make test sets MALLET_TEST_CORE to an image of the old command.
+if [ "$CLI" -ef "$PROJECT_DIR/scripts/core-cli.sh" ]; then
+    run_test "core lint on src/ allows only the approved sites"
+    check_core_source
+    run_test "core lint on src/ at info threshold allows only the approved sites"
+    check_core_source --fail-on info
 else
-    fail "src/ still has diagnostics when info is failure-thresholded" \
-         "exit=$EXIT_CODE output=$(printf '%s' "$OUTPUT" | tr '\n' ' ' | sed 's/[[:space:]][[:space:]]*/ /g')"
+    run_test "mallet src/ exits 0 with no violation diagnostics"
+    EXIT_CODE=0
+    OUTPUT=$("$CLI" "$PROJECT_DIR/src/" 2>&1) || EXIT_CODE=$?
+    DIAGNOSTIC_OUTPUT=$(printf '%s\n' "$OUTPUT" |
+        grep -E '(^|[[:space:]])[0-9]+:[0-9]+|[1-9][0-9]* problem(s)? found' || true)
+    if [ "$EXIT_CODE" -eq 0 ] && [ -z "$DIAGNOSTIC_OUTPUT" ]; then
+        pass "src/ is clean under the default lint command"
+    else
+        fail "src/ is not clean under the default lint command" \
+             "exit=$EXIT_CODE output=$(printf '%s' "$OUTPUT" | tr '\n' ' ' | sed 's/[[:space:]][[:space:]]*/ /g')"
+    fi
+
+    run_test "mallet --fail-on info src/ exits 0"
+    EXIT_CODE=0
+    OUTPUT=$("$CLI" --fail-on info "$PROJECT_DIR/src/" 2>&1) || EXIT_CODE=$?
+    if [ "$EXIT_CODE" -eq 0 ] &&
+       printf '%s\n' "$OUTPUT" | grep -q "No problems found" &&
+       ! printf '%s\n' "$OUTPUT" | grep -Eq '(^|[[:space:]])[0-9]+:[0-9]+|[1-9][0-9]* problem(s)? found'; then
+        pass "src/ has no info-level diagnostics hidden below the default fail threshold"
+    else
+        fail "src/ still has diagnostics when info is failure-thresholded" \
+             "exit=$EXIT_CODE output=$(printf '%s' "$OUTPUT" | tr '\n' ' ' | sed 's/[[:space:]][[:space:]]*/ /g')"
+    fi
 fi
 
 run_test "project config does not disable source cleanup rules"

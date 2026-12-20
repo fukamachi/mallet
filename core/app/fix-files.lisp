@@ -6,12 +6,12 @@
                     (#:reader #:mallet/core/syntax/reader)
                     (#:rule #:mallet/core/rule/rule)
                     (#:trivia #:mallet/core/syntax/trivia))
-  (:export #:fix-files #:fix-result-path #:fix-result-status #:fix-result-diagnostics
-           #:fix-result-detail))
+  (:export #:fix-files #:fix-file-groups #:fix-result-path #:fix-result-status #:fix-result-diagnostics
+           #:fix-result-detail #:fix-result-text #:fix-result-edit-rounds))
 (in-package #:mallet/core/app/fix-files)
 
 (defstruct fix-result
-  path status diagnostics detail)
+  path status diagnostics detail text edit-rounds original-diagnostics package-names)
 
 (defstruct source-file
   path text tree problems stat failure)
@@ -22,7 +22,7 @@
 (defun permission-bits (stat)
   (logand #o7777 (sb-posix:stat-mode stat)))
 
-(defun read-source-file (path)
+(defun read-source-file (path &optional preview-texts)
   (handler-case
       (let ((stat (sb-posix:lstat path)))
         (cond
@@ -31,7 +31,8 @@
           ((zerop (logand #o444 (permission-bits stat)))
            (make-source-file :path path :failure "Source file has no read permission"))
           (t
-           (let ((text (read-text path)))
+           (let ((text (or (when preview-texts (gethash path preview-texts))
+                           (read-text path))))
              (multiple-value-bind (tree problems) (reader:read-source text)
                (make-source-file :path path :text text :stat stat :tree tree :problems problems))))))
     ((or file-error stream-error sb-posix:syscall-error) (condition)
@@ -43,19 +44,30 @@
        (= (sb-posix:stat-mode left) (sb-posix:stat-mode right))
        (= (sb-posix:stat-size left) (sb-posix:stat-size right))
        (= (sb-posix:stat-mtime left) (sb-posix:stat-mtime right))
-       (= (sb-posix:stat-ctime left) (sb-posix:stat-ctime right))))
+       (= (sb-posix:stat-uid left) (sb-posix:stat-uid right))
+       (= (sb-posix:stat-gid left) (sb-posix:stat-gid right))
+       ;; Replacing an earlier hard link also changes ctime on the original inode.
+       (or (= (sb-posix:stat-ctime left) (sb-posix:stat-ctime right))
+           (< (sb-posix:stat-nlink right) (sb-posix:stat-nlink left)))))
 
 (defun write-fixed-text (stream text)
   (write-string text stream))
 
-(defun atomic-replace (file text)
+(defun save-fixed-text (file text preview-texts)
   (declare (notinline sb-posix:chmod))
   (let* ((path (source-file-path file))
          (stat (source-file-stat file))
          (name (uiop:native-namestring path))
+         (parent (uiop:native-namestring (uiop:pathname-directory-pathname path)))
          (mode (permission-bits stat)))
     (unless (and (plusp (logand #o222 mode)) (sb-posix:access name sb-posix:w-ok))
-      (return-from atomic-replace "Source file is read-only"))
+      (return-from save-fixed-text "Source file is read-only"))
+    (unless (and (plusp (logand #o222 (permission-bits (sb-posix:stat parent))))
+                 (sb-posix:access parent (logior sb-posix:w-ok sb-posix:x-ok)))
+      (return-from save-fixed-text "Source directory is not writable or searchable"))
+    (when preview-texts
+      (setf (gethash path preview-texts) text)
+      (return-from save-fixed-text nil))
     (multiple-value-bind (fd temporary)
         (sb-posix:mkstemp
          (uiop:native-namestring
@@ -69,55 +81,60 @@
                (finish-output output))
              (sb-posix:chmod temporary mode)
              (unless (= mode (permission-bits (sb-posix:stat temporary)))
-               (return-from atomic-replace "Could not preserve file permissions"))
+               (return-from save-fixed-text "Could not preserve file permissions"))
              (unless (and (same-file-p stat (sb-posix:lstat name))
                           (let ((current (read-text path)))
                             (and (same-file-p stat (sb-posix:lstat name))
                                  (string= (source-file-text file) current))))
-               (return-from atomic-replace "Source file changed during the fix run"))
+               (return-from save-fixed-text "Source file changed during the fix run"))
              (sb-posix:rename temporary name)
              (setf temporary nil))
-        (when fd (sb-posix:close fd))
-        (when temporary (sb-posix:unlink temporary))))))
+        (unwind-protect
+             (when fd (sb-posix:close fd))
+          (when temporary (sb-posix:unlink temporary)))))))
 
-(defun fix-source-file (file rules run-trees line-length indexes &optional package-check)
+(defun fix-source-file (file rules run-trees line-length indexes &optional package-check start-text)
   (let* ((path (source-file-path file))
-         (original (source-file-text file))
+         (original (or start-text (source-file-text file)))
          (name (uiop:native-namestring path))
-         (first-diagnostics nil))
-    (flet ((result (status diagnostics &optional detail)
-             (make-fix-result :path path :status status :diagnostics diagnostics :detail detail)))
+         (first-diagnostics nil)
+         (edit-rounds nil)
+         (package-names nil))
+    (flet ((result (status diagnostics &optional detail text)
+             (make-fix-result :path path :status status :diagnostics diagnostics :detail detail
+                              :text text :original-diagnostics first-diagnostics
+                              :package-names (when (eq status :fixed) package-names)
+                              :edit-rounds (when (eq status :fixed) (nreverse edit-rounds)))))
       (when (source-file-failure file)
         (return-from fix-source-file (result :read-error nil (source-file-failure file))))
       (let ((index (project:project-index-for-file path name rules indexes))
             (seen (make-hash-table :test #'equal)))
-        (loop for source = original then fixed
+        (loop with fixed
+              for source = original then fixed
               for round from 0
               for diagnostics = (lint:lint source name rules :project-index index)
-              for problems = (if (zerop round)
+              for problems = (if (and (zerop round) (null start-text))
                                  (source-file-problems file)
                                  (nth-value 1 (reader:read-source source)))
-              for fixed = (unless problems
-                            (if package-check
-                                (plan:apply-fixes source diagnostics :line-length line-length
-                                                  :edit-allowed-p (lambda (edit)
-                                                                    (funcall package-check source edit)))
-                                (plan:apply-fixes source diagnostics :run-trees run-trees
-                                                  :line-length line-length)))
               do (when (zerop round) (setf first-diagnostics diagnostics))
                  (when problems
                    (return (result :read-error first-diagnostics problems)))
+                 (multiple-value-bind (updated applied names)
+                     (if package-check
+                         (plan:apply-fixes source diagnostics :line-length line-length
+                                           :edit-allowed-p (lambda (edit)
+                                                             (funcall package-check source edit)))
+                         (plan:apply-fixes source diagnostics :run-trees run-trees
+                                           :original-tree (source-file-tree file)
+                                           :line-length line-length))
+                   (setf fixed updated)
+                   (setf package-names (nconc names package-names))
+                   (when applied (push applied edit-rounds)))
                  (when (string= source fixed)
                    (return
                      (if (zerop round)
                          (result :unchanged diagnostics)
-                         (let ((failure
-                                 (handler-case (atomic-replace file fixed)
-                                   ((or file-error stream-error sb-posix:syscall-error) (condition)
-                                     condition))))
-                           (if failure
-                               (result :write-error first-diagnostics failure)
-                               (result :fixed diagnostics))))))
+                         (result :fixed diagnostics nil fixed))))
                  (setf (gethash source seen) t)
                  (when (gethash fixed seen)
                    (return (result :unstable first-diagnostics
@@ -139,33 +156,70 @@
           (read-text path)))
     ((or file-error stream-error sb-posix:syscall-error) () nil)))
 
-(defun package-scan-texts (path inputs)
+(defstruct fix-job
+  file rules ordinary result names external (state :pending))
+
+(defstruct package-uses
+  (paths-by-name (make-hash-table :test #'equalp))
+  (unreadable 0))
+
+(defun source-names (text)
+  (when text
+    (let ((names (make-hash-table :test #'equalp)))
+      (trivia:map-source-names (lambda (name) (setf (gethash name names) t)) text)
+      names)))
+
+(defun name-paths (uses name)
+  (gethash name (package-uses-paths-by-name uses)))
+
+(defun update-package-uses (uses path old-names new-names &optional notify)
+  (when old-names
+    (maphash (lambda (name present)
+               (declare (ignore present))
+               (unless (and new-names (gethash name new-names))
+                 (let ((paths (name-paths uses name)))
+                   (remhash path paths)
+                   (when (and notify (<= (hash-table-count paths) 1))
+                     (funcall notify name)))))
+             old-names))
+  (when new-names
+    (maphash (lambda (name present)
+               (declare (ignore present))
+               (let ((paths (or (name-paths uses name)
+                                (setf (gethash name (package-uses-paths-by-name uses))
+                                      (make-hash-table :test #'equal)))))
+                 (setf (gethash path paths) t)))
+             new-names))
+  (cond
+    ((and old-names (null new-names)) (incf (package-uses-unreadable uses)))
+    ((and (null old-names) new-names) (decf (package-uses-unreadable uses)))))
+
+(defun add-package-uses (uses path names)
+  (incf (package-uses-unreadable uses))
+  (update-package-uses uses path nil names))
+
+(defun other-package-uses-p (uses name path)
+  (let ((paths (name-paths uses name)))
+    (or (plusp (package-uses-unreadable uses))
+        (and paths (< (if (gethash path paths) 1 0) (hash-table-count paths))))))
+
+(defun package-project-uses (path jobs projects preview-texts)
   (handler-case
       (let ((root (project:project-root path '("qlfile" ".git" ".mallet.lisp") t)))
-        (multiple-value-bind (paths complete-p) (project:package-scan-files root)
-          (when complete-p
-            (let ((texts (loop for other in (union inputs paths :test #'equal)
-                               unless (equal path other)
-                                 collect (read-package-scan-text other))))
-              (values texts (not (member nil texts)))))))
+        (multiple-value-bind (cached present) (gethash root projects)
+          (if present
+              cached
+              (setf (gethash root projects)
+                    (multiple-value-bind (paths complete-p) (project:package-scan-files root)
+                      (when complete-p
+                        (let ((uses (make-package-uses)))
+                          (dolist (other paths uses)
+                            (unless (gethash other jobs)
+                              (let ((names (source-names
+                                            (or (when preview-texts (gethash other preview-texts))
+                                                (read-package-scan-text other)))))
+                                (add-package-uses uses other names)))))))))))
     ((or file-error sb-posix:syscall-error) () nil)))
-
-(defun package-edit-check (path inputs)
-  (let ((scanned-p nil)
-        (complete-p nil)
-        (texts nil))
-    (lambda (source edit)
-      (let ((entry (rule:edit-package-entry edit)))
-        (when entry
-          (unless scanned-p
-            (multiple-value-setq (texts complete-p) (package-scan-texts path inputs))
-            (setf scanned-p t))
-          (destructuring-bind (name start end) entry
-            (and complete-p name
-                 (not (or (trivia:source-name-occurs-p name source :end start)
-                          (trivia:source-name-occurs-p name source :start end)
-                          (some (lambda (text) (trivia:source-name-occurs-p name text))
-                                texts))))))))))
 
 (defun pending-package-edits-p (result)
   (and (member (fix-result-status result) '(:unchanged :fixed))
@@ -173,30 +227,190 @@
                (some #'rule:edit-package-entry (rule:diagnostic-edits diagnostic)))
              (fix-result-diagnostics result))))
 
-(defun fix-files (paths rules &key (line-length 100))
+(defun original-fix-result (job status &optional detail)
+  (make-fix-result :path (source-file-path (fix-job-file job))
+                   :status status :detail detail
+                   :diagnostics (fix-result-original-diagnostics (fix-job-ordinary job))))
+
+(defun package-fix-result (job base projected line-length indexes &optional wait-for-name)
+  (let* ((file (fix-job-file job))
+         (path (source-file-path file))
+         (external (fix-job-external job)))
+    (if (and external (pending-package-edits-p base))
+        (let ((result
+                (fix-source-file
+                 file (fix-job-rules job) nil line-length indexes
+                 (lambda (source edit)
+                   (let ((entry (rule:edit-package-entry edit)))
+                     (when entry
+                       (destructuring-bind (name start end) entry
+                         (when (and name
+                                    (not (other-package-uses-p external name path))
+                                    (not (trivia:source-name-occurs-p name source :end start))
+                                    (not (trivia:source-name-occurs-p name source :start end)))
+                           (cond
+                             ((not (other-package-uses-p projected name path)) t)
+                             (wait-for-name (funcall wait-for-name name) nil)))))))
+                 (fix-result-text base))))
+          (case (fix-result-status result)
+            (:unchanged base)
+            (:fixed
+             (setf (fix-result-edit-rounds result)
+                   (append (fix-result-edit-rounds base) (fix-result-edit-rounds result))
+                   (fix-result-package-names result)
+                   (append (fix-result-package-names base) (fix-result-package-names result)))
+             result)
+            (t (original-fix-result job (fix-result-status result) (fix-result-detail result)))))
+        base)))
+
+(defun job-source-text (job preview-texts)
+  (let ((file (fix-job-file job)))
+    (or (source-file-text file)
+        (when preview-texts (gethash (source-file-path file) preview-texts))
+        (read-package-scan-text (source-file-path file)))))
+
+(defun set-job-names (job projected text &optional notify)
+  (let ((names (source-names text)))
+    (update-package-uses projected (source-file-path (fix-job-file job))
+                         (fix-job-names job) names notify)
+    (setf (fix-job-names job) names)))
+
+(defun plan-package-fixes (jobs by-path projected line-length indexes preview-texts)
+  (let ((projects (make-hash-table :test #'equal))
+        (waiting (make-hash-table :test #'equalp))
+        (queued (make-hash-table :test #'eq))
+        (queue nil))
+    (dolist (job jobs)
+      (when (pending-package-edits-p (fix-job-result job))
+        (setf (fix-job-external job)
+              (package-project-uses (source-file-path (fix-job-file job))
+                                    by-path projects preview-texts))
+        (when (fix-job-external job)
+          (setf (gethash job queued) t)
+          (push job queue))))
+    (setf queue (nreverse queue))
+    (loop while queue
+          for job = (pop queue)
+          for base = (fix-job-result job)
+          do (remhash job queued)
+             (let ((result (package-fix-result
+                            job base projected line-length indexes
+                            (lambda (name)
+                              (let ((waiters (or (gethash name waiting)
+                                                 (setf (gethash name waiting)
+                                                       (make-hash-table :test #'eq)))))
+                                (setf (gethash job waiters) t))))))
+               (unless (eq base result)
+                 (setf (fix-job-result job) result)
+                 (set-job-names
+                  job projected (or (fix-result-text result) (job-source-text job preview-texts))
+                  (lambda (name)
+                    (let ((waiters (gethash name waiting)))
+                      (when waiters
+                        (remhash name waiting)
+                        (maphash (lambda (waiting-job present)
+                                   (declare (ignore present))
+                                   (unless (gethash waiting-job queued)
+                                     (setf (gethash waiting-job queued) t)
+                                     (push waiting-job queue)))
+                                 waiters))))))))))
+
+(defun save-fix-result (job preview-texts)
+  (let ((result (fix-job-result job)))
+    (when (eq :fixed (fix-result-status result))
+      (let ((failure (handler-case
+                         (save-fixed-text (fix-job-file job) (fix-result-text result) preview-texts)
+                       ((or file-error stream-error sb-posix:syscall-error) (condition) condition))))
+        (when failure
+          (setf (fix-job-result job) (original-fix-result job :write-error failure)))))))
+
+(defun save-fix-jobs (jobs by-path possible-uses projected line-length indexes preview-texts)
+  (labels ((save-job (job stack)
+             (when (eq :pending (fix-job-state job))
+               (setf (fix-job-state job) :saving)
+               (let ((path (source-file-path (fix-job-file job)))
+                     (planned (fix-job-result job)))
+                 (loop
+                   for names = (fix-result-package-names (fix-job-result job))
+                   do (dolist (name names)
+                        (let ((paths (name-paths possible-uses name)))
+                          (when paths
+                            (loop for other being the hash-keys of paths
+                                  while (eq :saving (fix-job-state job))
+                                  unless (equal path other)
+                                    do (save-dependency (gethash other by-path) (cons job stack))))))
+                   while (and (eq :saving (fix-job-state job))
+                              (some (lambda (name) (other-package-uses-p projected name path))
+                                    names))
+                   do (setf (fix-job-result job)
+                            (package-fix-result job (fix-job-ordinary job) projected
+                                                line-length indexes)))
+                 (save-fix-result job preview-texts)
+                 (when (and projected (not (eq planned (fix-job-result job))))
+                   (let ((result (fix-job-result job)))
+                     (set-job-names job projected
+                                    (or (fix-result-text result)
+                                        (if (eq :write-error (fix-result-status result))
+                                            (or (when preview-texts (gethash path preview-texts))
+                                                (read-package-scan-text path))
+                                            (job-source-text job preview-texts))))))
+                 (setf (fix-job-state job) :saved))))
+           (save-dependency (job stack)
+             (if (eq :saving (fix-job-state job))
+                 (loop for dependent in stack
+                       do (setf (fix-job-state dependent) :blocked
+                                (fix-job-result dependent) (fix-job-ordinary dependent))
+                       until (eq job dependent))
+                 (save-job job stack))))
+    (dolist (job jobs)
+      (save-job job nil))))
+
+(defun fix-files (paths rules &key (line-length 100) preview-texts)
   "Fix PATHS and return one result per distinct path, in input order.
-Each result carries the remaining diagnostics and, on failure, the reason."
+Each result carries the remaining diagnostics and either the rewritten text or the failure reason, when applicable.
+When PREVIEW-TEXTS is supplied, record rewrites in that hash table instead of on disk."
   (check-type paths list)
   (check-type rules list)
-  (check-type line-length (integer 1))
-  (let* ((inputs (remove-duplicates (mapcar #'source-path paths) :test #'equal :from-end t))
-         (files (mapcar #'read-source-file inputs))
-         (indexes (make-hash-table :test #'equal))
-         (results (loop for file in files
-                        collect (fix-source-file
-                                 file rules
-                                 (loop for other in files
-                                       unless (or (eq file other) (source-file-problems other))
-                                         collect (source-file-tree other))
-                                 line-length indexes))))
+  (fix-file-groups (list (cons rules paths)) :line-length line-length :preview-texts preview-texts))
+
+(defun plan-fix-group (paths rules seen line-length indexes preview-texts)
+  (let* ((files (loop for argument in paths
+                      for path = (source-path argument)
+                      unless (gethash path seen)
+                        collect (read-source-file path preview-texts)
+                        and do (setf (gethash path seen) t)))
+         (run-trees (loop for file in files
+                          when (and (not (source-file-problems file)) (source-file-tree file))
+                            collect it)))
     (loop for file in files
-          for path in inputs
-          for result in results
-          collect (cond
-                    ((pending-package-edits-p result)
-                     (let ((package-result
-                             (fix-source-file
-                              (if (eq :fixed (fix-result-status result)) (read-source-file path) file)
-                              rules nil line-length indexes (package-edit-check path inputs))))
-                       (if (eq :unchanged (fix-result-status package-result)) result package-result)))
-                    (t result)))))
+          for result = (fix-source-file file rules run-trees line-length indexes)
+          collect (make-fix-job :file file :rules rules :ordinary result :result result))))
+
+(defun fix-file-groups (groups &key (line-length 100) preview-texts)
+  "Fix groups of (RULES . PATHS) with shared package-use checks."
+  (check-type groups list)
+  (check-type line-length (integer 1))
+  (check-type preview-texts (or null hash-table))
+  (let* ((seen (make-hash-table :test #'equal))
+         (indexes (make-hash-table :test #'equal))
+         (jobs (loop for (rules . paths) in groups
+                     nconc (plan-fix-group paths rules seen line-length indexes preview-texts)))
+         (by-path (make-hash-table :test #'equal))
+         (possible-uses nil)
+         (projected nil))
+    (when (some (lambda (job) (pending-package-edits-p (fix-job-result job))) jobs)
+      (setf possible-uses (make-package-uses)
+            projected (make-package-uses))
+      (dolist (job jobs)
+        (let* ((path (source-file-path (fix-job-file job)))
+               (names (source-names (job-source-text job preview-texts)))
+               (text (fix-result-text (fix-job-result job)))
+               (planned (if text (source-names text) names)))
+          (setf (gethash path by-path) job
+                (fix-job-names job) planned)
+          (add-package-uses possible-uses path names)
+          (add-package-uses possible-uses path planned)
+          (add-package-uses projected path planned)))
+      (plan-package-fixes jobs by-path projected line-length indexes preview-texts))
+    (save-fix-jobs jobs by-path possible-uses projected line-length indexes preview-texts)
+    (mapcar #'fix-job-result jobs)))

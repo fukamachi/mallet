@@ -18,8 +18,7 @@ set -e
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-PLAIN_CLI="$PROJECT_DIR/bin/mallet"
-CLI="${MALLET_TEST_CORE:-$PLAIN_CLI}"
+CLI="${MALLET_TEST_CORE:-$PROJECT_DIR/bin/mallet}"
 
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -60,7 +59,7 @@ run_test "no arguments: prints help and exits 0"
 EXIT_CODE=0
 # Use OUTPUT=$(cmd) || EXIT_CODE=$? so that EXIT_CODE is captured in the
 # PARENT shell, not the subshell created by the $(...) command substitution.
-OUTPUT=$("$PLAIN_CLI" 2>&1) || EXIT_CODE=$?
+OUTPUT=$("$CLI" 2>&1) || EXIT_CODE=$?
 HAS_USAGE=0; echo "$OUTPUT" | grep -qi "usage:" && HAS_USAGE=1
 HAS_FLAG=0
 echo "$OUTPUT" | grep -q -- "--fix" && HAS_FLAG=1
@@ -80,7 +79,7 @@ fi
 # ── Test 2: --help exits 0 ────────────────────────────────────────────────────
 run_test "--help exits 0"
 EXIT_CODE=0
-"$PLAIN_CLI" --help > /dev/null 2>&1 || EXIT_CODE=$?
+"$CLI" --help > /dev/null 2>&1 || EXIT_CODE=$?
 if [ "$EXIT_CODE" -eq 0 ]; then
     pass "--help exits 0"
 else
@@ -90,7 +89,7 @@ fi
 # ── Test 3: --version exits 0 ─────────────────────────────────────────────────
 run_test "--version exits 0"
 EXIT_CODE=0
-"$PLAIN_CLI" --version > /dev/null 2>&1 || EXIT_CODE=$?
+"$CLI" --version > /dev/null 2>&1 || EXIT_CODE=$?
 if [ "$EXIT_CODE" -eq 0 ]; then
     pass "--version exits 0"
 else
@@ -100,7 +99,7 @@ fi
 # ── Test 4: Unknown CLI flag exits 3 ──────────────────────────────────────────
 run_test "unknown flag --bogus-flag exits 3 (CLI usage error)"
 EXIT_CODE=0
-"$PLAIN_CLI" --bogus-flag > /dev/null 2>&1 || EXIT_CODE=$?
+"$CLI" --bogus-flag > /dev/null 2>&1 || EXIT_CODE=$?
 if [ "$EXIT_CODE" -eq 3 ]; then
     pass "--bogus-flag exits 3 (CLI usage error, distinct from runtime failure)"
 else
