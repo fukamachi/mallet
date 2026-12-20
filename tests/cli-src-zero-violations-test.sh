@@ -5,7 +5,8 @@ set -u
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-CLI="${MALLET_TEST_CORE:-$PROJECT_DIR/bin/mallet}"
+source "$SCRIPT_DIR/cli-test-command.sh"
+CLI=$(resolve_test_cli "${MALLET_TEST_CORE:-$PROJECT_DIR/bin/mallet}") || exit $?
 
 TESTS_RUN=0
 TESTS_FAILED=0

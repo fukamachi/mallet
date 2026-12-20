@@ -18,7 +18,8 @@ TESTS_FAILED=0
 # Get script directory
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-CLI="${MALLET_TEST_CORE:-$PROJECT_DIR/bin/mallet}"
+source "$SCRIPT_DIR/cli-test-command.sh"
+CLI=$(resolve_test_cli "${MALLET_TEST_CORE:-$PROJECT_DIR/bin/mallet}") || exit $?
 FIXTURES="$SCRIPT_DIR/fixtures"
 FIXTURES_CONFIG="$FIXTURES/.mallet.lisp"
 CLEAN_DIR="$FIXTURES/clean"

@@ -183,7 +183,7 @@ command cp "$work/package-fix/package.lisp" "$work/original.lisp"
     ! grep -E 'when-let|local-nicknames' package.lisp
 )
 
-MALLET_TEST_CORE="$new" bash tests/cli-src-zero-violations-test.sh
+PATH="$root/scripts:$PATH" MALLET_TEST_CORE=core-cli.sh bash tests/cli-src-zero-violations-test.sh
 
 cat >"$work/record-cli" <<'SCRIPT'
 #!/bin/sh
@@ -191,10 +191,16 @@ printf '%s\n' "$*" >>"$CLI_CALLS"
 exec "$CLI_TARGET" "$@"
 SCRIPT
 chmod +x "$work/record-cli"
-CLI_CALLS="$work/separator.calls" CLI_TARGET="$new" MALLET_TEST_CORE="$work/record-cli" \
-    bash tests/cli-end-of-options-separator-test.sh
 printf '%s\n' '-- -dash.lisp' '-- --fix f.lisp' >"$work/separator.expected"
-cmp "$work/separator.expected" "$work/separator.calls"
+for cli in ./record-cli record-cli; do
+    : >"$work/separator.calls"
+    (
+        cd "$work"
+        PATH=".:$PATH" CLI_CALLS="$work/separator.calls" CLI_TARGET="$new" MALLET_TEST_CORE="$cli" \
+            bash "$root/tests/cli-end-of-options-separator-test.sh"
+    )
+    cmp "$work/separator.expected" "$work/separator.calls"
+done
 
 CLI_CALLS="$work/exit.calls" CLI_TARGET="$new" MALLET_TEST_CORE="$work/record-cli" \
     bash tests/cli-exit-code-test.sh
@@ -220,11 +226,12 @@ done
 exec "$CLI_TARGET" "$@"
 SCRIPT
 chmod +x "$work/core-cli.sh"
-if CLI_TARGET="$old" MALLET_TEST_CORE="$work/core-cli.sh" \
+if PATH="$work:$PATH" CLI_TARGET="$old" MALLET_TEST_CORE=core-cli.sh \
     bash tests/cli-src-zero-violations-test.sh >"$work/source-gate.out"; then
     echo "An unrelated core-cli.sh received the source gate exceptions" >&2
     exit 1
 fi
+grep -qF 'injected warning' "$work/source-gate.out"
 
 ln -s "$new" "$work/core-link"
 "$new" --version >"$work/new.out"
