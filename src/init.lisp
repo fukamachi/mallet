@@ -76,20 +76,22 @@ Tries to find project root from FILES or FILE-ARGS; falls back to first director
     (merge-pathnames ".mallet.lisp"
                      (or project-root dir))))
 
-(defun run-init (file-args files &key (preset :default) (force nil))
+(defun run-init (file-args files &key (preset :default) force
+                                     (collect-violations #'collect-all-violations))
   "Generate a .mallet.lisp suppression config for gradual legacy adoption.
 
 FILE-ARGS is a list of original file/directory path strings (used for project root detection).
 FILES is a list of expanded pathnames to lint.
 PRESET is the base preset keyword (:default or :strict).
-FORCE, if true, overwrites an existing .mallet.lisp without error."
+FORCE, if true, overwrites an existing .mallet.lisp without error.
+COLLECT-VIOLATIONS receives FILES and PRESET."
   (let ((output-path (find-output-path files file-args)))
     ;; Check if config already exists
     (when (and (probe-file output-path) (not force))
       (error 'errors:file-already-exists :path output-path))
 
     ;; Run linting to collect violations
-    (let* ((violations (collect-all-violations files preset))
+    (let* ((violations (funcall collect-violations files preset))
            (rule-counts (aggregate-violations-by-rule violations))
            (config-str (generate-init-config-string rule-counts preset)))
 

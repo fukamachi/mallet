@@ -11,7 +11,7 @@ NC='\033[0m' # No Color
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-MALLET="$PROJECT_ROOT/bin/mallet"
+MALLET="${MALLET_TEST_CORE:-$PROJECT_ROOT/bin/mallet}"
 FIXTURES_DIR="$SCRIPT_DIR/fixtures/fix"
 TEMP_DIR=$(mktemp -d)
 

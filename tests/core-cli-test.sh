@@ -17,7 +17,7 @@ compare() {
         echo "Different statuses ($old_status and $new_status) for $*" >&2
         return 1
     fi
-    diff -u "$work/old.out" "$work/new.out"
+    diff -u "$work/old.out" "$work/new.out" || return 1
     diff -u "$work/old.err" "$work/new.err"
 }
 
@@ -65,16 +65,92 @@ done
 printf '(:mallet-config (:enable :no-eval :category :style) (:set-severity :style :info))\n' >"$work/config.lisp"
 compare --no-color --format json --config "$work/config.lisp" --enable no-eval "$work/source.lisp"
 
-printf '(defun example () t)   \n' > "$work/source.lisp"
+command cp tests/fixtures/fix/final-newline.lisp "$work/source.lisp"
 command cp "$work/source.lisp" "$work/original.lisp"
-for option in --fix --fix-dry-run --init --force --list-rules; do
+compare --no-color --fix-dry-run "$work/source.lisp"
+cmp "$work/source.lisp" "$work/original.lisp"
+compare --no-color --force "$work/source.lisp"
+compare --no-color --list-rules
+
+mkdir "$work/init" "$work/init/.git"
+check_init() (
+    cd "$work/init"
     status=0
-    (cd "$work" && "$new" "$option" source.lisp) >"$work/new.out" 2>"$work/new.err" || status=$?
-    test "$status" -ne 0
-    test ! -s "$work/new.out"
-    grep -F -- "$option is not available yet" "$work/new.err"
-    test ! -e "$work/.mallet.lisp"
-    cmp "$work/source.lisp" "$work/original.lisp"
+    "$old" --init "$@" >"$work/old.out" 2>"$work/old.err" || status=$?
+    command cp .mallet.lisp "$work/old-config"
+    command cp "$work/init-before" .mallet.lisp
+    if [ "$fresh" = yes ]; then
+        unlink .mallet.lisp
+    fi
+    new_status=0
+    "$new" --init "$@" >"$work/new.out" 2>"$work/new.err" || new_status=$?
+    test "$status" -eq "$new_status"
+    diff -u "$work/old.out" "$work/new.out"
+    diff -u "$work/old.err" "$work/new.err"
+    cmp "$work/old-config" .mallet.lisp
+)
+printf '(:mallet-config (:extends :none))\n' >"$work/init-before"
+fresh=yes
+check_init
+fresh=no
+command cp "$work/init-before" "$work/init/.mallet.lisp"
+check_init
+check_init --force
+printf '(eval nil)\n' >"$work/init/example.lisp"
+check_init --force example.lisp
+for ignored in '--config absent.lisp' '--enable no-eval' '--disable no-eval' '--fix' '--fix-dry-run'; do
+    command cp "$work/init-before" "$work/init/.mallet.lisp"
+    check_init --force $ignored
 done
+
+mkdir "$work/fix"
+printf '(list "日本語")' >"$work/fix/source.lisp"
+printf '(list "日本語")\n' >"$work/fix/expected"
+ln -s source.lisp "$work/fix/link.lisp"
+status=0
+"$new" --no-color --none --enable missing-final-newline --fix "$work/fix/link.lisp" \
+    >"$work/new.out" 2>"$work/new.err" || status=$?
+test "$status" -eq 1
+test -L "$work/fix/link.lisp"
+test -s "$work/new.err"
+printf '(list "日本語")' >"$work/original.lisp"
+cmp "$work/fix/source.lisp" "$work/original.lisp"
+(
+    cd "$work/fix"
+    "$new" --no-color --none --enable missing-final-newline --fix source.lisp ./source.lisp \
+        >"$work/new.out"
+    grep -Fx 'Fixed 1 violation.' "$work/new.out"
+    cmp source.lisp expected
+    "$new" --no-color --none --enable missing-final-newline --fix source.lisp >"$work/new.out"
+    grep -Fx 'No auto-fixable violations found.' "$work/new.out"
+    cmp source.lisp expected
+)
+
+mkdir "$work/definition" "$work/consumer"
+touch "$work/definition/qlfile" "$work/consumer/qlfile"
+cat >"$work/config.lisp" <<'CONFIG'
+(:mallet-config
+ (:extends :none)
+ (:enable :unused-imported-symbols)
+ (:for-paths ("/consumer/*") (:disable :unused-imported-symbols)))
+CONFIG
+cat >"$work/definition/package.lisp" <<'SOURCE'
+(defpackage #:probe
+  (:use #:cl)
+  (:import-from #:alexandria #:when-let))
+(in-package #:probe)
+(defun marker () nil)
+SOURCE
+cat >"$work/consumer/use.lisp" <<'SOURCE'
+(in-package #:probe)
+(when-let ((x nil)) x)
+SOURCE
+command cp "$work/definition/package.lisp" "$work/original.lisp"
+status=0
+"$new" --no-color --config "$work/config.lisp" --fix \
+    "$work/definition/package.lisp" "$work/consumer/use.lisp" >"$work/new.out" || status=$?
+test "$status" -eq 1
+grep -F 'unused-imported-symbols' "$work/new.out"
+cmp "$work/definition/package.lisp" "$work/original.lisp"
 
 MALLET_TEST_CORE="$new" bash tests/cli-src-zero-violations-test.sh
