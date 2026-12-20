@@ -1,0 +1,4 @@
+(list #?"${car}" uiop:foo)
+;                ^^^^^^^^ asdf-redundant-package-prefix info
+(list #?"${cl:car}")
+;          ^^^^^^ asdf-redundant-package-prefix info

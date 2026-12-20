@@ -18,3 +18,7 @@ binding-named-unintern: The old runtime-unintern rule interprets a LET binding n
 lambda-list-location: Both engines report the same lambda-list diagnostic, at the top-level form in the old engine and at the lambda list inside that form in the new core.
 macrolet-local-function-mention: The binding table treats names mentioned in a MACROLET definition as uses of local functions, even in quoted data. The old rule missed mentions in quoted data.
 nested-block-comment: The new core counts the whole nested block comment as comment lines. The old metric rules can stop at the inner closing delimiter or miss the block.
+text-inside-token: The old engine reports text inside a string, comment or bar-escaped symbol name, or misreads the boundary of one and misses a real finding.
+unreadable-form-tokens: The old engine reports tokens inside a form marked as a read problem or inside an opaque operand of an unknown dispatch character.
+read-macro-recovery: In .asd forms containing #. or #?, the old reader can drop source prefixes during recovery or introduce prefixes from an interpolation expansion. The new core reports the source prefixes.
+conditional-label-recovery: In an .asd form with a reader label that refers to itself through a reader conditional, the old reader can drop a redundant prefix on a later operand. The new core reports that source prefix.

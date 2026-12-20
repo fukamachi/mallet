@@ -1,0 +1,5 @@
+(list #.(asdf:foo) cl:bar)
+;        ^^^^^^^^ asdf-redundant-package-prefix info
+;                  ^^^^^^ asdf-redundant-package-prefix info
+(list #.(foo) #.(asdf:x))
+;                ^^^^^^ asdf-redundant-package-prefix info

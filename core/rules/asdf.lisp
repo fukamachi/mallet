@@ -234,8 +234,88 @@
         (visit node 0)))
     (nreverse findings)))
 
+(defun uninterned-prefix (node)
+  (when (eq :uninterned (rule:node-marker node))
+    (let* ((text (rule:node-text node))
+           (colon (position #\: text :start 2)))
+      (when colon
+        (loop with in-bars = nil
+              for offset from 2 below colon
+              do (case (char text offset)
+                   (#\\ (incf offset))
+                   (#\| (setf in-bars (not in-bars))))
+              finally (unless in-bars
+                        (let ((name (rule:node-name node)))
+                          (return (subseq name 0 (position #\: name))))))))))
+
+(defun redundant-prefix (node)
+  (let ((raw (or (rule:designator-prefix node) (uninterned-prefix node))))
+    (when raw
+      (let* ((prefix (string-downcase raw))
+             (base (subseq prefix 0 (position #\/ prefix))))
+        (when (member base '("asdf" "cl" "common-lisp" "uiop") :test #'string=)
+          prefix)))))
+
+(defun redundant-prefix-location (node)
+  (let ((parent (rule:node-parent node)))
+    (if (and parent (rule:node-label-number parent #\=))
+        (let ((location (redundant-prefix-location parent)))
+          (if (eq location parent) node location))
+        (form-rule-location node))))
+
+(defun redundant-prefix-findings (rule form)
+  (let ((findings nil)
+        (labels (make-hash-table))
+        (visited (make-hash-table :test #'eq)))
+    (labels ((visit (node &optional references)
+               (case (rule:node-kind node)
+                 (:symbol
+                  (let ((prefix (redundant-prefix node)))
+                    (when prefix
+                      (let ((location (redundant-prefix-location node)))
+                        (push (finding rule location
+                                       (format nil "Redundant package prefix ~A: is unnecessary in .asd files"
+                                               prefix)
+                                       (unless (eq node location) (+ 2 (rule:node-start location))))
+                              findings)))))
+                 (:feature
+                  (let ((operand (form-rule-operand node)))
+                    (when operand (visit operand references))))
+                 (:opaque
+                  (rule:map-interpolation-forms
+                   (lambda (delimiter start end forms)
+                     (declare (ignore delimiter start end))
+                     (dolist (form forms)
+                       (visit form references)))
+                   node))
+                 (:dispatch
+                  (let ((definition (rule:node-label-number node #\=))
+                        (reference (rule:node-label-number node #\#)))
+                    (cond
+                      ((and definition (not (gethash node visited)))
+                       (setf (gethash node visited) t
+                             (gethash definition labels) (first (rule:node-children node)))
+                       (visit (first (rule:node-children node)) references))
+                      (reference
+                       (let ((target (gethash reference labels)))
+                         (when (and target (not (member reference references)))
+                           (visit target (cons reference references))))))))
+                 ((:list :quote :backquote :unquote :unquote-splicing :function :read-eval)
+                  (unless (gethash node visited)
+                    (setf (gethash node visited) t)
+                    (mapc #'visit (rule:node-children node)))))))
+      (visit form))
+    (nreverse findings)))
+
+(defun redundant-package-prefix (rule tree path)
+  (declare (ignore path))
+  (loop for form in (rule:node-children tree)
+        append (redundant-prefix-findings rule form)))
+
 (defparameter *asdf-rules*
-  (list (rule:make-tree-rule "asdf-if-feature-keyword" :warning :correctness '("*.asd") #'if-feature-keyword)
+  (list (rule:make-tree-rule "asdf-redundant-package-prefix" :info :style '("*.asd")
+                             #'redundant-package-prefix)
+        (rule:make-tree-rule "asdf-if-feature-keyword" :warning :correctness '("*.asd") #'if-feature-keyword)
         (rule:make-tree-rule "asdf-secondary-system-name" :warning :correctness '("*.asd") #'secondary-system-name)
         (rule:make-tree-rule "asdf-component-strings" :warning :practice '("*.asd") #'component-strings)
         (rule:make-tree-rule "asdf-reader-conditional" :info :practice '("*.asd") #'reader-conditional)))

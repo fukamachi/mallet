@@ -1,0 +1,20 @@
+#| pk::fake 1.0
+)
+|#
+(list |name has::colon 2.0 inside| "pkg::fake 3.0
+)
+")
+(list pk::|foo bar|)
+;     ^^^^^^^^^^^^^ double-colon-access warning
+(list #\; pk::real 4.0)
+;         ^^^^^^^^ double-colon-access warning
+;                  ^^^ bare-float-literal info
+(list ; "
+  1
+ )
+;^ closing-paren-on-own-line warning
+(list #|hidden|#1.0)
+;               ^^^ bare-float-literal info
+(list |name; part|
+ )
+;^ closing-paren-on-own-line warning

@@ -236,6 +236,7 @@
    (:file "core/engine/traverse" :depends-on ("core/engine/index"))
    (:file "core/engine/suppression" :depends-on ("core/rule/api" "core/analysis/region"))
    (:file "core/engine/lint" :depends-on ("core/engine/traverse" "core/engine/suppression"))
+   (:file "core/rules/token" :depends-on ("core/rule/api"))
    (:file "core/rules/text" :depends-on ("core/rule/api"))
    (:file "core/rules/package" :depends-on ("core/rule/api"))
    (:file "core/rules/asdf" :depends-on ("core/rule/api"))
@@ -246,7 +247,7 @@
    (:file "core/rules/coalton" :depends-on ("core/rules/form-walk"))
    (:file "core/rules/error-usage" :depends-on ("core/rules/form-walk"))
    (:file "core/rules/interned-package-symbol" :depends-on ("core/rules/form-walk"))
-   (:module "core/rules" :depends-on ("core/rules/text" "core/rules/package" "core/rules/asdf"
+   (:module "core/rules" :depends-on ("core/rules/text" "core/rules/token" "core/rules/package" "core/rules/asdf"
                                     "core/rules/docstring" "core/rules/metrics" "core/rules/naming" "core/rules/coalton"
                                     "core/rules/error-usage" "core/rules/interned-package-symbol")
     :components

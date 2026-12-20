@@ -39,5 +39,5 @@
     (values (loop for rule in rules
                   nconc (if (rule:rule-match rule)
                             (rule:collected-diagnostics (gethash rule diagnostics))
-                            (rule:run-file-check rule tree source path)))
+                            (rule:run-file-check rule tree source path project-index)))
             count)))

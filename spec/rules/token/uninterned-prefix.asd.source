@@ -1,0 +1,2 @@
+(list #:asdf\:foo #:|asdf:bar|)
+;     ^^^^^^^^^^^ asdf-redundant-package-prefix info
