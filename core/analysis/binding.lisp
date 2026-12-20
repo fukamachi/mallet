@@ -249,15 +249,11 @@
 (defun function-binding-p (binding)
   (not (null (member (binding-kind binding) '(:local-function :local-macro :iterator)))))
 
-(defun same-binding-name-p (left right)
-  (and (equal (node:node-name left) (node:node-name right))
-       (equal (resolve:symbol-prefix left) (resolve:symbol-prefix right))))
-
 (defun find-binding (node environment &optional function-p)
   (when (variable-node-p node)
     (find-if (lambda (entry)
                (and (eq function-p (function-binding-p entry))
-                    (same-binding-name-p node (binding-node entry))))
+                    (equal (node:node-name node) (node:node-name (binding-node entry)))))
              environment)))
 
 (defun add-bindings (table nodes kind environment)
@@ -425,11 +421,11 @@
     operands))
 
 (defun macrolet-mentions-p (definition binding)
-  (let ((name (binding-node binding)))
+  (let ((name (node:node-name (binding-node binding))))
     (labels ((mentions-p (form)
                (and form
                     (or (and (variable-node-p form)
-                             (same-binding-name-p name form))
+                             (equal name (node:node-name form)))
                         (some #'mentions-p (node:node-children form))))))
       (some #'mentions-p definition))))
 
@@ -459,7 +455,10 @@
                                (and (<= 1 (length parts) 2)
                                     (not (node:dotted-list-dot parts comment-ends))))
                            (not (possibly-dynamic-binding-p entry resolver))
-                           (not (find name entries :key #'binding-node :test #'same-binding-name-p))
+                           (not (find (node:node-name name) entries
+                                      :key (lambda (earlier)
+                                             (node:node-name (binding-node earlier)))
+                                      :test #'equal))
                            (not (and initializer
                                      (some (lambda (earlier)
                                              (some (lambda (reference)

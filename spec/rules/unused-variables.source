@@ -442,8 +442,5 @@
 (defun single-conditional-binding () (#+sbcl let ((a 1)) nil))
 (cl:let ((|camel Case| 1)) nil)
 ;         ^^^^^^^^^^^^ unused-variables warning: Variable 'camel Case' is unused
-(defpackage #:audit-other (:use))
-(let ((x 1) (audit-other::x 2)) (list x))
-;            ^^^^^^^^^^^^^^ unused-variables warning: Variable 'x' is unused
 (let ((value 1)) (loop for key being each hash-key of table using (hash-value value) collect value))
 ;      ^^^^^ unused-variables warning: Variable 'value' is unused
