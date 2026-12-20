@@ -7,6 +7,7 @@
                     (#:fix-files #:mallet/core/app/fix-files)
                     (#:legacy-config #:mallet/config)
                     (#:legacy-rule #:mallet/rules)
+                    (#:node #:mallet/core/syntax/node)
                     (#:project #:mallet/core/app/project)
                     (#:reader #:mallet/core/syntax/reader)
                     (#:rule #:mallet/core/rule/rule)
@@ -69,8 +70,8 @@
                      (legacy-config:apply-cli-overrides legacy cli-rules)
                      legacy))))
       (t
-       (load-configuration nil preset nil)
-       (apply #'config:resolve-config options)))))
+       (let ((base (load-configuration nil preset nil)))
+         (values (apply #'config:resolve-config options) nil base))))))
 
 (defun rule-keyword (name)
   (intern (string-upcase name) :keyword))
@@ -128,21 +129,57 @@
                                    :rule :parse-error :file file :line line :column column
                                    :severity :error :message "Expression too deeply nested"))))
 
-(defun lint-file (file config legacy indexes)
+(defun order-diagnostics (diagnostics tree file legacy)
+  (let* ((order (make-hash-table :test #'equal))
+         (rules (legacy-config:get-rules-for-file legacy file))
+         (stride (1+ (length rules))))
+    (loop for rule in rules
+          for rank from 0
+          for name = (string-downcase (symbol-name (legacy-rule:rule-name rule)))
+          do (setf (gethash name order)
+                   (+ rank (case (legacy-rule:rule-type rule)
+                             (:text 0)
+                             (:token stride)
+                             (otherwise (* 2 stride))))))
+    ;; Legacy form rules run in configuration order within each top-level form.
+    (let ((ranked
+            (loop with forms = (node:node-children tree)
+                  with form-order = 0
+                  for diagnostic in diagnostics
+                  for name = (rule:diagnostic-rule-name diagnostic)
+                  for offset = (rule:diagnostic-start diagnostic)
+                  for rank = (gethash name order (1- (* 3 stride)))
+                  when (<= (* 2 stride) rank)
+                    do (loop while (and (rest forms)
+                                        (<= (node:node-start (second forms)) offset))
+                             do (pop forms)
+                                (incf form-order stride))
+                       (incf rank form-order)
+                  collect (cons rank diagnostic))))
+      (mapcar #'cdr (stable-sort ranked #'< :key #'car)))))
+
+(defun ordering-with-cli-rules (base cli-rules)
+  (legacy-config:apply-cli-overrides
+   base (list :disable-rules (getf cli-rules :disable-rules)
+              :enable-rules (loop for (name) in (getf cli-rules :enable-rules)
+                                  when (member name legacy-rule:*all-rule-names*)
+                                    collect (list name)))))
+
+(defun lint-file (file config legacy indexes ordering)
   (multiple-value-bind (contents failure) (read-lisp-file-string file)
     (if failure
         (list (make-file-read-error-violation file failure))
         (multiple-value-bind (rules metadata) (file-lint-rules file config legacy)
           (let ((path (uiop:native-namestring file))
                 (text (source:make-source contents)))
-            (multiple-value-bind (diagnostics count suppressions problems)
+            (multiple-value-bind (diagnostics count suppressions problems tree)
                 (dev-lint:lint-project-source contents path file rules indexes)
               (declare (ignore count suppressions))
               (nconc (depth-diagnostics problems file text)
                      (mapcar (lambda (diagnostic) (convert-diagnostic diagnostic file text metadata))
-                             diagnostics))))))))
+                             (order-diagnostics diagnostics tree file ordering)))))))))
 
-(defun run-lint-files (paths format config legacy threshold)
+(defun run-lint-files (paths format config legacy threshold ordering)
   (let ((indexes (make-hash-table :test #'equal))
         (counts nil)
         (first-file t))
@@ -151,7 +188,8 @@
     (dolist (file paths)
       (unless (config:file-ignored-p config file)
         (multiple-value-setq (counts first-file)
-          (format-normal-file format file (lint-file file config legacy indexes) counts first-file))))
+          (format-normal-file format file (lint-file file config legacy indexes ordering)
+                              counts first-file))))
     (print-normal-summary format counts)
     (if (should-fail-p threshold (getf counts :error) (getf counts :warning) counts)
         1
@@ -251,32 +289,67 @@
 (defun diagnostic-key (diagnostic)
   (cons (rule:diagnostic-rule-name diagnostic) (rule:diagnostic-message diagnostic)))
 
-(defun summarize-file-fixes (input remaining text)
+(defun offset-after-fixes (offset edit-rounds)
+  (dolist (edits edit-rounds offset)
+    (let ((shift 0))
+      (dolist (edit edits)
+        (destructuring-bind (start end length) edit
+          (when (< offset start) (return))
+          (when (< offset end) (return-from offset-after-fixes nil))
+          (incf shift (- length (- end start)))))
+      (incf offset shift))))
+
+(defun match-retained-diagnostics (original remaining edit-rounds)
+  (let ((at-offset (make-hash-table :test #'equal))
+        (by-finding (make-hash-table :test #'equal))
+        (retained (make-hash-table :test #'eq))
+        (matched (make-hash-table :test #'eq))
+        (rewritten nil))
+    (dolist (diagnostic (reverse remaining))
+      (push diagnostic (gethash (cons (rule:diagnostic-start diagnostic)
+                                     (diagnostic-key diagnostic))
+                                at-offset)))
+    ;; Match findings on surviving text before considering rewritten spans.
+    (dolist (diagnostic original)
+      (let ((offset (offset-after-fixes (rule:diagnostic-start diagnostic) edit-rounds)))
+        (cond
+          (offset
+           (let ((survivor (pop (gethash (cons offset (diagnostic-key diagnostic)) at-offset))))
+             (when survivor
+               (setf (gethash diagnostic matched) t
+                     (gethash survivor retained) t))))
+          (t (push diagnostic rewritten)))))
+    (dolist (diagnostic (reverse remaining))
+      (unless (gethash diagnostic retained)
+        (push diagnostic (gethash (diagnostic-key diagnostic) by-finding))))
+    (dolist (diagnostic (nreverse rewritten))
+      (let ((survivor (pop (gethash (diagnostic-key diagnostic) by-finding))))
+        (when survivor
+          (setf (gethash diagnostic matched) t
+                (gethash survivor retained) t))))
+    (values matched retained)))
+
+(defun summarize-file-fixes (input remaining text edit-rounds)
   (let ((path (fix-input-path input))
         (metadata (fix-input-metadata input))
         (original (source:make-source (fix-input-text input)))
         (updated (source:make-source text))
-        (by-finding (make-hash-table :test #'equal))
-        (retained (make-hash-table :test #'eq))
         (fixed nil)
         (unfixed nil))
-    (dolist (diagnostic (reverse remaining))
-      (push diagnostic (gethash (diagnostic-key diagnostic) by-finding)))
-    (dolist (diagnostic (fix-input-diagnostics input))
-      (let* ((key (diagnostic-key diagnostic))
-             (survivor (pop (gethash key by-finding))))
+    (multiple-value-bind (matched retained)
+        (match-retained-diagnostics (fix-input-diagnostics input) remaining edit-rounds)
+      (dolist (diagnostic (fix-input-diagnostics input))
         (cond
-          (survivor
-           (setf (gethash survivor retained) t)
+          ((gethash diagnostic matched)
            (push (convert-diagnostic diagnostic path original metadata) unfixed))
           ((rule:diagnostic-edits diagnostic)
-           (push (convert-diagnostic diagnostic path original metadata) fixed)))))
-    (dolist (diagnostic remaining)
-      (unless (gethash diagnostic retained)
-        (push (convert-diagnostic diagnostic path updated metadata) unfixed)))
+           (push (convert-diagnostic diagnostic path original metadata) fixed))))
+      (dolist (diagnostic remaining)
+        (unless (gethash diagnostic retained)
+          (push (convert-diagnostic diagnostic path updated metadata) unfixed))))
     (values (nreverse fixed) (nreverse unfixed))))
 
-(defun report-fix-result (input status remaining detail text)
+(defun report-fix-result (input status remaining detail text edit-rounds)
   (let ((path (fix-input-path input))
         (metadata (fix-input-metadata input))
         (original (fix-input-text input)))
@@ -291,7 +364,7 @@
         (return-from report-fix-result (values 0 (list violation)))))
     (multiple-value-bind (fixed unfixed)
         (if (eq status :fixed)
-            (summarize-file-fixes input remaining text)
+            (summarize-file-fixes input remaining text edit-rounds)
             (let ((source (source:make-source original)))
               (values nil (mapcar (lambda (diagnostic)
                                     (convert-diagnostic diagnostic path source metadata))
@@ -323,7 +396,8 @@
              (text (dev-lint:lint-project-source text (uiop:native-namestring path) path
                                                  (fix-input-rules input) indexes))
              (t (fix-input-diagnostics input)))))
-    (values status diagnostics (fix-files:fix-result-detail result) text)))
+    (values status diagnostics (fix-files:fix-result-detail result) text
+            (fix-files:fix-result-edit-rounds result))))
 
 (defun run-fix-files (paths config legacy threshold dry-run)
   (let* ((indexes (make-hash-table :test #'equal))
@@ -338,13 +412,13 @@
          (write-failed nil))
     (dolist (input inputs)
       (let ((result (gethash (fix-input-path input) results)))
-        (multiple-value-bind (status diagnostics detail text)
+        (multiple-value-bind (status diagnostics detail text edit-rounds)
             (if result
                 (cli-fix-result result input indexes)
                 (values :read-error nil (fix-input-failure input)))
           (when (member status '(:write-error :unstable)) (setf write-failed t))
           (multiple-value-bind (count findings)
-              (report-fix-result input status diagnostics detail text)
+              (report-fix-result input status diagnostics detail text edit-rounds)
             (incf fixed count)
             (setf unfixed (nconc unfixed findings))))))
     (print-fix-summary fixed unfixed dry-run)
@@ -355,12 +429,11 @@
         (t 0)))))
 
 (defun collect-init-violations (files preset)
-  (unless (member preset legacy-config:*built-in-preset-names*)
-    (legacy-config:get-built-in-config preset))
-  (let ((config (config:resolve-config :preset-override preset))
+  (let ((ordering (legacy-config:get-built-in-config preset))
+         (config (config:resolve-config :preset-override preset))
         (indexes (make-hash-table :test #'equal)))
     (loop for file in files
-          append (lint-file file config nil indexes))))
+          append (lint-file file config nil indexes ordering))))
 
 (defun run-command (arguments)
   (multiple-value-bind (format config-path preset debug no-color fix-mode cli-rules fail-on init-p
@@ -382,11 +455,13 @@
              (threshold (if (eq preset :all)
                             (apply-all-preset-defaults fail-on explicit-threshold)
                             fail-on)))
-         (multiple-value-bind (config legacy)
+         (multiple-value-bind (config legacy base)
              (resolve-configuration config-path preset cli-rules (first paths))
            (if fix-mode
                (run-fix-files paths config legacy threshold (eq fix-mode :fix-dry-run))
-               (run-lint-files paths format config legacy threshold))))))))
+               (run-lint-files paths format config legacy threshold
+                               (or legacy
+                                   (ordering-with-cli-rules base cli-rules))))))))))
 
 (defun main ()
   (let ((*debug-mode* nil)

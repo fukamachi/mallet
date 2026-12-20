@@ -3,7 +3,7 @@ set -eu
 cd "$(dirname "$0")/.."
 root=$(pwd -P)
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+trap 'chmod 755 "$work/readonly" 2>/dev/null || true; rm -rf "$work"' EXIT
 old="$root/bin/mallet"
 new="$root/scripts/core-cli.sh"
 
@@ -184,3 +184,58 @@ command cp "$work/package-fix/package.lisp" "$work/original.lisp"
 )
 
 MALLET_TEST_CORE="$new" bash tests/cli-src-zero-violations-test.sh
+
+ln -s "$new" "$work/core-link"
+"$new" --version >"$work/new.out"
+"$work/core-link" --version >"$work/link.out"
+cmp "$work/new.out" "$work/link.out"
+
+printf '(eval nil)  \n' >"$work/init/example.lisp"
+check_init --force --fix-dry-run example.lisp
+printf '(defun foo () (eval nil) (if t nil))\n' >"$work/init/example.lisp"
+check_init --force example.lisp
+
+printf '(list 1)  \n(list "keep these spaces  \ninside string")\n' >"$work/fix/source.lisp"
+command cp "$work/fix/source.lisp" "$work/original.lisp"
+for mode in --fix-dry-run --fix; do
+    status=0
+    "$new" --no-color --none --enable trailing-whitespace "$mode" "$work/fix/source.lisp" \
+        >"$work/new.out" || status=$?
+    test "$status" -eq 1
+    test "$(awk '/\[FIXED\]/ {print $1}' "$work/new.out")" = '1:8'
+    if [ "$mode" = --fix-dry-run ]; then
+        cmp "$work/fix/source.lisp" "$work/original.lisp"
+    fi
+done
+printf '(list 1)\n(list "keep these spaces  \ninside string")\n' >"$work/fix/expected"
+cmp "$work/fix/source.lisp" "$work/fix/expected"
+
+printf '(list 1)' >"$work/fix/first.lisp"
+ln "$work/fix/first.lisp" "$work/fix/second.lisp"
+printf '(list 1)\n' >"$work/fix/expected"
+for run in first repeat; do
+    "$new" --no-color --none --enable missing-final-newline --fix \
+        "$work/fix/first.lisp" "$work/fix/second.lisp" >"$work/new.out"
+    cmp "$work/fix/first.lisp" "$work/fix/expected"
+    cmp "$work/fix/second.lisp" "$work/fix/expected"
+    if [ "$run" = repeat ]; then
+        grep -Fx 'No auto-fixable violations found.' "$work/new.out"
+    fi
+done
+
+mkdir "$work/readonly"
+printf '(list 1)' >"$work/readonly/source.lisp"
+command cp "$work/readonly/source.lisp" "$work/original.lisp"
+chmod 555 "$work/readonly"
+for mode in --fix-dry-run --fix; do
+    status=0
+    "$new" --no-color --none --enable missing-final-newline "$mode" "$work/readonly/source.lisp" \
+        >"$work/new.out" 2>"$work/new.err" || status=$?
+    test "$status" -eq 2
+    test -s "$work/new.err"
+    if grep -F '[FIXED]' "$work/new.out"; then
+        exit 1
+    fi
+    cmp "$work/readonly/source.lisp" "$work/original.lisp"
+done
+chmod 755 "$work/readonly"

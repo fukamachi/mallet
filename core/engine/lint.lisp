@@ -11,7 +11,7 @@
 
 (defun lint (source path rules &key project-index)
   "Return sorted diagnostics for SOURCE, the number of non-comment nodes visited,
-the suppression records collected during linting, and reader problems.
+the suppression records collected during linting, reader problems, and the source tree.
 PROJECT-INDEX supplies the cross-file facts available to opted-in rules."
   (check-type source string)
   (check-type path string)
@@ -30,4 +30,5 @@ PROJECT-INDEX supplies the cross-file facts available to opted-in rules."
                  (when project-index (list project-index)))
         (multiple-value-bind (filtered suppressions)
             (suppression:apply-suppressions tree analysis diagnostics enabled)
-          (values (stable-sort filtered #'rule:diagnostic-before-p) count suppressions problems))))))
+          (values (stable-sort filtered #'rule:diagnostic-before-p)
+                  count suppressions problems tree))))))

@@ -7,11 +7,11 @@
                     (#:rule #:mallet/core/rule/rule)
                     (#:trivia #:mallet/core/syntax/trivia))
   (:export #:fix-files #:fix-result-path #:fix-result-status #:fix-result-diagnostics
-           #:fix-result-detail #:fix-result-text))
+           #:fix-result-detail #:fix-result-text #:fix-result-edit-rounds))
 (in-package #:mallet/core/app/fix-files)
 
 (defstruct fix-result
-  path status diagnostics detail text)
+  path status diagnostics detail text edit-rounds)
 
 (defstruct source-file
   path text tree problems stat failure)
@@ -44,7 +44,11 @@
        (= (sb-posix:stat-mode left) (sb-posix:stat-mode right))
        (= (sb-posix:stat-size left) (sb-posix:stat-size right))
        (= (sb-posix:stat-mtime left) (sb-posix:stat-mtime right))
-       (= (sb-posix:stat-ctime left) (sb-posix:stat-ctime right))))
+       (= (sb-posix:stat-uid left) (sb-posix:stat-uid right))
+       (= (sb-posix:stat-gid left) (sb-posix:stat-gid right))
+       ;; Replacing an earlier hard link also changes ctime on the original inode.
+       (or (= (sb-posix:stat-ctime left) (sb-posix:stat-ctime right))
+           (< (sb-posix:stat-nlink right) (sb-posix:stat-nlink left)))))
 
 (defun write-fixed-text (stream text)
   (write-string text stream))
@@ -54,9 +58,13 @@
   (let* ((path (source-file-path file))
          (stat (source-file-stat file))
          (name (uiop:native-namestring path))
+         (parent (uiop:native-namestring (uiop:pathname-directory-pathname path)))
          (mode (permission-bits stat)))
     (unless (and (plusp (logand #o222 mode)) (sb-posix:access name sb-posix:w-ok))
       (return-from save-fixed-text "Source file is read-only"))
+    (unless (and (plusp (logand #o222 (permission-bits (sb-posix:stat parent))))
+                 (sb-posix:access parent (logior sb-posix:w-ok sb-posix:x-ok)))
+      (return-from save-fixed-text "Source directory is not writable or searchable"))
     (when preview-texts
       (setf (gethash path preview-texts) text)
       (return-from save-fixed-text nil))
@@ -88,30 +96,35 @@
   (let* ((path (source-file-path file))
          (original (source-file-text file))
          (name (uiop:native-namestring path))
-         (first-diagnostics nil))
+         (first-diagnostics nil)
+         (edit-rounds nil))
     (flet ((result (status diagnostics &optional detail text)
              (make-fix-result :path path :status status :diagnostics diagnostics :detail detail
-                              :text text)))
+                              :text text :edit-rounds (when (eq status :fixed)
+                                                       (nreverse edit-rounds)))))
       (when (source-file-failure file)
         (return-from fix-source-file (result :read-error nil (source-file-failure file))))
       (let ((index (project:project-index-for-file path name rules indexes))
             (seen (make-hash-table :test #'equal)))
-        (loop for source = original then fixed
+        (loop with fixed
+              for source = original then fixed
               for round from 0
               for diagnostics = (lint:lint source name rules :project-index index)
               for problems = (if (zerop round)
                                  (source-file-problems file)
                                  (nth-value 1 (reader:read-source source)))
-              for fixed = (unless problems
-                            (if package-check
-                                (plan:apply-fixes source diagnostics :line-length line-length
-                                                  :edit-allowed-p (lambda (edit)
-                                                                    (funcall package-check source edit)))
-                                (plan:apply-fixes source diagnostics :run-trees run-trees
-                                                  :line-length line-length)))
               do (when (zerop round) (setf first-diagnostics diagnostics))
                  (when problems
                    (return (result :read-error first-diagnostics problems)))
+                 (multiple-value-bind (updated applied)
+                     (if package-check
+                         (plan:apply-fixes source diagnostics :line-length line-length
+                                           :edit-allowed-p (lambda (edit)
+                                                             (funcall package-check source edit)))
+                         (plan:apply-fixes source diagnostics :run-trees run-trees
+                                           :line-length line-length))
+                   (setf fixed updated)
+                   (when applied (push applied edit-rounds)))
                  (when (string= source fixed)
                    (return
                      (if (zerop round)
@@ -209,5 +222,12 @@ When PREVIEW-TEXTS is supplied, record rewrites in that hash table instead of on
                                   file)
                               rules nil line-length indexes preview-texts
                               (package-edit-check path inputs preview-texts))))
-                       (if (eq :unchanged (fix-result-status package-result)) result package-result)))
+                       (case (fix-result-status package-result)
+                         (:unchanged result)
+                         (:fixed
+                          (setf (fix-result-edit-rounds package-result)
+                                (append (fix-result-edit-rounds result)
+                                        (fix-result-edit-rounds package-result)))
+                          package-result)
+                         (otherwise package-result))))
                     (t result)))))

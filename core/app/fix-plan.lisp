@@ -158,7 +158,8 @@
 
 (defun apply-fixes (source diagnostics &key (line-length 100) shape-lookup run-trees
                                              (edit-allowed-p (complement #'rule:edit-package-entry)))
-  "Apply one round of safe, nonoverlapping edits allowed by EDIT-ALLOWED-P."
+  "Apply one round of safe, nonoverlapping edits allowed by EDIT-ALLOWED-P.
+Also return the applied ranges and replacement lengths in source order."
   (check-type source string)
   (check-type diagnostics list)
   (check-type line-length (integer 1))
@@ -173,35 +174,39 @@
            (lookup (when (some #'rule:edit-template-captures edits)
                      (make-shape-lookup tree (remove nil run-trees) shape-lookup)))
            (crlf (crlf-source-p source))
-           (line-break (if crlf (format nil "~C~%" #\Return) (string #\Newline))))
-      (with-output-to-string (output)
-        (loop with position = 0
-              with column = 0
-              with previous-start = nil
-              with previous-character = nil
-              for edit in edits
-              for start = (rule:edit-start edit)
-              for end = (rule:edit-end edit)
-              when (and (<= position start end (length source))
-                        (not (eql start previous-start))
-                        (every (lambda (node) (preserves-node-p edit node)) protected))
-                do (let* ((left (if (< position start) (token-tail source start tree) previous-character))
-                          (right (when (< end (length source)) (char source end)))
-                          (start-column (column-after source position start column))
-                          (replacement (layout-replacement edit source tree line-length lookup start-column line-break)))
-                     (when (and replacement
-                                (not (string= source replacement :start1 start :end1 end)))
-                       (when (and crlf (= start end (length source))
-                                  (string= replacement (string #\Newline))
-                                  (not (eql left #\Return)))
-                         (setf replacement line-break))
-                       (setf replacement (separate-edit-tokens edit source replacement left right))
-                       (write-string source output :start position :end start)
-                       (write-string replacement output)
-                       (setf position end
-                             previous-start start
-                             previous-character (if (plusp (length replacement))
-                                                    (token-tail replacement (length replacement))
-                                                    left)
-                             column (column-after replacement 0 (length replacement) start-column))))
-              finally (write-string source output :start position))))))
+           (line-break (if crlf (format nil "~C~%" #\Return) (string #\Newline)))
+           (applied nil))
+      (values
+       (with-output-to-string (output)
+         (loop with position = 0
+               with column = 0
+               with previous-start = nil
+               with previous-character = nil
+               for edit in edits
+               for start = (rule:edit-start edit)
+               for end = (rule:edit-end edit)
+               when (and (<= position start end (length source))
+                         (not (eql start previous-start))
+                         (every (lambda (node) (preserves-node-p edit node)) protected))
+                 do (let* ((left (if (< position start) (token-tail source start tree) previous-character))
+                           (right (when (< end (length source)) (char source end)))
+                           (start-column (column-after source position start column))
+                           (replacement (layout-replacement edit source tree line-length lookup start-column line-break)))
+                      (when (and replacement
+                                 (not (string= source replacement :start1 start :end1 end)))
+                        (when (and crlf (= start end (length source))
+                                   (string= replacement (string #\Newline))
+                                   (not (eql left #\Return)))
+                          (setf replacement line-break))
+                        (setf replacement (separate-edit-tokens edit source replacement left right))
+                        (write-string source output :start position :end start)
+                        (write-string replacement output)
+                        (push (list start end (length replacement)) applied)
+                        (setf position end
+                              previous-start start
+                              previous-character (if (plusp (length replacement))
+                                                     (token-tail replacement (length replacement))
+                                                     left)
+                              column (column-after replacement 0 (length replacement) start-column))))
+               finally (write-string source output :start position)))
+       (nreverse applied)))))

@@ -1,6 +1,15 @@
 #!/bin/sh
 set -eu
-root=$(CDPATH= cd "$(dirname "$0")/.." && pwd -P)
+script=$0
+while [ -L "$script" ]; do
+    directory=$(CDPATH= cd "$(dirname "$script")" && pwd -P)
+    script=$(readlink "$script")
+    case "$script" in
+        /*) ;;
+        *) script="$directory/$script" ;;
+    esac
+done
+root=$(CDPATH= cd "$(dirname "$script")/.." && pwd -P)
 if [ "${ASDF_OUTPUT_TRANSLATIONS+x}" != x ]; then
     export ASDF_OUTPUT_TRANSLATIONS="(:output-translations (t (\"$root/.cache/\" :implementation)) :ignore-inherited-configuration)"
 fi
