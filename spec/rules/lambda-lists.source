@@ -12,6 +12,8 @@
 ;             ^^^^^^^^^^^^^^^^^^^^ mixed-optional-and-key error
   (destructuring-bind (&optional x &key y) args nil)
 ;                     ^^^^^^^^^^^^^^^^^^^^ mixed-optional-and-key error
+;                                ^ unused-variables warning
+;                                       ^ unused-variables warning
   (defun f (&key x &allow-other-keys))
 ;          ^^^^^^^^^^^^^^^^^^^^^^^^^^ no-allow-other-keys warning
   (defmacro f (&key x &allow-other-keys))

@@ -126,7 +126,10 @@ and symbol name, for example \"common-lisp:print\".
 A (:LAMBDA-LIST keywords [context]) clause uses LAMBDA-LIST and binds
 ?lambda-list to the syntax node. In messages and help, ?context names
 the defining form. A (:BINDING :UNUSED-LOCAL-FUNCTION) clause binds ?binding
-to the function's syntax node. In messages and help, ?function names it."
+to the function's syntax node. In messages and help, ?function names it.
+The :UNUSED-VARIABLE and :UNUSED-LOOP-VARIABLE matchers bind ?binding to
+the variable's syntax node and ?variable to its name in messages and help.
+The :INDEPENDENT-LET-STAR matcher binds ?binding to the LET* form."
   (check-type name symbol)
   (let* ((options (clause-options clauses))
          (patterns (getf options :match))

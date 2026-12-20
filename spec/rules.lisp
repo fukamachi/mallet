@@ -61,6 +61,8 @@
                            ((or (assoc stem *asdf-rule-metadata* :test #'equal)
                                 (equal stem "asdf-pattern-rules"))
                             asdf-rules)
+                           ((member stem '("unused-variables" "unused-local-functions") :test #'equal)
+                            (preset:find-built-in-rules stem))
                            ((equal stem "loop-pattern") (without-unused-rest-rules rules))
                            (t rules))))
         (check-built-in-source (uiop:read-file-string file) path case-rules
@@ -357,7 +359,7 @@
     "asdf-operate-in-perform" "missing-else" "progn-in-conditional"
     "redundant-progn" "missing-otherwise" "wrong-otherwise"
     "mixed-optional-and-key" "no-allow-other-keys" "unused-local-functions"
-    "unused-loop-variables" "needless-let*"))
+    "unused-loop-variables" "needless-let*" "unused-variables"))
 
 (defun built-in-rule-file-stem (name)
   (if (string= name "needless-let*") "needless-let-star" name))
@@ -627,7 +629,8 @@
                    ("no-allow-other-keys" :practice :warning)
                    ("unused-local-functions" :cleanliness :warning)
                    ("unused-loop-variables" :cleanliness :info)
-                   ("needless-let*" :style :warning)))
+                   ("needless-let*" :style :warning)
+                   ("unused-variables" :cleanliness :warning)))
     (destructuring-bind (name category severity &optional alias) entry
       (multiple-value-bind (instances alias-p) (preset:find-built-in-rules name)
         (let ((expected (if (member name *text-rule-names* :test #'string=)

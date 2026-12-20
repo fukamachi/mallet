@@ -57,7 +57,7 @@
                 (concatenate 'string (package-name (symbol-package input)) ":" (symbol-name input))))))))
 
 (defparameter *binding-matcher-kinds*
-  '(:unused-local-function :unused-loop-variable :independent-let-star))
+  '(:unused-local-function :unused-loop-variable :independent-let-star :unused-variable))
 
 (defstruct (binding-matcher (:constructor make-binding-matcher (kind)))
   (kind :unused-local-function :type keyword :read-only t))
@@ -354,7 +354,7 @@ OPTIONS declares the rule options and their defaults."
          (and template-p
               (case (binding-matcher-kind alternative)
                 (:unused-local-function (funcall test name "?FUNCTION"))
-                (:unused-loop-variable (funcall test name "?VARIABLE"))))))
+                ((:unused-loop-variable :unused-variable) (funcall test name "?VARIABLE"))))))
     ((or package-matcher definition-matcher) nil)
     (lambda-list-matcher
      (or (funcall test name "?LAMBDA-LIST")
@@ -569,10 +569,11 @@ Set PROJECT-INDEX to T to query project facts from WHEN."
                (ecase kind
                  (:unused-local-function (binding:unused-local-function-p entry))
                  (:unused-loop-variable (binding:unused-loop-variable-p entry))
+                 (:unused-variable (binding:unused-variable-p entry))
                  (:independent-let-star (eq kind (binding:binding-kind entry)))))
       (let ((name (case kind
                     (:unused-local-function "?FUNCTION")
-                    (:unused-loop-variable "?VARIABLE"))))
+                    ((:unused-loop-variable :unused-variable) "?VARIABLE"))))
         (values node (make-match (cons (cons "?BINDING" node)
                                        (when name
                                          (list (cons name (binding:written-name node)))))))))))
