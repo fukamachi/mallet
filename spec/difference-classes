@@ -47,3 +47,9 @@ unused-variables-lambda-pattern-name: The old rule can misread a destructuring p
 unused-variables-case-sensitive-symbols: The old rule can miss an unused escaped variable when another variable differing only in case is referenced.
 unused-variables-literal-macro-reference: The old rule reports a caller's variable whose only use is a literal reference emitted by a called MACROLET or same-file DEFMACRO template. The core counts that reference and emits no warning for the variable.
 unused-variables-loop-later-for-step: The old rule misses an unused outer binding when a THEN expression refers to a variable of the same name introduced by a later FOR clause. The core reports the outer binding because the later FOR variable is in scope during stepping.
+needless-let-star-dynamic-binding: The core skips LET* bindings that are or may be dynamic, since later initializers can observe them before a LET would bind them.
+unused-loop-variables-nested-quasiquote: The old rule misses a reference reached by matching unquotes across nested backquotes, as with FN in the CFFI CMUCL, MCL, OpenMCL and SCL backends.
+needless-let-star-active-negative-feature: The old reader drops a method behind an active negative reader conditional in c-toolchain.lisp. The core checks LET* in the active method.
+suppress-next-text-only: The core honors SUPPRESS-NEXT for text rules even when no form rule is enabled. The old engine processes the directive only when a form rule is enabled.
+suppression-after-block-comment: The core honors a directive in a line comment after the closing delimiter of a multiline block comment. The old engine misses that directive.
+unused-loop-variables-using: The core reports unused variables bound by LOOP USING clauses. The old rule misses these bindings.

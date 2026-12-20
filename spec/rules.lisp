@@ -799,7 +799,7 @@
 
 (deftest comment-and-form-suppression-spans
   (let ((rules (mapcan #'preset:find-built-in-rules
-                       (append *text-rule-names* '("no-eval" "stale-suppression")))))
+                       (append *text-rule-names* '("no-eval" "stale-suppression" "bare-float-literal")))))
     (dolist (case
              '(("comment scope"
                 ("; mallet:suppress :trailing-whitespace" "  (list 1) " "(list 2) ")
@@ -810,6 +810,13 @@
                ("missing final newline on an uncovered line"
                 ("; mallet:suppress :all" "(eval x)" "(list" (:no-newline " 1)"))
                 ((3 0 "missing-final-newline")))
+               ("standalone comment covers a token after a form"
+                ("; mallet:suppress :bare-float-literal" "(list 1) 2.0")
+                ())
+               ("declaim region leaves token diagnostics visible"
+                ("(declaim (mallet:disable :bare-float-literal))" "(list 1) 2.0"
+                 "(declaim (mallet:enable :bare-float-literal))")
+                ((2 9 "bare-float-literal")))
                ("comment region"
                 ("; mallet:disable :consecutive-blank-lines" "" "" "" "" "(list 1)"
                  "; mallet:enable :consecutive-blank-lines" "" "" "" "(list 2)")

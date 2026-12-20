@@ -606,18 +606,20 @@ Set PROJECT-INDEX to T to query project facts from WHEN."
      (string< (diagnostic-rule-name left) (diagnostic-rule-name right)))
     (t (string< (diagnostic-message left) (diagnostic-message right)))))
 
-(defun record-match (diagnostics rule target captures priority source via listed)
+(defun record-match (diagnostics rule target captures priority source via listed binding-p)
   (let* ((at (rule-at rule))
          (point (if at (captured-node (cdr (assoc at captures :test #'string-equal))) target))
          (start (node:node-start point))
          (end (node:node-end point))
-         (span (cons start end))
-         (previous (gethash span diagnostics)))
+         (message (when binding-p
+                    (render-template (rule-message rule) captures source via listed)))
+         (key (if binding-p (list start end message) (cons start end)))
+         (previous (gethash key diagnostics)))
     (when (or (null previous) (< priority (car previous)))
-      (setf (gethash span diagnostics)
+      (setf (gethash key diagnostics)
             (cons priority (make-diagnostic
                             :rule-name (rule-name rule) :severity (rule-severity rule)
-                            :message (render-template (rule-message rule) captures source via listed)
+                            :message (or message (render-template (rule-message rule) captures source via listed))
                             :help (render-template (rule-help rule) captures source via listed)
                             :start start :end end
                             :edits (when (rule-fix rule)
@@ -689,7 +691,8 @@ Set PROJECT-INDEX to T to query project facts from WHEN."
                  (predicate-accepts-p rule match project-index))
         (record-match diagnostics rule target (matcher:match-captures match) priority source via
                       (when (function-reference-p alternative)
-                        (function-reference-spelling alternative))))
+                        (function-reference-spelling alternative))
+                      (binding-matcher-p alternative)))
       t)))
 
 (defun collected-diagnostics (table)

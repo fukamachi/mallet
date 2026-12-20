@@ -26,3 +26,13 @@
   nil)
 (loop for |camel Case| in l collect 2)
 ;         ^^^^^^^^^^^^ unused-loop-variables info: Variable 'camel Case' is unused
+ (loop for ((a . b) (c d)) in rows collect a)
+;^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unused-loop-variables info: Variable 'b' is unused
+;^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unused-loop-variables info: Variable 'c' is unused
+;^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unused-loop-variables info: Variable 'd' is unused
+(let* ((*print-base* 16) (s (princ-to-string 10))) s)
+(let* ((*x* 1) (y 2)) (list *x* y))
+(let* ((x 1) (y 2)) (declare (special x)) (list x y))
+(let* ((x 1) (y (locally (declare (special x)) (symbol-value 'x)))) (list x y))
+(let* ((x 1) (x 2)) x)
+;       ^ unused-variables warning: Variable 'x' is unused
