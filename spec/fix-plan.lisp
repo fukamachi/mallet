@@ -349,6 +349,83 @@
       (ok (eq :fixed (files:fix-result-status (first (files:fix-files (list file) rules)))))
       (ok (eq :unchanged (files:fix-result-status (first (files:fix-files (list file) rules))))))))
 
+(deftest file-fix-package-write-failure
+  (with-fix-directory (directory)
+    (let ((file (merge-pathnames "definition.lisp" directory))
+          (other (merge-pathnames "other.lisp" directory))
+          (input (format nil "(defpackage #:probe (:use #:cl) (:import-from #:sb-ext #:gc))~%~
+                               (in-package #:probe)~%(defun marker () nil)"))
+          (other-input "(list :other)")
+          (rules (mapcan #'mallet/core/rules/preset:find-built-in-rules
+                         '(:missing-final-newline :unused-imported-symbols)))
+          (writer (symbol-function 'files::write-fixed-text)))
+      (write-source (merge-pathnames "qlfile" directory) "")
+      (dolist (paths (list (list file) (list file other)))
+        (write-source file input)
+        (when (member other paths) (write-source other other-input))
+        (let ((original (source-bytes file)))
+          (unwind-protect
+               (progn
+                 (setf (symbol-function 'files::write-fixed-text)
+                       (lambda (stream text)
+                         (funcall writer stream text)
+                         (when (and (search "#:probe" text) (not (search "#:gc" text)))
+                           (error 'simulated-write-failure :stream stream))))
+                 (let ((results (files:fix-files paths rules)))
+                   (ok (eq :write-error (files:fix-result-status (first results))))
+                   (when (member other paths)
+                     (ok (eq :fixed (files:fix-result-status (second results))))
+                     (ok (string= (format nil "~A~%" other-input) (uiop:read-file-string other))))))
+            (setf (symbol-function 'files::write-fixed-text) writer))
+          (ok (equalp original (source-bytes file)))
+          (ok (null (directory (merge-pathnames ".mallet-*" directory))))))
+      (ok (eq :fixed (files:fix-result-status (first (files:fix-files (list file) rules)))))
+      (ok (eq :unchanged (files:fix-result-status (first (files:fix-files (list file) rules))))))))
+
+(deftest file-fix-package-depends-on-successful-write
+  (with-fix-directory (directory)
+    (let ((definition (merge-pathnames "definition.lisp" directory))
+          (consumer (merge-pathnames "consumer.lisp" directory))
+          (writer (symbol-function 'files::write-fixed-text))
+          (rules (append (rule:read-rules "(define-rule remove-use (:match (cl:identity ?x))
+                                              (:message \"remove use\") (:severity :info) (:fix (list)))")
+                         (mapcan #'mallet/core/rules/preset:find-built-in-rules
+                                 '(:unused-imported-symbols :unused-local-nicknames)))))
+      (write-source (merge-pathnames "qlfile" directory) "")
+      (dolist (case '(("(:import-from #:sb-ext #:gc)" "gc")
+                      ("(:local-nicknames (#:ext #:sb-ext))" "ext:gc")))
+        (destructuring-bind (clause reference) case
+          (let ((definition-text
+                  (format nil "(defpackage #:probe (:use #:cl) ~A)~%~
+                               (in-package #:probe)~%(defun marker () nil)~%" clause))
+                (consumer-text
+                  (format nil "(defpackage #:consumer (:use #:cl) (:import-from #:cl #:room))~%~
+                               (in-package #:consumer)~%(in-package #:probe)~%(identity '~A)~%" reference))
+                (groups (list (cons (rest rules) (list definition))
+                              (cons rules (list consumer)))))
+            (write-source definition definition-text)
+            (write-source consumer consumer-text)
+            (let ((original (source-bytes consumer)))
+              (unwind-protect
+                   (progn
+                     (setf (symbol-function 'files::write-fixed-text)
+                           (lambda (stream text)
+                             (funcall writer stream text)
+                             (when (and (search "#:consumer" text) (not (search "#:room" text)))
+                               (error 'simulated-write-failure :stream stream))))
+                     (destructuring-bind (def-result use-result)
+                         (files:fix-file-groups groups)
+                       (ok (eq :unchanged (files:fix-result-status def-result)))
+                       (ok (eq :write-error (files:fix-result-status use-result)))))
+                (setf (symbol-function 'files::write-fixed-text) writer))
+              (ok (equalp original (source-bytes consumer))))
+            (ok (string= definition-text (uiop:read-file-string definition)))
+            (ok (null (directory (merge-pathnames ".mallet-*" directory))))
+            (ok (every (lambda (result) (eq :fixed (files:fix-result-status result)))
+                       (files:fix-file-groups groups)))
+            (ok (every (lambda (result) (eq :unchanged (files:fix-result-status result)))
+                       (files:fix-file-groups groups)))))))))
+
 (deftest file-fix-layout-shapes
   (with-fix-directory (directory)
     (let* ((root (asdf:system-relative-pathname "mallet/spec" "spec/fix-plan/"))
@@ -600,3 +677,31 @@
                  (ok (eq (eq status :unchanged) (string= source (uiop:read-file-string file))))
                  (ok (string= text (uiop:read-file-string other)))
                  (delete-file other))))))
+
+(deftest fix-report-for-diagnostics-out-of-source-order
+  (asdf:load-system "mallet/core-cli")
+  (let* ((path (merge-pathnames "fixture.lisp" (uiop:getcwd)))
+         (source (format nil "(progn~%  (work))~%(eval nil)~%(progn (work))~%(ignore-errors (work))~%"))
+         (rules (rule:read-rules
+                 "(define-rule unwrap (:match (cl:progn ?x))
+                    (:message \"unwrap\") (:severity :info) (:fix ?x))
+                  (define-rule report-eval (:match (cl:eval ?x))
+                    (:message \"eval\") (:severity :warning))
+                  (define-rule report-ignore (:match (cl:ignore-errors ?x))
+                    (:message \"ignore\") (:severity :warning))"))
+         (diagnostics (lint:lint source (namestring path) rules))
+         (input (uiop:symbol-call :mallet/core/app/cli :make-fix-input
+                                  :path path :text source :metadata (make-hash-table :test #'equal)
+                                  :diagnostics (reverse diagnostics))))
+    (multiple-value-bind (updated edits) (plan:apply-fixes source diagnostics)
+      (let ((*standard-output* (make-broadcast-stream)))
+        (multiple-value-bind (fixed unfixed)
+            (uiop:symbol-call :mallet/core/app/cli :report-fix-result
+                              input :fixed (lint:lint updated (namestring path) rules)
+                              nil updated (list edits))
+          (ok (= 2 fixed))
+          (ok (equal '((:report-ignore 5) (:report-eval 3))
+                     (mapcar (lambda (violation)
+                               (list (mallet/violation:violation-rule violation)
+                                     (mallet/violation:violation-line violation)))
+                             unfixed))))))))

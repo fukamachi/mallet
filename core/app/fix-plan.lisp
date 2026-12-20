@@ -40,7 +40,7 @@
                    (otherwise (1+ column)))))
   column)
 
-(defun make-shape-lookup (tree run-trees shape-lookup)
+(defun make-shape-lookup (tree run-trees original-tree shape-lookup)
   (cond
     (shape-lookup
      (lambda (head offset)
@@ -48,13 +48,20 @@
        (let ((name (node:node-name head)))
          (values (funcall shape-lookup name) name))))
     (t
-     (let* ((trees (cons tree run-trees))
-            (resolvers (resolve:share-package-context
-                        (mapcar (lambda (tree) (resolve:make-resolver tree "CL-USER")) trees)))
-            (macros (make-hash-table :test #'equal)))
-       (mapc (lambda (tree resolver) (shapes:record-macro-shapes tree resolver macros))
-             trees resolvers)
-       (lambda (head offset) (shapes:layout-hint (first resolvers) head offset macros))))))
+     (flet ((other-tree-p (other) (and other (not (eq other original-tree)))))
+       (let* ((resolvers (resolve:share-package-context
+                          (cons (resolve:make-resolver tree "CL-USER")
+                                (loop for other in run-trees
+                                      when (other-tree-p other)
+                                        collect (resolve:make-resolver other "CL-USER")))))
+              (resolver (first resolvers))
+              (others (rest resolvers))
+              (macros (make-hash-table :test #'equal)))
+         (shapes:record-macro-shapes tree resolver macros)
+         (dolist (other run-trees)
+           (when (other-tree-p other)
+             (shapes:record-macro-shapes other (pop others) macros)))
+         (lambda (head offset) (shapes:layout-hint resolver head offset macros)))))))
 
 (defun protected-nodes (source tree)
   (labels ((visit (node)
@@ -156,7 +163,7 @@
                         :package-entry (rule:edit-package-entry edit))
         edit)))
 
-(defun apply-fixes (source diagnostics &key (line-length 100) shape-lookup run-trees
+(defun apply-fixes (source diagnostics &key (line-length 100) shape-lookup run-trees original-tree
                                              (edit-allowed-p (complement #'rule:edit-package-entry)))
   "Apply one round of safe, nonoverlapping edits allowed by EDIT-ALLOWED-P.
 Also return the applied ranges and replacement lengths in source order."
@@ -172,10 +179,11 @@ Also return the applied ranges and replacement lengths in source order."
     (let* ((tree (reader:read-source source))
            (protected (protected-nodes source tree))
            (lookup (when (some #'rule:edit-template-captures edits)
-                     (make-shape-lookup tree (remove nil run-trees) shape-lookup)))
+                     (make-shape-lookup tree run-trees original-tree shape-lookup)))
            (crlf (crlf-source-p source))
            (line-break (if crlf (format nil "~C~%" #\Return) (string #\Newline)))
-           (applied nil))
+           (applied nil)
+           (package-names nil))
       (values
        (with-output-to-string (output)
          (loop with position = 0
@@ -202,6 +210,8 @@ Also return the applied ranges and replacement lengths in source order."
                         (write-string source output :start position :end start)
                         (write-string replacement output)
                         (push (list start end (length replacement)) applied)
+                        (when (rule:edit-package-entry edit)
+                          (push (first (rule:edit-package-entry edit)) package-names))
                         (setf position end
                               previous-start start
                               previous-character (if (plusp (length replacement))
@@ -209,4 +219,5 @@ Also return the applied ranges and replacement lengths in source order."
                                                      left)
                               column (column-after replacement 0 (length replacement) start-column))))
                finally (write-string source output :start position)))
-       (nreverse applied)))))
+       (nreverse applied)
+       package-names))))
