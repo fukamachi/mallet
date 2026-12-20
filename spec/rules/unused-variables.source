@@ -316,7 +316,7 @@
 (defun f (chr) (macrolet ((literal () `(quote chr))) (literal)))
 (defun f (find) (macrolet ((literal () `(find #\a "abc"))) (literal)))
 (let ((|x| 1) (|X| 2)) |x|)
-;              ^^^ unused-variables warning: Variable '|X|' is unused
+;              ^^^ unused-variables warning: Variable 'X' is unused
 (let ((|| 1)) nil)
 ;      ^^ unused-variables warning: Variable '' is unused
 (defmacro unused-rest (a . dotted-rest) a)
@@ -440,3 +440,5 @@
 (defun empty-let () (let ((a 1))))
 (defun single-conditional-head (x) (#+sbcl identity x))
 (defun single-conditional-binding () (#+sbcl let ((a 1)) nil))
+(cl:let ((|camel Case| 1)) nil)
+;         ^^^^^^^^^^^^ unused-variables warning: Variable 'camel Case' is unused
