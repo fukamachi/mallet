@@ -56,11 +56,14 @@
        (symbol (string-downcase
                 (concatenate 'string (package-name (symbol-package input)) ":" (symbol-name input))))))))
 
+(defparameter *binding-matcher-kinds*
+  '(:unused-local-function :unused-loop-variable :independent-let-star))
+
 (defstruct (binding-matcher (:constructor make-binding-matcher (kind)))
-  (kind :unused-local-function :type (member :unused-local-function) :read-only t))
+  (kind :unused-local-function :type keyword :read-only t))
 
 (defun binding-match (kind)
-  (unless (eq kind :unused-local-function)
+  (unless (member kind *binding-matcher-kinds*)
     (invalid-rule "Unknown binding matcher ~S" kind))
   (make-binding-matcher kind))
 
@@ -348,7 +351,10 @@ OPTIONS declares the rule options and their defaults."
     (pat:pattern (pattern-binds-p alternative name test))
     (binding-matcher
      (or (funcall test name "?BINDING")
-         (and template-p (funcall test name "?FUNCTION"))))
+         (and template-p
+              (case (binding-matcher-kind alternative)
+                (:unused-local-function (funcall test name "?FUNCTION"))
+                (:unused-loop-variable (funcall test name "?VARIABLE"))))))
     ((or package-matcher definition-matcher) nil)
     (lambda-list-matcher
      (or (funcall test name "?LAMBDA-LIST")
@@ -557,12 +563,19 @@ Set PROJECT-INDEX to T to query project facts from WHEN."
                                      (cons "?CONTEXT" (lambdas:entry-context entry))))))))
 
 (defun match-binding (matcher table node dialects)
-  (let ((entry (gethash node table)))
+  (let ((entry (gethash node table))
+        (kind (binding-matcher-kind matcher)))
     (when (and entry (member :common-lisp dialects)
-               (ecase (binding-matcher-kind matcher)
-                 (:unused-local-function (binding:unused-local-function-p entry))))
-      (values node (make-match (list (cons "?BINDING" node)
-                                     (cons "?FUNCTION" (binding:written-name node))))))))
+               (ecase kind
+                 (:unused-local-function (binding:unused-local-function-p entry))
+                 (:unused-loop-variable (binding:unused-loop-variable-p entry))
+                 (:independent-let-star (eq kind (binding:binding-kind entry)))))
+      (let ((name (case kind
+                    (:unused-local-function "?FUNCTION")
+                    (:unused-loop-variable "?VARIABLE"))))
+        (values node (make-match (cons (cons "?BINDING" node)
+                                       (when name
+                                         (list (cons name (binding:written-name node)))))))))))
 
 (defun match-at-node (alternative prepared node resolver analysis dialects)
   (etypecase alternative
@@ -783,7 +796,7 @@ Set PROJECT-INDEX to T to query project facts from WHEN."
     (unless (clause-arguments-p key arguments)
       (invalid-rule "Wrong number of arguments in ~A" (node:node-text clause)))
     (case key
-      (:binding (list (binding-match (data-choice (first arguments) '(:unused-local-function)))))
+      (:binding (list (binding-match (data-choice (first arguments) *binding-matcher-kinds*))))
       (:match (mapcar #'data-pattern arguments))
       (:function-reference (mapcar #'data-reference arguments))
       (:lambda-list

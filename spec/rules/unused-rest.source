@@ -1,0 +1,22 @@
+(loop for a in l collect 2)
+;         ^ unused-loop-variables info: Variable 'a' is unused
+(loop for (a . b) in l collect a)
+;              ^ unused-loop-variables info: Variable 'b' is unused
+(loop with a = 1 and b = 2 return 3)
+;          ^ unused-loop-variables info: Variable 'a' is unused
+;                    ^ unused-loop-variables info: Variable 'b' is unused
+(loop for _a in l collect 2)
+(loop for a from 1 to 3 and b = 0 then a collect b)
+(loop as a in l collect (#+sbcl list #-sbcl vector a))
+ (let* ((a 1) (b 2)) (list a b))
+;^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ needless-let* warning
+ (let* ((a 1)) a)
+;^^^^^^^^^^^^^^^^ needless-let* warning
+ (let* ((a 1) (b 2)))
+;^^^^^^^^^^^^^^^^^^^^ needless-let* warning
+ (let* ((a 1) (b (let ((a 2)) a))) (list a b))
+;^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ needless-let* warning
+(let* ((a 1) (b a)) b)
+(let* ((a 1) (b a)))
+(let* () 1)
+(let* ((a 1) (b (#+sbcl list #-sbcl vector a))) b)

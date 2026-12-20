@@ -5,7 +5,8 @@
                     (#:cl-shapes #:mallet/core/analysis/cl-shapes)
                     (#:resolve #:mallet/core/analysis/symbol-resolve))
   (:export #:build-table #:binding-node #:binding-kind
-           #:binding-references #:binding-declaration #:unused-local-function-p #:written-name))
+           #:binding-references #:binding-declaration #:unused-local-function-p
+           #:unused-loop-variable-p #:written-name))
 (in-package #:mallet/core/analysis/binding)
 
 (defstruct (binding (:constructor make-binding (node kind)))
@@ -57,6 +58,10 @@
 
 (defun unused-local-function-p (binding)
   (and (eq :local-function (binding-kind binding))
+       (unused-binding-p binding)))
+
+(defun unused-loop-variable-p (binding)
+  (and (eq :loop (binding-kind binding))
        (unused-binding-p binding)))
 
 (defun name-in-p (name names)
@@ -150,11 +155,12 @@
   '("FROM" "UPFROM" "DOWNFROM" "TO" "UPTO" "DOWNTO" "BELOW" "ABOVE"
     "BY" "IN" "ON" "ACROSS" "OF"))
 
-(defstruct (loop-spec (:constructor make-loop-spec (patterns initializers steps operands)))
+(defstruct (loop-spec (:constructor make-loop-spec (patterns initializers steps operands &optional (kind :loop))))
   patterns
   initializers
   steps
-  operands)
+  operands
+  kind)
 
 (defun read-loop-spec (clauses with-p)
   (let ((operands clauses)
@@ -213,7 +219,7 @@
                   (pop clauses)
                   (when clauses
                     (let ((pattern (list (pop clauses))))
-                      (push (list (make-loop-spec pattern nil nil pattern)) groups)))))
+                      (push (list (make-loop-spec pattern nil nil pattern :loop-accumulator)) groups)))))
                ((equal name "NAMED") (when clauses (pop clauses)))
                ((not (name-in-p name '("AND" "INITIALLY" "FINALLY" "DO" "DOING" "ELSE" "END")))
                 (push part forms))))
@@ -397,13 +403,41 @@
                         (some #'mentions-p (node:node-children form))))))
       (some #'mentions-p definition))))
 
+(defun independent-let-star-p (form table comment-ends)
+  (let* ((binding-list (second (syntax-elements form)))
+         (specs (syntax-elements binding-list))
+         (entries nil))
+    (and specs
+         (not (node:dotted-list-dot specs comment-ends))
+         (loop for spec in specs
+               for name = (binding-name-node spec)
+               for entry = (gethash name table)
+               for parts = (syntax-elements spec)
+               for initializer = (second parts)
+               always (and entry
+                           (or (eq :symbol (node:node-kind spec))
+                               (and (<= 1 (length parts) 2)
+                                    (not (node:dotted-list-dot parts comment-ends))))
+                           (not (find (node:node-name name) entries
+                                      :key (lambda (earlier)
+                                             (node:node-name (binding-node earlier)))
+                                      :test #'equal))
+                           (not (and initializer
+                                     (some (lambda (earlier)
+                                             (some (lambda (reference)
+                                                     (inside-node-p reference initializer))
+                                                   (binding-references earlier)))
+                                           entries)))
+                           (push entry entries))))))
+
 (defun build-table (tree resolver analysis)
   (check-type tree node:node)
   (check-type analysis hash-table)
   (let ((table (make-hash-table :test #'eq))
         (comment-ends (node:tree-comment-ends tree))
         (macro-definitions (make-hash-table :test #'equal))
-        (scopes (make-hash-table :test #'eq)))
+        (scopes (make-hash-table :test #'eq))
+        (let-stars nil))
     (labels ((remember-scope (form env)
                (when (and form (node:node-children form))
                  (setf (gethash form scopes) env)))
@@ -497,7 +531,7 @@
                  (walk operand env nil))
                (note-reference operand env t)
                (note-reference operand env))
-             (walk-let (args env attributes)
+             (walk-let (form args env attributes operator)
                (let* ((specs (syntax-elements (first args)))
                       (do-p (member :do attributes))
                       (sequential (member :sequential attributes))
@@ -523,7 +557,9 @@
                    (dolist (spec specs) (walk (third (syntax-elements spec)) inner nil))
                    (remember-scope (second args) inner)
                    (walk-forms (syntax-elements (second args)) inner))
-                 (walk-forms body inner)))
+                 (walk-forms body inner)
+                 (when (equal operator "LET*")
+                   (push form let-stars))))
              (walk-lambda-list (params env destructuring report-p &optional method-p)
                (remember-scope params env)
                (let* ((parameters (syntax-elements params))
@@ -706,7 +742,7 @@
                        (walk-forms (loop-spec-initializers spec) inner))
                      (dolist (spec group)
                        (setf inner (bind-vars (mapcan #'pattern-variables (loop-spec-patterns spec))
-                                              :loop inner))))
+                                              (loop-spec-kind spec) inner))))
                    (dolist (group groups)
                      (dolist (spec group)
                        (walk-forms (loop-spec-steps spec) inner)))
@@ -763,7 +799,7 @@
                     (walk-macro-arguments args (first macro-definition) env))
                    (t
                     (case (first shape)
-                      (:let (walk-let args env (rest shape)))
+                      (:let (walk-let form args env (rest shape) operator))
                       (:lambda (walk-lambda-form args env operator (rest shape)))
                       (:setf (walk-setf args env))
                       (:package (clrhash macro-definitions))
@@ -808,5 +844,8 @@
                          (t (walk-forms children env t))))))))))
       (walk tree nil nil)
       (when (plusp (hash-table-count table))
-        (note-conditional-uses tree nil)))
+        (note-conditional-uses tree nil))
+      (dolist (form let-stars)
+        (when (independent-let-star-p form table comment-ends)
+          (setf (gethash form table) (make-binding form :independent-let-star)))))
     table))

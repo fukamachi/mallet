@@ -43,6 +43,12 @@
     ("asdf-component-strings" :practice :warning)
     ("asdf-reader-conditional" :practice :info)))
 
+(defparameter *unused-rest-rule-names* '("unused-loop-variables" "needless-let*"))
+
+(defun without-unused-rest-rules (rules)
+  (remove-if (lambda (rule) (member (rule-name rule) *unused-rest-rule-names* :test #'equal))
+             rules))
+
 (deftest built-in-rule-cases
   (let ((directory (asdf:system-relative-pathname "mallet/spec" "spec/rules/"))
         (rules (preset:built-in-rules))
@@ -51,10 +57,12 @@
     (do-file-cases (file directory (merge-pathnames "*.source" directory))
       (let* ((path (pathname-name file))
              (stem (pathname-name (pathname path)))
-             (case-rules (if (or (assoc stem *asdf-rule-metadata* :test #'equal)
-                                 (equal stem "asdf-pattern-rules"))
-                             asdf-rules
-                             rules)))
+             (case-rules (cond
+                           ((or (assoc stem *asdf-rule-metadata* :test #'equal)
+                                (equal stem "asdf-pattern-rules"))
+                            asdf-rules)
+                           ((equal stem "loop-pattern") (without-unused-rest-rules rules))
+                           (t rules))))
         (check-built-in-source (uiop:read-file-string file) path case-rules
                                :compare-message (not (member path
                                                              '("define-package-inheritance"
@@ -219,7 +227,7 @@
                            12))
 
 (deftest suppression-fixtures-over-ported-rules
-  (let ((rules (preset:built-in-rules)))
+  (let ((rules (without-unused-rest-rules (preset:built-in-rules))))
     (dolist (case '(("clean/suppress-next-clean.lisp")
                     ("no-violations/declaim-suppress-inner.lisp")
                     ("violations/suppress-next-last-subform.lisp")
@@ -348,18 +356,22 @@
   '("no-eval" "runtime-intern" "runtime-unintern" "no-ignore-errors"
     "asdf-operate-in-perform" "missing-else" "progn-in-conditional"
     "redundant-progn" "missing-otherwise" "wrong-otherwise"
-    "mixed-optional-and-key" "no-allow-other-keys" "unused-local-functions"))
+    "mixed-optional-and-key" "no-allow-other-keys" "unused-local-functions"
+    "unused-loop-variables" "needless-let*"))
+
+(defun built-in-rule-file-stem (name)
+  (if (string= name "needless-let*") "needless-let-star" name))
 
 (deftest built-in-rule-files
   (let ((directory (asdf:system-relative-pathname "mallet/core" "core/rules/")))
     (ok (equal (sort (mapcar #'pathname-name
                              (directory (merge-pathnames "*.mallet.lisp" directory)))
                      #'string<)
-               (sort (mapcar (lambda (name) (concatenate 'string name ".mallet"))
+               (sort (mapcar (lambda (name) (concatenate 'string (built-in-rule-file-stem name) ".mallet"))
                              *built-in-rule-names*)
                      #'string<)))
     (dolist (name *built-in-rule-names*)
-      (let ((file (merge-pathnames (concatenate 'string name ".mallet.lisp") directory)))
+      (let ((file (merge-pathnames (concatenate 'string (built-in-rule-file-stem name) ".mallet.lisp") directory)))
         (when (probe-file file)
           (let ((rules (mallet/rule:read-rules (uiop:read-file-string file))))
             (ok rules)
@@ -613,7 +625,9 @@
                    ("consecutive-blank-lines" :format :info)
                    ("mixed-optional-and-key" :correctness :error)
                    ("no-allow-other-keys" :practice :warning)
-                   ("unused-local-functions" :cleanliness :warning)))
+                   ("unused-local-functions" :cleanliness :warning)
+                   ("unused-loop-variables" :cleanliness :info)
+                   ("needless-let*" :style :warning)))
     (destructuring-bind (name category severity &optional alias) entry
       (multiple-value-bind (instances alias-p) (preset:find-built-in-rules name)
         (let ((expected (if (member name *text-rule-names* :test #'string=)
