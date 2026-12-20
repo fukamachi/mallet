@@ -1,7 +1,7 @@
 (defpackage #:mallet/core/rules/preset
   (:use #:cl)
   (:import-from #:mallet/rule #:read-rules #:rule-name #:canonical-rule-name)
-  (:export #:built-in-rules #:load-built-in-rules #:find-built-in-rules))
+  (:export #:built-in-rules #:load-built-in-rules #:find-built-in-rules #:preset-rules #:built-in-preset-p))
 (in-package #:mallet/core/rules/preset)
 
 (defvar *built-in-rules* nil)
@@ -36,3 +36,35 @@
                   when (string-equal canonical (rule-name rule))
                     collect rule)
             alias-p)))
+
+(defun built-in-preset-p (name)
+  (member name '(:default :strict :all :none)))
+
+(defun preset-rules (name)
+  (mapcan #'find-built-in-rules
+          (ecase name
+            (:none nil)
+            (:default '(:trailing-whitespace :no-tabs :missing-final-newline :wrong-otherwise
+      :unused-variables :unused-local-functions :unused-local-nicknames :unused-imported-symbols
+      :asdf-component-strings :asdf-operate-in-perform :asdf-secondary-system-name :asdf-if-feature-keyword
+      :mixed-optional-and-key :missing-else :no-eval :no-ignore-errors
+      :needless-let* :stale-suppression))
+            (:strict
+             (return-from preset-rules
+               (append (preset-rules :default)
+                       (mapcan #'find-built-in-rules '(:no-package-use :closing-paren-on-own-line :redundant-progn :no-allow-other-keys
+      :error-without-custom-condition :bare-float-literal :asdf-redundant-package-prefix :asdf-reader-conditional
+      :runtime-intern :runtime-unintern :unused-loop-variables :progn-in-conditional
+      :defpackage-interned-symbol :missing-otherwise)))))
+            (:all '(:wrong-otherwise :mixed-optional-and-key :asdf-if-feature-keyword :asdf-secondary-system-name
+      :coalton-missing-to-boolean :no-eval :runtime-intern :runtime-unintern
+      :asdf-operate-in-perform :coalton-missing-declare :no-allow-other-keys :no-ignore-errors
+      :no-package-use :double-colon-access :error-without-custom-condition :asdf-component-strings
+      :asdf-reader-conditional :bare-float-literal :unused-variables :unused-local-functions
+      :unused-local-nicknames :unused-imported-symbols :unused-loop-variables :one-package-per-file
+      :missing-else :progn-in-conditional :redundant-progn :missing-otherwise
+      :defpackage-interned-symbol :special-variable-naming :constant-naming :asdf-redundant-package-prefix
+      :needless-let* :missing-docstring :missing-package-docstring :missing-variable-docstring
+      :missing-struct-docstring :stale-suppression :no-tabs :trailing-whitespace
+      :missing-final-newline :closing-paren-on-own-line :line-length :consecutive-blank-lines
+      :function-length :cyclomatic-complexity :comment-ratio)))))
