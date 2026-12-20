@@ -828,6 +828,29 @@
                ("directive text in tokens"
                 ("#| ; mallet:disable :all |#" "\"; mallet:disable :all\"" "(eval x)")
                 ((3 0 "no-eval")))
+               ("comment disable closed by declaim"
+                ("; mallet:disable :no-eval" "(eval x)"
+                 "(declaim (mallet:enable :no-eval))" "(eval y)")
+                ((4 0 "no-eval")))
+               ("declaim disable closed by comment"
+                ("(declaim (mallet:disable :no-eval))" "(eval x)"
+                 "; mallet:enable :no-eval" "(eval y)")
+                ((4 0 "no-eval")))
+               ("comment directive prefix is case sensitive"
+                ("; MALLET:suppress :no-eval" "(eval x)")
+                ((2 0 "no-eval")))
+               ("comment directive allows adjacent rule name"
+                ("; mallet:suppress:all" "(eval x)")
+                ())
+               ("region takes precedence over one-form suppression"
+                ("; mallet:disable :all" "; mallet:suppress :no-eval" "(eval x)")
+                ((2 0 "stale-suppression"
+                  "suppression for :NO-EVAL has no effect (no matching violation found)")))
+               ("unused form-rule disable regions"
+                ("; mallet:disable :no-eval" "(list 1)" "; mallet:enable :no-eval"
+                 "(declaim (mallet:disable :no-eval))" "(list 2)"
+                 "(declaim (mallet:enable :no-eval))" "(eval x)")
+                ((7 0 "no-eval")))
                ("stale directives"
                 ("; mallet:suppress :no-eval -- no call" "(list 1)"
                  "(declaim (mallet:suppress-next :no-eval))" "(list 2)")
