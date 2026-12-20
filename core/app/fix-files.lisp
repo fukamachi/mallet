@@ -345,10 +345,8 @@
                    do (setf (fix-job-result job)
                             (package-fix-result job (fix-job-ordinary job) projected
                                                 line-length indexes)))
-                 (unless (eq :blocked (fix-job-state job))
-                   (save-fix-result job preview-texts))
-                 (when (and projected (not (eq planned (fix-job-result job)))
-                            (not (eq :blocked (fix-job-state job))))
+                 (save-fix-result job preview-texts)
+                 (when (and projected (not (eq planned (fix-job-result job))))
                    (let ((result (fix-job-result job)))
                      (set-job-names job projected
                                     (or (fix-result-text result)
@@ -361,8 +359,7 @@
              (if (eq :saving (fix-job-state job))
                  (loop for dependent in stack
                        do (setf (fix-job-state dependent) :blocked
-                                (fix-job-result dependent) (original-fix-result dependent :unchanged))
-                          (set-job-names dependent projected (job-source-text dependent preview-texts))
+                                (fix-job-result dependent) (fix-job-ordinary dependent))
                        until (eq job dependent))
                  (save-job job stack))))
     (dolist (job jobs)

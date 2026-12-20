@@ -287,3 +287,37 @@ for mode in --fix-dry-run --fix; do
     cmp "$work/readonly/source.lisp" "$work/original.lisp"
 done
 chmod 755 "$work/readonly"
+
+mkdir "$work/cycle"
+(
+    cd "$work/cycle"
+    touch qlfile
+    printf '%s\n%s\n%s' \
+        '(defpackage #:first-probe (:use #:cl) (:local-nicknames (#:trash-a #:sb-alien) (#:sb-kernel #:sb-ext)))' \
+        '(in-package #:first-probe)' '(defun marker () nil)' > first.lisp
+    printf '%s\n%s\n%s' \
+        '(defpackage #:second-probe (:use #:cl) (:local-nicknames (#:trash-b #:sb-kernel) (#:sb-alien #:sb-ext)))' \
+        '(in-package #:second-probe)' '(defun marker () nil)' > second.lisp
+    for file in first.lisp second.lisp; do
+        command cp "$file" "$file.original"
+        { cat "$file"; printf '\n'; } >"$file.expected"
+    done
+    run_cycle_fix() {
+        status=0
+        "$new" --no-color --none --enable unused-local-nicknames \
+            --enable missing-final-newline "$1" first.lisp second.lisp >"$work/new.out" || status=$?
+        test "$status" -eq 1
+    }
+    run_cycle_fix --fix-dry-run
+    grep -Fx 'Would fix 2 violations (dry run - no files changed).' "$work/new.out"
+    for file in first.lisp second.lisp; do
+        cmp "$file" "$file.original"
+    done
+    run_cycle_fix --fix
+    grep -Fx 'Fixed 2 violations.' "$work/new.out"
+    run_cycle_fix --fix
+    grep -Fx 'No auto-fixable violations found.' "$work/new.out"
+    for file in first.lisp second.lisp; do
+        cmp "$file" "$file.expected"
+    done
+)
