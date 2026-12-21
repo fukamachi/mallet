@@ -16,8 +16,8 @@
   (mapcar #'rules:rule-name (config:config-rules cfg)))
 
 (defmacro with-temp-code-file ((content pathname) &body body)
-  `(uiop:with-temporary-file (:stream out :pathname ,pathname
-                              :direction :output :type "lisp")
+  `(mallet/tests/config:with-fixture-file (:stream out :pathname ,pathname
+                                           :direction :output :type "lisp")
      (write-string ,content out)
      (terpri out)
      (force-output out)

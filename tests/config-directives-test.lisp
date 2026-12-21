@@ -10,11 +10,11 @@
 (in-package #:mallet/tests/config-directives)
 
 (defmacro with-temporary-config ((content pathname) &body body)
-  `(uiop:with-temporary-file (:stream out
-                              :pathname ,pathname
-                              :direction :output
-                              :prefix "mallet-config"
-                              :type "lisp")
+  `(mallet/tests/config:with-fixture-file (:stream out
+                                           :pathname ,pathname
+                                           :direction :output
+                                           :prefix "mallet-config"
+                                           :type "lisp")
      (write-string ,content out)
      (force-output out)
      ,@body))
@@ -192,8 +192,8 @@
 (deftest unknown-directive-prevents-lint
   (testing ":preset config must raise an error, not silently produce a clean result"
     (with-temporary-config ("(:mallet-config (:preset :default))" cfg-path)
-      (uiop:with-temporary-file (:stream code-out :pathname code-file
-                                 :direction :output :type "lisp")
+      (mallet/tests/config:with-fixture-file (:stream code-out :pathname code-file
+                                              :direction :output :type "lisp")
         ;; File has trailing whitespace — detected when default rules are active,
         ;; but invisible when lint runs with 0 rules (the pre-fix silent-clean case).
         (write-string "(defun foo () nil)   " code-out)
@@ -230,8 +230,8 @@ lint found ~A violations — expected a config-parse-failed error, not a clean r
   (testing "(:extends :default) config detects trailing whitespace via engine"
     (with-temporary-config ("(:mallet-config (:extends :default))" cfg-path)
       (let ((cfg (config:load-config cfg-path)))
-        (uiop:with-temporary-file (:stream code-out :pathname code-file
-                                   :direction :output :type "lisp")
+        (mallet/tests/config:with-fixture-file (:stream code-out :pathname code-file
+                                                :direction :output :type "lisp")
           (write-string "(defun foo () nil)   " code-out)
           (terpri code-out)
           (force-output code-out)
