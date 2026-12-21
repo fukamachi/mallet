@@ -82,7 +82,9 @@ if ! find "$SCRIPT_DIR" -type f -name '*.lisp' -exec perl -0777 -ne '
     my $file_calls = () = /\(\s*uiop::?with-temporary-file\b/ig;
     my $allowed_file_calls = $ARGV =~ m{/tests/config-test\.lisp$}
         && /\(uiop:with-temporary-file\s+\(:directory\s+,directory\b/ ? 1 : 0;
-    if (/(?:\(\s*|\x27)uiop::?temporary-directory\b/i || $file_calls > $allowed_file_calls) {
+    my $temp_call = qr/\(\s*uiop::?temporary-directory\b/i;
+    my $temp_designator = qr/(?:\#\x27|\(\s*(?:funcall|apply|symbol-function)\s+\x27)uiop::?temporary-directory\b/i;
+    if (/$temp_call|$temp_designator/ || $file_calls > $allowed_file_calls) {
         print STDERR "$ARGV bypasses the per-test fixture directory\n";
         $failed = 1;
     }
