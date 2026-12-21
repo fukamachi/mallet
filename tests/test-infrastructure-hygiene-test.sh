@@ -79,6 +79,21 @@ if ! find "$SCRIPT_DIR" -type f -name '*.lisp' -exec perl -0777 -ne '
         s/\(\s*setf\s+$definition\s+\(lambda\s*\(\)\s+base\s*\)\s*\)//i;
         s/\(\s*setf\s+$definition\s+original-temporary-directory\s*\)//i;
     }
+    my $lisp_data = qr/
+        (?(DEFINE)
+            (?<string> "(?:\\.|[^"\\])*" )
+            (?<symbol> \|(?:\\.|[^|\\])*\| )
+            (?<comment> ;[^\n]* | (?<block> \#\| (?: (?&block) | (?!\#\||\|\#). )* \|\# ) )
+            (?<character> \#\\ (?: [^\s()";]+ | . ) )
+            (?<list> \( (?: (?&list) | (?&string) | (?&symbol) | (?&comment) |
+                            (?&character) | \\. | (?!\#\\|\#\|)[^()";|\\] )* \) )
+        )
+        (?<discard> (?<!\#)\x27(?:\s|(?&comment))*(?&list) |
+                    (?=\((?:\s|(?&comment))*(?:cl::?)?quote(?=\s|\())(?&list) |
+                    (?&string) | (?&symbol) | (?&character) )
+        | (?&comment)
+    /isx;
+    s/$lisp_data/defined $+{discard} ? "0" : " "/ge;
     my $file_calls = () = /\(\s*uiop::?with-temporary-file\b/ig;
     my $allowed_file_calls = $ARGV =~ m{/tests/config-test\.lisp$}
         && /\(uiop:with-temporary-file\s+\(:directory\s+,directory\b/ ? 1 : 0;
