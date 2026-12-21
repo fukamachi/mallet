@@ -18,6 +18,19 @@ run_fix() {
         --enable unused-imported-symbols --enable trailing-whitespace "$@" package.lisp)
 }
 
+# Where sbcl is a `ros run` shim, loading qlot on top of Ros prints redefinition
+# warnings. SBCL breaks such a warning after "WARNING:".
+drop_redefinition_warnings() {
+    awk '
+        held { held = 0; if (/^ +redefining /) next; print header }
+        /^WARNING: redefining / { next }
+        /^WARNING: *$/ { header = $0; held = 1; next }
+        { print }
+        END { if (held) print header }
+    ' "$1" >"$1.kept"
+    mv "$1.kept" "$1"
+}
+
 setup_project() {
     project="$work/$1"
     mkdir "$project"
@@ -28,6 +41,7 @@ setup_project() {
 
 check_fix() {
     run_fix --fix >"$work/fix.out" 2>"$work/fix.err" || { cat "$work/fix.err" "$work/fix.out" >&2; return 1; }
+    drop_redefinition_warnings "$work/fix.err"
     if [ "$1" = removed ]; then
         if [ -s "$work/fix.err" ]; then
             echo "unexpected output on standard error:" >&2
@@ -82,6 +96,7 @@ else:
 PYTHON
     command cp "$project/package.lisp" "$work/original.lisp"
     run_fix --fix-dry-run >"$work/preview.out" 2>"$work/preview.err"
+    drop_redefinition_warnings "$work/preview.err"
     cmp "$work/original.lisp" "$project/package.lisp"
     grep -Fx 'Would fix 1 violation (dry run - no files changed).' "$work/preview.out"
     check_fix retained
@@ -175,6 +190,7 @@ LISP
         --eval '(setf (symbol-value (find-symbol "*PROJECT-ROOT*" "QLOT/LOCAL-INIT/SETUP")) (uiop:getcwd))' \
         --load "$work/check-preview.lisp" >"$work/preview.out" 2>"$work/preview.err" ||
         { tail -50 "$work/preview.err" >&2; return 1; }
+    drop_redefinition_warnings "$work/preview.err"
     test "$(wc -l <"$work/preview.err")" -eq 1
     grep -F "$project/" "$work/preview.err" | grep -F '4 MiB per file'
 }
