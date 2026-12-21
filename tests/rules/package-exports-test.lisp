@@ -8,11 +8,7 @@
 ;;; Helpers
 
 (defun make-temp-dir ()
-  "Create a temporary directory for test files."
-  (let ((path (merge-pathnames (format nil "mallet-pkg-exports-test-~A/" (random 1000000))
-                               (uiop:temporary-directory))))
-    (ensure-directories-exist path)
-    path))
+  (uiop:symbol-call :mallet/tests/docstring-test-utils :make-temp-dir "package-exports"))
 
 (defun write-temp-file (dir name content)
   "Write CONTENT to a file NAME under DIR."

@@ -100,32 +100,28 @@
 
 (deftest deeply-nested-form-causes-error-exit
   (testing "engine:lint-file on a 2000-level nested file returns an :error-severity violation"
-    (let* ((text (make-deeply-nested-text 2000))
-           (tmp-path (merge-pathnames "mallet-deep-nesting-test.lisp"
-                                      (uiop:temporary-directory))))
-      (unwind-protect
-           (progn
-             (with-open-file (stream tmp-path
-                                     :direction :output
-                                     :if-does-not-exist :create
-                                     :if-exists :supersede)
-               (write-string text stream))
-             (handler-case
-                 ;; Use the default built-in config to ensure form-level processing
-                 ;; (and thus parse-forms) is invoked; only the parse-error violation
-                 ;; matters for this test.
-                 (let ((violations (engine:lint-file tmp-path
-                                                     :config (config:get-built-in-config))))
-                   ;; PASSES after fix: parse-error-info is converted to an :error violation.
-                   (ok (some (lambda (v)
-                               (eq :error (violation:violation-severity v)))
-                             violations)
-                       "At least one :error-severity violation must be present (causes non-zero CLI exit)"))
-               (storage-condition ()
-                 ;; FAILS before fix: CONTROL-STACK-EXHAUSTED propagates out of lint-file.
-                 (ok nil "STORAGE-CONDITION escaped engine:lint-file — parse error not reported as a violation"))))
-        (when (probe-file tmp-path)
-          (delete-file tmp-path))))))
+    (let ((text (make-deeply-nested-text 2000)))
+      (mallet/tests/config:with-fixture-directory (dir "deep-nesting")
+        (let ((tmp-path (merge-pathnames "mallet-deep-nesting-test.lisp" dir)))
+          (with-open-file (stream tmp-path
+                                 :direction :output
+                                 :if-does-not-exist :create
+                                 :if-exists :supersede)
+            (write-string text stream))
+          (handler-case
+              ;; Use the default built-in config to ensure form-level processing
+              ;; (and thus parse-forms) is invoked; only the parse-error violation
+              ;; matters for this test.
+              (let ((violations (engine:lint-file tmp-path
+                                                 :config (config:get-built-in-config))))
+                ;; PASSES after fix: parse-error-info is converted to an :error violation.
+                (ok (some (lambda (v)
+                            (eq :error (violation:violation-severity v)))
+                          violations)
+                    "At least one :error-severity violation must be present (causes non-zero CLI exit)"))
+            (storage-condition ()
+              ;; FAILS before fix: CONTROL-STACK-EXHAUSTED propagates out of lint-file.
+              (ok nil "STORAGE-CONDITION escaped engine:lint-file — parse error not reported as a violation"))))))))
 
 ;;; AC3: normally-nested input (~20 levels) must be completely unaffected.
 

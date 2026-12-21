@@ -28,10 +28,10 @@
       (ok (eq symbol 'mallet:violation-category))))
 
   (testing "violation-category is populated from the real rule category"
-    (uiop:with-temporary-file (:pathname path
-                               :type "lisp"
-                               :prefix "mallet-rule-type-system"
-                               :keep t)
+    (mallet/tests/config:with-fixture-file (:pathname path
+                                            :type "lisp"
+                                            :prefix "mallet-rule-type-system"
+                                            :keep t)
       (unwind-protect
            (progn
              (with-open-file (out path

@@ -11,11 +11,7 @@
 ;;; --- helpers ---
 
 (defun make-test-dir ()
-  (let* ((name (format nil "mallet-utf8-test-~A" (random 1000000)))
-         (tmp (uiop:temporary-directory))
-         (dir (uiop:ensure-directory-pathname (merge-pathnames name tmp))))
-    (ensure-directories-exist dir)
-    dir))
+  (uiop:symbol-call :mallet/tests/docstring-test-utils :make-temp-dir "utf8"))
 
 (defun cleanup-dir (dir)
   (uiop:delete-directory-tree dir :validate t :if-does-not-exist :ignore))

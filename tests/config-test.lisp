@@ -1,11 +1,27 @@
 (defpackage #:mallet/tests/config
   (:use #:cl
         #:rove)
+  (:export #:with-fixture-file #:with-fixture-directory)
   (:local-nicknames
    (#:config #:mallet/config)
    (#:rules #:mallet/rules)
    (#:errors #:mallet/errors)))
 (in-package #:mallet/tests/config)
+
+;; The directory helpers are loaded later in the serial test system.
+(defmacro with-fixture-directory ((directory prefix) &body body)
+  `(let ((,directory (uiop:symbol-call :mallet/tests/docstring-test-utils
+                                        :make-temp-dir ,prefix)))
+     (unwind-protect
+          (progn ,@body)
+       (uiop:symbol-call :mallet/tests/docstring-test-utils
+                         :cleanup-temp-dir ,directory))))
+
+(defmacro with-fixture-file ((&rest options) &body body)
+  (let ((directory (gensym "DIRECTORY")))
+    `(with-fixture-directory (,directory "fixture")
+       (uiop:with-temporary-file (:directory ,directory ,@options)
+         ,@body))))
 
 ;;; Config data structure tests
 
@@ -52,11 +68,11 @@
 ;;; Config file loading tests
 
 (defmacro with-temporary-config ((content pathname) &body body)
-  `(uiop:with-temporary-file (:stream out
-                              :pathname ,pathname
-                              :direction :output
-                              :prefix "mallet-config"
-                              :type "lisp")
+  `(with-fixture-file (:stream out
+                       :pathname ,pathname
+                       :direction :output
+                       :prefix "mallet-config"
+                       :type "lisp")
      (write-string ,content out)
      (force-output out)
      ,@body))
@@ -642,8 +658,7 @@
 
 (deftest find-config-file
   (testing "Find config in current directory"
-    (let* ((tmpdir (merge-pathnames (format nil "mallet-test-dir-~A/" (get-universal-time))
-                                    (uiop:temporary-directory)))
+    (let* ((tmpdir (uiop:symbol-call :mallet/tests/docstring-test-utils :make-temp-dir "config-dir"))
            (config-file (merge-pathnames ".mallet.lisp" tmpdir)))
       (unwind-protect
            (progn
@@ -661,8 +676,7 @@
           (uiop:delete-directory-tree tmpdir :validate t)))))
 
   (testing "Find config in parent directory"
-    (let* ((tmpdir (merge-pathnames (format nil "mallet-test-parent-~A/" (get-universal-time))
-                                    (uiop:temporary-directory)))
+    (let* ((tmpdir (uiop:symbol-call :mallet/tests/docstring-test-utils :make-temp-dir "config-parent"))
            (subdir (merge-pathnames "sub/" tmpdir))
            (config-file (merge-pathnames ".mallet.lisp" tmpdir)))
       (unwind-protect

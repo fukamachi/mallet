@@ -1300,17 +1300,15 @@
 (defmacro with-temp-lint-file ((code rule-name
                                 &optional (file-name "test-suppression.lisp"))
                                &body body)
-  `(let ((test-file (merge-pathnames ,file-name (uiop:temporary-directory)))
-         (config (mallet/config:make-config
-                  :rules (list (rules:make-rule ,rule-name)))))
-     (unwind-protect
-          (progn
-            (with-open-file (out test-file :direction :output :if-exists :supersede)
-              (write-string ,code out))
-            (let ((violations (mallet/engine:lint-file test-file :config config)))
-              ,@body))
-       (when (probe-file test-file)
-         (delete-file test-file)))))
+  (let ((dir (gensym "DIRECTORY")))
+    `(mallet/tests/config:with-fixture-directory (,dir "unused-variables")
+       (let ((test-file (merge-pathnames ,file-name ,dir))
+             (config (mallet/config:make-config
+                      :rules (list (rules:make-rule ,rule-name)))))
+         (with-open-file (out test-file :direction :output :if-exists :supersede)
+           (write-string ,code out))
+         (let ((violations (mallet/engine:lint-file test-file :config config)))
+           ,@body)))))
 
 (deftest unused-variables-suppression
   (testing "Outer scope suppression propagates to nested LET"
