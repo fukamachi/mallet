@@ -19,6 +19,13 @@ MALLET_LEGACY_TEST_IMAGE="$old" sbcl --noinform --non-interactive --load .qlot/s
     --eval '(uiop:dump-image (uiop:getenv "MALLET_LEGACY_TEST_IMAGE") :executable t)' >/dev/null
 new="$root/scripts/core-cli.sh"
 
+# Quicklisp prints this warning when a runner loads the new command; the old
+# image is dumped and never loads it, so leave it out of the comparison.
+strip_quicklisp_warning() {
+    sed '/^WARNING:$/{N;/redefining QL-DIST:/d;}' "$1" >"$1.stripped"
+    command mv "$1.stripped" "$1"
+}
+
 compare() {
     old_status=0
     new_status=0
@@ -29,6 +36,7 @@ compare() {
         echo "Different statuses ($old_status and $new_status) for $*" >&2
         return 1
     fi
+    strip_quicklisp_warning "$work/new.err"
     diff -u "$work/old.out" "$work/new.out" || return 1
     diff -u "$work/old.err" "$work/new.err"
 }
@@ -97,6 +105,7 @@ check_init() (
     new_status=0
     "$new" --init "$@" >"$work/new.out" 2>"$work/new.err" || new_status=$?
     test "$status" -eq "$new_status"
+    strip_quicklisp_warning "$work/new.err"
     diff -u "$work/old.out" "$work/new.out"
     diff -u "$work/old.err" "$work/new.err"
     cmp "$work/old-config" .mallet.lisp
