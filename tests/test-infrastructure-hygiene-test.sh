@@ -68,6 +68,7 @@ assert_contains "tests/rules/coalton-base-test.lisp" "(not (eq (class-of coalton
 
 # Allow the helper's directory template and the init test's containment check and rebinding.
 if ! find "$SCRIPT_DIR" -type f -name '*.lisp' -exec perl -0777 -ne '
+    use feature qw(current_sub);
     my $temp = qr/\(\s*uiop::?temporary-directory\s*\)/i;
     if ($ARGV =~ m{/tests/docstring-test-utils\.lisp$}) {
         s/\(\s*merge-pathnames\s+\(\s*format\s+nil\s+"mallet-~A-XXXXXX"\s+prefix\s*\)\s+$temp\s*\)//i;
@@ -79,7 +80,7 @@ if ! find "$SCRIPT_DIR" -type f -name '*.lisp' -exec perl -0777 -ne '
         s/\(\s*setf\s+$definition\s+\(lambda\s*\(\)\s+base\s*\)\s*\)//i;
         s/\(\s*setf\s+$definition\s+original-temporary-directory\s*\)//i;
     }
-    my $lisp_data = qr/
+    my $lisp_tokens = qr/
         (?(DEFINE)
             (?<string> "(?:\\.|[^"\\])*" )
             (?<symbol> \|(?:\\.|[^|\\])*\| )
@@ -88,12 +89,36 @@ if ! find "$SCRIPT_DIR" -type f -name '*.lisp' -exec perl -0777 -ne '
             (?<list> \( (?: (?&list) | (?&string) | (?&symbol) | (?&comment) |
                             (?&character) | \\. | (?!\#\\|\#\|)[^()";|\\] )* \) )
         )
-        (?<discard> (?<!\#)\x27(?:\s|(?&comment))*(?&list) |
-                    (?=\((?:\s|(?&comment))*(?:cl::?)?quote(?=\s|\())(?&list) |
-                    (?&string) | (?&symbol) | (?&character) )
-        | (?&comment)
     /isx;
-    s/$lisp_data/defined $+{discard} ? "0" : " "/ge;
+    my $lisp_data = qr/
+        $lisp_tokens
+        (?<quoted_list> (?<!\#)\x27(?:\s|(?&comment))*(?&list) |
+                        (?=\((?:\s|(?&comment))*(?:cl::?)?quote(?=\s|\())(?&list) )
+        | (?<literal> (?&string) | (?&symbol) | (?&character) )
+        | (?&comment)
+    /ix;
+    my $read_eval = qr/
+        $lisp_tokens
+        (?&string) | (?&symbol) | (?&character) | (?&comment)
+        | \#\d*\.(?:\s|(?&comment))*(?<expression>(?&list))
+    /x;
+    my $mask_data = sub {
+        my ($source) = @_;
+        $source =~ s{$lisp_data}{
+            if (defined $+{quoted_list}) {
+                my $quoted = $+{quoted_list};
+                my @expressions;
+                while ($quoted =~ /$read_eval/g) {
+                    push @expressions, $+{expression} if defined $+{expression};
+                }
+                join " ", "0", map { __SUB__->($_) } @expressions;
+            } else {
+                defined $+{literal} ? "0" : " ";
+            }
+        }ge;
+        return $source;
+    };
+    $_ = $mask_data->($_);
     my $file_calls = () = /\(\s*uiop::?with-temporary-file\b/ig;
     my $allowed_file_calls = $ARGV =~ m{/tests/config-test\.lisp$}
         && /\(uiop:with-temporary-file\s+\(:directory\s+,directory\b/ ? 1 : 0;
