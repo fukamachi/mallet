@@ -66,18 +66,19 @@ assert_contains "tests/rules/coalton-base-test.lisp" "non-coalton-form-aware-tes
 assert_contains "tests/rules/coalton-base-test.lisp" "(not (eq (class-of coalton-rule) (class-of non-coalton-rule)))" \
     "coalton-base tests must assert the throwaway rule classes are distinct"
 
-# The helper derives its base from UIOP. The init test also checks that base.
-# All other fixtures must go through the shared directory or file helper.
+# Allow only the helper's directory template and the init test's containment check.
 if ! find "$SCRIPT_DIR" -type f -name '*.lisp' -exec perl -0777 -ne '
-    my $directory_calls = () = /\(\s*uiop::?temporary-directory\s*\)/ig;
+    my $temp = qr/\(\s*uiop::?temporary-directory\s*\)/i;
+    if ($ARGV =~ m{/tests/docstring-test-utils\.lisp$}) {
+        s/\(\s*merge-pathnames\s+\(\s*format\s+nil\s+"mallet-~A-XXXXXX"\s+prefix\s*\)\s+$temp\s*\)//i;
+    }
+    if ($ARGV =~ m{/tests/init-test\.lisp$}) {
+        s/\(\s*uiop:subpathp\s+dir\s+$temp\s*\)//i;
+    }
     my $file_calls = () = /\(\s*uiop::?with-temporary-file\b/ig;
-    my $allowed_directory_calls = $ARGV =~ m{/tests/(?:docstring-test-utils|init-test)\.lisp$} ? 1 : 0;
     my $allowed_file_calls = $ARGV =~ m{/tests/config-test\.lisp$}
         && /\(uiop:with-temporary-file\s+\(:directory\s+,directory\b/ ? 1 : 0;
-    my $direct_merge = /\(\s*(?:(?:cl|common-lisp)::?)?merge-pathnames\s+(?:\#p)?"[^"]*"
-                         \s+\(\s*uiop::?temporary-directory\s*\)/ix;
-    if ($direct_merge || $directory_calls > $allowed_directory_calls
-        || $file_calls > $allowed_file_calls) {
+    if (/$temp/ || $file_calls > $allowed_file_calls) {
         print STDERR "$ARGV bypasses the per-test fixture directory\n";
         $failed = 1;
     }
@@ -85,5 +86,16 @@ if ! find "$SCRIPT_DIR" -type f -name '*.lisp' -exec perl -0777 -ne '
 ' {} +; then
     fail "Lisp fixtures must use a per-test directory"
 fi
+
+probe=$(mktemp -d "${TMPDIR:-/tmp}/mallet-hygiene-XXXXXX")
+trap 'find "$probe" -depth -delete' EXIT
+mkdir "$probe/.git" "$probe/tmp"
+(
+    cd "$PROJECT_DIR"
+    TMPDIR="$probe/tmp" qlot exec sbcl --noinform --non-interactive \
+        --eval "(when (find-package '#:qlot/local-init/setup) (setf (symbol-value (find-symbol \"*PROJECT-ROOT*\" '#:qlot/local-init/setup)) (uiop:getcwd)))" \
+        --eval '(asdf:load-system :mallet/tests)' \
+        --eval '(unless (rove:run-suite :mallet/tests/docstring-test-utils) (uiop:quit 1))'
+)
 
 echo "PASS: test infrastructure hygiene checks"
