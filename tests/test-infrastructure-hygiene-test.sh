@@ -95,15 +95,15 @@ if ! find "$SCRIPT_DIR" -type f -name '*.lisp' -exec perl -0777 -ne '
         $lisp_tokens
         (?<quoted_list> (?<!\#)\x27(?:\s|(?&comment))*(?&list) |
                         (?=\((?:\s|(?&comment))*(?:cl::?)?quote(?=\s|\())(?&list) )
-        | (?<macro_form>
+        | (?<code_form>
               (?=\((?:\s|(?&comment))*(?:cl::?)?
-                  (?:defmacro|macrolet|define-compiler-macro|define-symbol-macro|symbol-macrolet)
+                  (?:eval|defmacro|macrolet|define-compiler-macro|define-symbol-macro|symbol-macrolet)
                   (?=\s|\())
               (?&list)
           )
         | $lisp_literals
     /ix;
-    my $macro_data = qr/$lisp_tokens$lisp_literals/x;
+    my $literal_data = qr/$lisp_tokens$lisp_literals/x;
     my $evaluated_forms = qr/
         $lisp_tokens
         (?&string) | (?&symbol) | (?&character) | (?&comment) | \\.
@@ -111,10 +111,10 @@ if ! find "$SCRIPT_DIR" -type f -name '*.lisp' -exec perl -0777 -ne '
     /x;
     my $mask_data = sub {
         my ($source, $scan_quoted_lists) = @_;
-        my $data = $scan_quoted_lists ? $macro_data : $lisp_data;
+        my $data = $scan_quoted_lists ? $literal_data : $lisp_data;
         $source =~ s{$data}{
-            if (defined $+{macro_form}) {
-                __SUB__->($+{macro_form}, 1);
+            if (defined $+{code_form}) {
+                __SUB__->($+{code_form}, 1);
             } elsif (defined $+{quoted_list}) {
                 my $quoted = $+{quoted_list};
                 my @expressions;
