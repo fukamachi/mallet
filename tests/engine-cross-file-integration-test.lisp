@@ -12,11 +12,7 @@
 ;;; Helpers
 
 (defun make-temp-dir ()
-  "Create a temporary directory for test files."
-  (let ((path (merge-pathnames (format nil "mallet-crossfile-test-~A/" (random 1000000))
-                               (uiop:temporary-directory))))
-    (ensure-directories-exist path)
-    path))
+  (uiop:symbol-call :mallet/tests/docstring-test-utils :make-temp-dir "cross-file"))
 
 (defun write-temp-file (dir name content)
   "Write CONTENT to a file NAME under DIR, returning the pathname."
@@ -41,8 +37,6 @@
     (let ((dir (make-temp-dir)))
       (unwind-protect
            (progn
-             ;; Project root marker so find-project-root-for-file stays in the temp dir
-             (ensure-directories-exist (merge-pathnames ".git/" dir))
              (write-temp-file dir "package.lisp"
                               "(defpackage #:my-project/tests
   (:use #:cl #:rove))")
@@ -65,7 +59,6 @@
     (let ((dir (make-temp-dir)))
       (unwind-protect
            (progn
-             (ensure-directories-exist (merge-pathnames ".git/" dir))
              (write-temp-file dir "package.lisp"
                               "(defpackage #:my-project/impl
   (:use #:cl))")

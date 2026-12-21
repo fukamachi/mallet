@@ -323,32 +323,33 @@
 (deftest feature-flag-reading
   (testing "#+mallet feature flag works with *features*"
     ;; Create test file with #+mallet declarations
-    (let ((file (merge-pathnames "test-mallet-feature.lisp" (uiop:temporary-directory)))
-          (content "#+mallet
+    (mallet/tests/config:with-fixture-directory (dir "suppression")
+      (let ((file (merge-pathnames "test-mallet-feature.lisp" dir))
+            (content "#+mallet
 (declaim (mallet:suppress-next line-length))
 
 (defun foo () \"test\")"))
-      ;; Write test file
-      (with-open-file (out file :direction :output :if-exists :supersede)
-        (write-string content out))
+        ;; Write test file
+        (with-open-file (out file :direction :output :if-exists :supersede)
+          (write-string content out))
 
-      ;; Test 1: Without :mallet in *features*
-      (with-open-file (in file)
-        (let ((forms (loop for form = (read in nil :eof)
-                           until (eq form :eof)
-                           collect form)))
-          ;; Should only see the defun, not the declaim
-          (ok (= (length forms) 1))
-          (ok (eq (first (first forms)) 'defun))))
-
-      ;; Test 2: With :mallet in *features* and stub package
-      (suppression:ensure-mallet-package-exists)
-      (let ((*features* (cons :mallet *features*)))
+        ;; Test 1: Without :mallet in *features*
         (with-open-file (in file)
           (let ((forms (loop for form = (read in nil :eof)
                              until (eq form :eof)
                              collect form)))
-            ;; Should see both declaim and defun
-            (ok (= (length forms) 2))
-            (ok (eq (first (first forms)) 'declaim))
-            (ok (eq (first (second forms)) 'defun))))))))
+            ;; Should only see the defun, not the declaim
+            (ok (= (length forms) 1))
+            (ok (eq (first (first forms)) 'defun))))
+
+        ;; Test 2: With :mallet in *features* and stub package
+        (suppression:ensure-mallet-package-exists)
+        (let ((*features* (cons :mallet *features*)))
+          (with-open-file (in file)
+            (let ((forms (loop for form = (read in nil :eof)
+                               until (eq form :eof)
+                               collect form)))
+              ;; Should see both declaim and defun
+              (ok (= (length forms) 2))
+              (ok (eq (first (first forms)) 'declaim))
+              (ok (eq (first (second forms)) 'defun)))))))))

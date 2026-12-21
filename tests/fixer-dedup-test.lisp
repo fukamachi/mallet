@@ -21,11 +21,6 @@
                        :line-number line
                        :replacement-content new-content)))
 
-(defun delete-file-if-present (path)
-  (handler-case
-      (delete-file path)
-    (file-error () nil)))
-
 ;;; === AC1 + AC3: All :replace-line fixes on distinct lines are applied ===
 ;;;
 ;;; Regression for fix-key omitting line-number: every :replace-line fix
@@ -34,8 +29,9 @@
 
 (deftest replace-line-dedup-all-fixes-applied-test
   (testing "All :replace-line fixes on distinct lines are applied"
-    (let ((test-file (merge-pathnames "mallet-dedup-all-lines-test.lisp"
-                                      (uiop:temporary-directory))))
+    (let* ((dir (uiop:symbol-call :mallet/tests/docstring-test-utils
+                                 :make-temp-dir "fixer-dedup"))
+           (test-file (merge-pathnames "mallet-dedup-all-lines-test.lisp" dir)))
       (unwind-protect
           (progn
             (with-open-file (s test-file :direction :output
@@ -54,14 +50,15 @@
                   "Line 2: trailing whitespace removed")
               (ok (string= (nth 2 lines) "(defun f3 () nil)")
                   "Line 3: trailing whitespace removed")))
-        (delete-file-if-present test-file)))))
+        (uiop:symbol-call :mallet/tests/docstring-test-utils :cleanup-temp-dir dir)))))
 
 ;;; === AC2: Only targeted lines are modified; untargeted lines unchanged ===
 
 (deftest replace-line-dedup-selective-fix-test
   (testing "Targeted lines 1 and 5 are fixed; lines 2-4 are byte-identical to original"
-    (let* ((test-file (merge-pathnames "mallet-dedup-selective-test.lisp"
-                                       (uiop:temporary-directory)))
+    (let* ((dir (uiop:symbol-call :mallet/tests/docstring-test-utils
+                                 :make-temp-dir "fixer-dedup"))
+           (test-file (merge-pathnames "mallet-dedup-selective-test.lisp" dir))
            (line2 "(defun f2 () nil)")
            (line3 "(defun f3 () nil)")
            (line4 "(defun f4 () nil)"))
@@ -86,7 +83,7 @@
               (ok (string= (nth 1 lines) line2) "Line 2: unchanged")
               (ok (string= (nth 2 lines) line3) "Line 3: unchanged")
               (ok (string= (nth 3 lines) line4) "Line 4: unchanged")))
-        (delete-file-if-present test-file)))))
+        (uiop:symbol-call :mallet/tests/docstring-test-utils :cleanup-temp-dir dir)))))
 
 ;;; === AC4: True duplicates (same line + type + replacement) are applied once ===
 ;;;
@@ -96,8 +93,9 @@
 
 (deftest replace-line-true-duplicate-dedup-test
   (testing "Two identical :replace-line fixes on the same line are applied exactly once"
-    (let ((test-file (merge-pathnames "mallet-dedup-duplicate-test.lisp"
-                                      (uiop:temporary-directory))))
+    (let* ((dir (uiop:symbol-call :mallet/tests/docstring-test-utils
+                                 :make-temp-dir "fixer-dedup"))
+           (test-file (merge-pathnames "mallet-dedup-duplicate-test.lisp" dir)))
       (unwind-protect
           (progn
             (with-open-file (s test-file :direction :output
@@ -114,4 +112,4 @@
               ;; The untargeted line must be intact.
               (ok (string= (nth 1 lines) "second line")
                   "Line 2: untouched by deduped fix")))
-        (delete-file-if-present test-file)))))
+        (uiop:symbol-call :mallet/tests/docstring-test-utils :cleanup-temp-dir dir)))))

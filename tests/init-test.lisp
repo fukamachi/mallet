@@ -8,19 +8,7 @@
 ;;; Helpers
 
 (defun make-test-dir ()
-  "Create a unique temporary directory and return its pathname."
-  (let* ((name (format nil "mallet-init-test-~A" (random 1000000)))
-         (tmp (uiop:temporary-directory))
-         (dir (uiop:ensure-directory-pathname
-               (merge-pathnames name
-                                (uiop:ensure-directory-pathname tmp)))))
-    (ensure-directories-exist dir)
-    ;; Anchor project-root detection at this temp dir. Without a marker,
-    ;; find-project-root walks up past TMPDIR and may latch onto a stray
-    ;; marker in /tmp (e.g. /tmp/.git), writing the config outside the temp
-    ;; dir and leaking it past cleanup.
-    (ensure-directories-exist (merge-pathnames ".git/" dir))
-    dir))
+  (uiop:symbol-call :mallet/tests/docstring-test-utils :make-temp-dir "init"))
 
 (defun cleanup-dir (dir)
   (uiop:delete-directory-tree dir :validate t :if-does-not-exist :ignore))
@@ -51,11 +39,7 @@
         (cleanup-dir dir))))
   (testing "make-test-dir derives its base from uiop:temporary-directory"
     (let ((original-temporary-directory (symbol-function 'uiop:temporary-directory))
-          (base (uiop:ensure-directory-pathname
-                 (merge-pathnames
-                  (format nil ".cache/mallet-init-temp-base-probe-~A/"
-                          (random 1000000))
-                  (uiop:getcwd))))
+          (base (make-test-dir))
           dir)
       (unwind-protect
            (progn

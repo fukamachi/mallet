@@ -115,10 +115,10 @@ keep me
 
 (deftest apply-fixes-ordering-test
   (testing "Multiple fixes applied bottom-to-top"
-    (uiop:with-temporary-file (:pathname temp-file
-                               :type "lisp"
-                               :prefix "mallet-fixer-ordering"
-                               :keep t)
+    (mallet/tests/config:with-fixture-file (:pathname temp-file
+                                            :type "lisp"
+                                            :prefix "mallet-fixer-ordering"
+                                            :keep t)
       (unwind-protect
            (progn
              (with-open-file (out temp-file
@@ -166,11 +166,10 @@ line 3 fixed
 
 (deftest apply-fixes-with-unfixable-test
   (testing "Separates fixable and unfixable violations"
-    (uiop:with-temporary-file (:stream out
-                               :pathname temp-file
-                               :directory (uiop:temporary-directory)
-                               :prefix "mallet-fixer-unfixable-"
-                               :type "lisp")
+    (mallet/tests/config:with-fixture-file (:stream out
+                                            :pathname temp-file
+                                            :prefix "mallet-fixer-unfixable-"
+                                            :type "lisp")
       (write-string "line 1
 line 2
 " out)
