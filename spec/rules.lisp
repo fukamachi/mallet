@@ -654,10 +654,11 @@
                          (multiple-value-list (preset:find-built-in-rules alias))))))))))
   (ok (equal '(nil nil) (multiple-value-list (preset:find-built-in-rules :no-such-rule)))))
 
+;; mallet:suppress :runtime-intern -- The legacy registry takes rule names as keywords.
 (defun check-rule-parity (name file options)
   (let* ((rules (preset:find-built-in-rules name))
-         (config (mallet:make-config
-                  :rules (list (apply #'mallet:make-rule
+         (config (mallet/legacy:make-config
+                  :rules (list (apply #'mallet/legacy:make-rule
                                       (intern (string-upcase name) :keyword) options))))
          (expected (corpus-diff::old-diagnostics file config))
          (actual (corpus-diff::new-diagnostics

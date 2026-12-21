@@ -576,6 +576,7 @@ suggesting code may be over-commented or poorly expressed."))
                                  nil
                                  (parser:form-position-map form)))))
 
+;; mallet:suppress :error-without-custom-condition -- Preserve the legacy metric option validation condition.
 (defmethod base:check-form-recursive ((rule comment-ratio-rule) expr file line column
                                       &optional function-name position-map)
   (declare (ignore function-name))

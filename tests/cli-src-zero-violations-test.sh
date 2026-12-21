@@ -69,7 +69,6 @@ check_core_source() {
     fi
 }
 
-# make test sets MALLET_TEST_CORE to an image of the old command.
 if [ "$CLI" -ef "$PROJECT_DIR/scripts/core-cli.sh" ]; then
     run_test "core lint on src/ allows only the approved sites"
     check_core_source

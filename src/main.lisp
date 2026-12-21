@@ -1,4 +1,4 @@
-(defpackage #:mallet
+(defpackage #:mallet/legacy
   (:use #:cl
         #:mallet/violation
         #:mallet/parser
@@ -11,6 +11,7 @@
    (#:init #:mallet/init)
    (#:errors #:mallet/errors)
    (#:utils #:mallet/utils))
+  (:import-from #:mallet/utils #:*debug-mode*)
   (:export #:main
            #:lint-file
            #:lint-files
@@ -64,12 +65,7 @@
            #:expand-file-args
            #:parse-args
            #:print-list-rules))
-(in-package #:mallet)
-
-;;; Special variables
-
-(defvar *debug-mode* nil
-  "When T, enable detailed diagnostic output.")
+(in-package #:mallet/legacy)
 
 (defparameter *version*
   #.(asdf:component-version (asdf:find-system :mallet))
@@ -147,10 +143,13 @@ PATH."
 
 ;;; CLI parsing helpers for rule options
 
+;; mallet:suppress :runtime-intern -- Option and rule names from arguments are represented as keywords.
 (defun parse-option-value (val-str)
-  "Parse option value: number, keyword, or string."
+  "Parse an option value as a Boolean, integer, keyword, or string."
   (check-type val-str string)
   (cond
+    ((string-equal val-str "t") t)
+    ((string-equal val-str "nil") nil)
     ;; Try parsing as integer
     ((and (plusp (length val-str))
           (every #'digit-char-p val-str))
@@ -162,6 +161,7 @@ PATH."
     ;; Otherwise keep as string
     (t val-str)))
 
+;; mallet:suppress :runtime-intern -- Option and rule names from arguments are represented as keywords.
 (defun parse-rule-options (options-str)
   "Parse 'max=15,variant=modified' into plist (:max 15 :variant :modified)."
   (check-type options-str string)
@@ -178,6 +178,7 @@ PATH."
           (setf result (list* val key result)))))
     (nreverse result)))
 
+;; mallet:suppress :runtime-intern -- Option and rule names from arguments are represented as keywords.
 (defun parse-rule-name (name-str)
   "Parse rule name string to keyword. Validates it exists.
 Resolves deprecated rule name aliases to their canonical names."
@@ -282,6 +283,7 @@ Returns (rule-name . options-plist)."
       (error 'errors:missing-option-value :option "--config"))
     (values path args)))
 
+;; mallet:suppress :runtime-intern -- Option and rule names from arguments are represented as keywords.
 (defun handle-preset-option (args)
   "Handle --preset option. Returns (values preset remaining-args)."
   (let ((preset-name (pop args)))

@@ -287,14 +287,13 @@
     (let* ((dir (make-test-dir))
            (config-path (merge-pathnames ".mallet.lisp" dir)))
       (unwind-protect
-           (progn
-             (let ((f (write-lisp-file dir "test.lisp" "(defun foo () t)")))
-               (with-open-file (out config-path :direction :output :if-exists :supersede)
-                 (write-string "(:mallet-config (:extends :default))" out))
-               (ok (signals (init:run-init (list (namestring dir)) (list f)
-                                 :preset :default :force nil)
-                       'error)
-                   "Signals error when config already exists")))
+           (let ((f (write-lisp-file dir "test.lisp" "(defun foo () t)")))
+             (with-open-file (out config-path :direction :output :if-exists :supersede)
+               (write-string "(:mallet-config (:extends :default))" out))
+             (ok (signals (init:run-init (list (namestring dir)) (list f)
+                               :preset :default :force nil)
+                     'error)
+                 "Signals error when config already exists"))
         (cleanup-dir dir)))))
 
 (deftest run-init-force-overwrites
@@ -302,16 +301,15 @@
     (let* ((dir (make-test-dir))
            (config-path (merge-pathnames ".mallet.lisp" dir)))
       (unwind-protect
-           (progn
-             (let ((f (write-lisp-file dir "test.lisp"
-                                       "(defpackage #:test (:use #:cl))
+           (let ((f (write-lisp-file dir "test.lisp"
+                                     "(defpackage #:test (:use #:cl))
 (in-package #:test)
 ")))
-               (with-open-file (out config-path :direction :output :if-exists :supersede)
-                 (write-string "old content" out))
-               (init:run-init (list (namestring dir)) (list f)
-                              :preset :default :force t)
-               (let ((content (uiop:read-file-string config-path)))
-                 (ok (search "(:extends :default)" content)
-                     "Config was overwritten with correct content"))))
+             (with-open-file (out config-path :direction :output :if-exists :supersede)
+               (write-string "old content" out))
+             (init:run-init (list (namestring dir)) (list f)
+                            :preset :default :force t)
+             (let ((content (uiop:read-file-string config-path)))
+               (ok (search "(:extends :default)" content)
+                   "Config was overwritten with correct content")))
         (cleanup-dir dir)))))

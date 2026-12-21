@@ -1,6 +1,6 @@
 (defpackage #:mallet/tests/cli-parsing
   (:use #:cl #:rove)
-  (:import-from #:mallet
+  (:import-from #:mallet/legacy
                 #:parse-option-value
                 #:parse-rule-options
                 #:parse-rule-name
@@ -77,14 +77,14 @@
             'mallet/errors:unknown-rule))))
 
 (defun read-rule-slot-type-mismatch-without-sbcl ()
-  (let ((*package* (find-package '#:mallet))
+  (let ((*package* (find-package '#:mallet/legacy))
         (*features* (remove :sbcl *features*)))
     (with-open-file (source (asdf:system-relative-pathname "mallet" "src/main.lisp"))
       (loop for form = (read source nil)
             while form
             when (and (consp form)
                       (eq (first form) 'defun)
-                      (eq (second form) 'mallet::rule-slot-type-mismatch))
+                      (eq (second form) 'mallet/legacy::rule-slot-type-mismatch))
               return form))))
 
 (deftest rule-slot-type-mismatch-without-sbcl
@@ -243,13 +243,13 @@ Returns truename so comparisons work on macOS where /tmp -> /private/tmp."
                             root
                             "legacy.cl"
                             (format nil "(defun legacy () nil)  ~%")))
-                  (config (mallet:make-config
-                           :rules (list (mallet:make-rule :trailing-whitespace)
-                                        (mallet:make-rule :asdf-component-strings))))
+                  (config (mallet/legacy:make-config
+                           :rules (list (mallet/legacy:make-rule :trailing-whitespace)
+                                        (mallet/legacy:make-rule :asdf-component-strings))))
                   (files (expand-file-args (list (namestring root))))
                   (paths (path-names files))
                   (violations (result-violations
-                               (mallet:lint-files files :config config))))
+                               (mallet/legacy:lint-files files :config config))))
              (ok (member (namestring lisp-file) paths :test #'string=)
                  "documented .lisp file is included in directory traversal")
              (ok (member (namestring asd-file) paths :test #'string=)
@@ -301,11 +301,11 @@ Returns truename so comparisons work on macOS where /tmp -> /private/tmp."
                               root
                               "main.lisp"
                               (format nil "(defpackage #:bad-system/main)~%(in-package #:bad-system/main)~%")))
-                  (config (mallet:make-config
-                           :rules (list (mallet:make-rule :asdf-component-strings))))
+                  (config (mallet/legacy:make-config
+                           :rules (list (mallet/legacy:make-rule :asdf-component-strings))))
                   (files (expand-file-args (list (namestring root))))
                   (violations (result-violations
-                               (mallet:lint-files files :config config))))
+                               (mallet/legacy:lint-files files :config config))))
              (ok (member (namestring lisp-file) (path-names files) :test #'string=)
                  "sibling .lisp file is included in directory traversal")
              (ok (some (lambda (violation)
@@ -328,11 +328,11 @@ Returns truename so comparisons work on macOS where /tmp -> /private/tmp."
                               root
                               "main.lisp"
                               (format nil "(defun bad () nil)  ~%")))
-                  (config (mallet:make-config
-                           :rules (list (mallet:make-rule :trailing-whitespace))))
+                  (config (mallet/legacy:make-config
+                           :rules (list (mallet/legacy:make-rule :trailing-whitespace))))
                   (files (expand-file-args (list (namestring root))))
                   (violations (result-violations
-                               (mallet:lint-files files :config config))))
+                               (mallet/legacy:lint-files files :config config))))
              (ok (member (namestring asd-file) (path-names files) :test #'string=)
                  "sibling .asd file is included in the mixed directory traversal")
              (ok (some (lambda (violation)

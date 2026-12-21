@@ -55,6 +55,7 @@
       (sb-thread:terminate-thread thread))
     (values done-p result-values captured-condition)))
 
+;; mallet:suppress :no-ignore-errors -- The unreadable-file test accepts the original path when TRUENAME fails.
 (defun canonical-namestrings (path)
   "Return the namestrings PATH may appear as in results.
 Includes the truename form because EXPAND-FILE-ARGS resolves directory

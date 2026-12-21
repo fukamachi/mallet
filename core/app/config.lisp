@@ -4,7 +4,7 @@
                     (#:registry #:mallet/core/rules/preset)
                     (#:rule #:mallet/core/rule/rule))
   (:export #:config-error #:config-error-reason #:config-error-item #:load-config #:discover-config
-           #:get-rules-for-file #:file-ignored-p #:resolve-config))
+           #:get-rules-for-file #:file-ignored-p #:resolve-config #:parse-config))
 (in-package #:mallet/core/app/config)
 
 (define-condition config-error (simple-error)

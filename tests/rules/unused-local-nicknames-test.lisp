@@ -168,6 +168,7 @@
     (let ((rule (make-instance 'rules:unused-local-nicknames-rule)))
       (ok (eq (rules:rule-severity rule) :warning)))))
 
+;; mallet:suppress :error-without-custom-condition -- Abort fixture setup on an unexpected fix type.
 (deftest unused-local-nicknames-autofix
   (testing "Auto-fix makes minimal changes - deletes only the unused line"
     (with-test-file (tmpfile "(defpackage #:test-package

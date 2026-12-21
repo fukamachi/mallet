@@ -93,22 +93,22 @@
   (let* ((mallet/parser:*report-recovered-parse-errors*
            (not (every (lambda (rule) (eq :text (mallet/rules:rule-type rule)))
                        (mallet/config:config-rules config))))
-         (violations (mallet:lint-file file :config config))
+         (violations (mallet/legacy:lint-file file :config config))
          (failure (find-if (lambda (violation)
-                             (member (mallet:violation-rule violation)
+                             (member (mallet/violation:violation-rule violation)
                                      '(:parse-error :file-read-error)))
                            violations)))
     (when failure
-      (error (if (eq (mallet:violation-rule failure) :parse-error)
+      (error (if (eq (mallet/violation:violation-rule failure) :parse-error)
                  'old-parse-failure
                  'old-lint-failure)
-             :message (mallet:violation-message failure)))
+             :message (mallet/violation:violation-message failure)))
     (loop for violation in violations
-          collect (diagnostic (mallet:violation-line violation)
-                              (mallet:violation-column violation)
-                              (string-downcase (mallet:violation-rule violation))
-                              (mallet:violation-severity violation)
-                              (mallet:violation-message violation)))))
+          collect (diagnostic (mallet/violation:violation-line violation)
+                              (mallet/violation:violation-column violation)
+                              (string-downcase (mallet/violation:violation-rule violation))
+                              (mallet/violation:violation-severity violation)
+                              (mallet/violation:violation-message violation)))))
 
 (defun new-diagnostics (text path rules)
   (let ((source (source:make-source text)))
@@ -312,6 +312,7 @@
       (format t "stale ~A~%" entry)
       (setf (totals-passed totals) nil))))
 
+;; mallet:suppress :runtime-intern -- The legacy registry takes rule names as keywords.
 (defun compare-corpus (list-file root accepted-file directory rule-names rules
                        &key (old-engine #'old-diagnostics) (new-engine #'new-diagnostics))
   (check-type list-file pathname)
@@ -322,9 +323,9 @@
   (check-type rules list)
   (check-type old-engine function)
   (check-type new-engine function)
-  (let ((config (mallet:make-config
+  (let ((config (mallet/legacy:make-config
                  :rules (loop for name in rule-names
-                              collect (mallet:make-rule
+                              collect (mallet/legacy:make-rule
                                        (intern (string-upcase name) :keyword))))))
     (multiple-value-bind (accepted valid) (read-accepted accepted-file rule-names)
       (let ((totals (make-totals :passed valid))

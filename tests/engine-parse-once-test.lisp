@@ -30,7 +30,7 @@
 " body))
 
 (defun lint-with-preset (file preset)
-  (mallet:lint-file file :config (config:get-built-in-config preset)))
+  (mallet/legacy:lint-file file :config (config:get-built-in-config preset)))
 
 (defun find-rule-violation (name violations)
   (find name violations :key #'violation:violation-rule))

@@ -801,6 +801,7 @@ Set PROJECT-INDEX to T to query project facts from WHEN."
                (data-keyword (first (node:node-children clause)) *data-clause-keys*))))
     (or key (invalid-rule "Unknown rule clause ~A" (node:node-text clause)))))
 
+;; mallet:suppress :runtime-intern -- Rule definitions create symbols from names in the rule source.
 (defun data-option-symbol (node)
   (let ((name (node:node-name node)))
     (case (node:node-marker node)

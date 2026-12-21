@@ -196,6 +196,7 @@
 ;;; The io-error-p assertion below checks the 4th return value that
 ;;; process-fix-mode must return so main can select exit 2 instead of exit 1.
 
+;; mallet:suppress :no-ignore-errors -- Best-effort fixture cleanup must leave the test outcome intact.
 (deftest fixer-write-error-exits-nonzero-test
   (testing "Write failure causes process-fix-mode to return non-zero exit indication"
     (let* ((dir (uiop:symbol-call :mallet/tests/docstring-test-utils
@@ -223,7 +224,7 @@
             (with-output-to-string (*standard-output*)
               (handler-case
                   (multiple-value-bind (has-errors has-warnings has-any io-error)
-                      (mallet::process-fix-mode violations :fix :text)
+                      (mallet/legacy::process-fix-mode violations :fix :text)
                     (declare (ignore has-any))
                     ;; Default --fail-on is :warning: non-zero exit fires only
                     ;; when has-errors or has-warnings is true.  :info-severity
@@ -264,7 +265,7 @@
             (with-output-to-string (*standard-output*)
               (handler-case
                   (multiple-value-bind (has-errors has-warnings has-any io-error)
-                      (mallet::process-fix-mode violations :fix :text)
+                      (mallet/legacy::process-fix-mode violations :fix :text)
                     (declare (ignore has-errors has-warnings has-any))
                     (setf success-io-error-p io-error))
                 (error () (setf success-io-error-p :error)))))
@@ -339,11 +340,11 @@
                    ;; Run once — check sorted order.
                    (output1
                      (with-output-to-string (*standard-output*)
-                       (mallet::process-fix-mode violations :fix-dry-run :text)))
+                       (mallet/legacy::process-fix-mode violations :fix-dry-run :text)))
                    ;; Run again with the same violations — must be byte-identical.
                    (output2
                      (with-output-to-string (*standard-output*)
-                       (mallet::process-fix-mode violations :fix-dry-run :text))))
+                       (mallet/legacy::process-fix-mode violations :fix-dry-run :text))))
               ;; Collect positions of each filename in the first output.
               (let ((positions
                       (mapcar (lambda (p) (search (namestring p) output1)) files)))

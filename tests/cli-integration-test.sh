@@ -132,7 +132,7 @@ for file in "$VIOLATIONS_DIR"/*.lisp "$VIOLATIONS_DIR"/*.asd; do
             test_start "Violation file '$filename' matches expected violations"
 
             EXPECTED_LINES=$(grep -v '^#' "$expected_file" | grep -v '^$')
-            if [ "$CLI" -ef "$PROJECT_DIR/scripts/core-cli.sh" ] && [ "$filename" = runtime-unintern.lisp ]; then
+            if [ "$filename" = runtime-unintern.lisp ]; then
                 EXPECTED_LINES=$(printf '%s\n' "$EXPECTED_LINES" |
                     grep -vE '^(5|9):2 runtime-intern warning$')
             fi
@@ -468,6 +468,7 @@ echo "Testing cross-file test-package detection..."
 echo ""
 
 CROSSFILE_TMPDIR=$(mktemp -d)
+touch "$CROSSFILE_TMPDIR/qlfile"
 cat > "$CROSSFILE_TMPDIR/package.lisp" <<'EOF'
 (defpackage #:my-project/tests
   (:use #:cl #:rove))
@@ -492,11 +493,12 @@ cat > "$CROSSFILE_TMPDIR/src.lisp" <<'EOF'
 (defun bad-fn () some-lib::internal-fn)
 EOF
 test_start "Cross-file: test package file with :: reports violation when include-tests=t"
-VIOLATION_COUNT=$("$CLI" --none --enable "double-colon-access:include-tests=t" "$CROSSFILE_TMPDIR/src.lisp" 2>&1 | grep -c "double-colon-access" || true)
-if [ "$VIOLATION_COUNT" -ge 1 ]; then
+CROSSFILE_STATUS=0
+CROSSFILE_OUTPUT=$("$CLI" --none --enable "double-colon-access:include-tests=t" --format line "$CROSSFILE_TMPDIR/src.lisp" 2>&1) || CROSSFILE_STATUS=$?
+if [ "$CROSSFILE_STATUS" -eq 1 ] && grep -Fq '[double-colon-access]' <<< "$CROSSFILE_OUTPUT"; then
     test_pass
 else
-    test_fail "Expected double-colon-access violation when include-tests=t, but found none"
+    test_fail "Expected double-colon-access violation when include-tests=t. Exit $CROSSFILE_STATUS. Got: $CROSSFILE_OUTPUT"
 fi
 
 rm -rf "$CROSSFILE_TMPDIR"

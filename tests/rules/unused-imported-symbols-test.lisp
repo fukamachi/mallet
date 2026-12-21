@@ -161,6 +161,7 @@
     (let ((rule (make-instance 'rules:unused-imported-symbols-rule)))
       (ok (eq (rules:rule-severity rule) :warning)))))
 
+;; mallet:suppress :error-without-custom-condition -- Abort fixture setup on an unexpected fix type.
 (deftest unused-imported-symbols-autofix
   (testing "Auto-fix makes minimal changes - deletes only the unused symbol line"
     (with-test-file (tmpfile "(defpackage #:test-package

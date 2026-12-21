@@ -14,7 +14,7 @@
   (testing "mallet:lint-file actually returns violation objects for a file with known violations"
     (let ((file (%violation-fixture "closing-paren-on-own-line.lisp"))
           (config (mallet:make-config
-                   :rules (list (mallet:make-rule :closing-paren-on-own-line)))))
+                   :rules '(:closing-paren-on-own-line))))
       (let ((violations (mallet:lint-file file :config config)))
         (ok (< 0 (length violations))
             "mallet:lint-file must return at least one violation for closing-paren-on-own-line.lisp")
@@ -26,7 +26,7 @@
   (testing "mallet:lint-files actually returns an alist of (file . violations) for files with known violations"
     (let ((file (%violation-fixture "closing-paren-on-own-line.lisp"))
           (config (mallet:make-config
-                   :rules (list (mallet:make-rule :closing-paren-on-own-line)))))
+                   :rules '(:closing-paren-on-own-line))))
       (let ((result (mallet:lint-files (list file) :config config)))
         (ok (consp result)
             "mallet:lint-files must return a non-empty alist")

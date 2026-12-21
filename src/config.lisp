@@ -114,6 +114,7 @@ PATH-RULES, IGNORE patterns, and SET-SEVERITY-OVERRIDES (alist of (category . se
 
 ;;; Preset parsing and registry
 
+;; mallet:suppress :error-without-custom-condition -- Preserve the legacy config validation condition used by the CLI.
 (defun parse-preset-definition (sexp)
   "Parse a :mallet-preset s-expression into a preset-definition struct.
 Format: (:mallet-preset :name (:extends :parent) (:enable ...) (:disable ...))"
@@ -632,6 +633,7 @@ preset is resolved and returned."
 
 ;;; Built-in configs
 
+;; mallet:suppress :error-without-custom-condition -- Preserve the legacy config validation condition used by the CLI.
 (defun get-built-in-config (&optional (name *default-preset*))
   "Get a built-in configuration by NAME (:default, :strict, :all, or :none)."
   (check-type name keyword)
