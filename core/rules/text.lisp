@@ -85,36 +85,35 @@
     offsets))
 
 (defun closing-paren-on-own-line (rule tree path)
-  (let ((type (pathname-type (if (pathnamep path) path (uiop:parse-native-namestring path)))))
-    (when (or (null type) (string-equal type "lisp"))
-      (let ((source (rule:node-text tree))
-            (closing-parens (closing-paren-offsets tree))
-            (comments (remove :block (rule:tree-comments tree) :key #'rule:node-marker))
-            (previous-comment-p nil))
-        (line-diagnostics
-         source
-         (lambda (start end)
-           (let* ((first (position-if-not #'horizontal-space-p source :start start :end end))
-                  (last (when first
-                          (position-if-not #'horizontal-space-p source :start first :end end
-                                           :from-end t))))
-             (when first
-               (prog1
-                   (when (and (not previous-comment-p)
-                              (loop for offset from first to last
-                                    always (gethash offset closing-parens)))
-                     (rule:make-diagnostic
-                      :rule-name (rule:rule-name rule) :severity (rule:rule-severity rule)
-                      :start first :end (1+ first)
-                      :message "Closing parenthesis on its own line; move to end of previous expression"))
-                 (loop while (and comments (< (rule:node-start (first comments)) start))
-                       do (pop comments))
-                 (setf previous-comment-p
-                       (and comments (< (rule:node-start (first comments)) end))))))))))))
+  (declare (ignore path))
+  (let ((source (rule:node-text tree))
+        (closing-parens (closing-paren-offsets tree))
+        (comments (remove :block (rule:tree-comments tree) :key #'rule:node-marker))
+        (previous-comment-p nil))
+    (line-diagnostics
+     source
+     (lambda (start end)
+       (let* ((first (position-if-not #'horizontal-space-p source :start start :end end))
+              (last (when first
+                      (position-if-not #'horizontal-space-p source :start first :end end
+                                       :from-end t))))
+         (when first
+           (prog1
+               (when (and (not previous-comment-p)
+                          (loop for offset from first to last
+                                always (gethash offset closing-parens)))
+                 (rule:make-diagnostic
+                  :rule-name (rule:rule-name rule) :severity (rule:rule-severity rule)
+                  :start first :end (1+ first)
+                  :message "Closing parenthesis on its own line; move to end of previous expression"))
+             (loop while (and comments (< (rule:node-start (first comments)) start))
+                   do (pop comments))
+             (setf previous-comment-p
+                   (and comments (< (rule:node-start (first comments)) end))))))))))
 
 (defparameter *text-rules*
   (list (rule:make-tree-rule "closing-paren-on-own-line" :warning :format nil
-                             #'closing-paren-on-own-line)
+                             #'closing-paren-on-own-line :lisp-only t)
         (rule:make-text-rule "trailing-whitespace" :warning #'trailing-whitespace)
         (rule:make-text-rule "no-tabs" :warning #'no-tabs)
         (rule:make-text-rule "missing-final-newline" :warning #'missing-final-newline)

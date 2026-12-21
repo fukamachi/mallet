@@ -309,69 +309,39 @@
        (when binding (push node (binding-references binding)))))
    node))
 
-(defun active-feature-condition-p (condition)
-  (when (consp condition)
-    (destructuring-bind (operator &rest operands) condition
-      (case operator
-        (:feature
-         (destructuring-bind (package name) operands
-           (or (and (equal package "KEYWORD") (equal name "MALLET"))
-               (some (lambda (feature)
-                       (and (equal name (symbol-name feature))
-                            (let ((home (symbol-package feature)))
-                              (and home (equal package (package-name home))))))
-                     *features*))))
-        (:and (every #'active-feature-condition-p operands))
-        (:or (some #'active-feature-condition-p operands))
-        (:not (not (active-feature-condition-p (first operands))))))))
-
-(defun included-feature-operand (form)
-  (let* ((operand (second (node:node-children form)))
-         (outer (node:node-feature-condition form))
-         (condition (when operand (node:node-feature-condition operand)))
-         (guard (if outer (third condition) condition)))
-    (when (or (eq guard :invalid-feature-expression)
-              (and (consp guard)
-                   (or (char= #\+ (char (node:node-text form) 1))
-                       (active-feature-condition-p guard))))
-      operand)))
-
-(defun selected-form (form)
-  (if (and form (eq :feature (node:node-kind form)))
-      (selected-form (included-feature-operand form))
-      form))
-
 (defun syntax-elements (node)
-  (let ((elements (list-elements (selected-form node))))
+  (let ((elements (list-elements (region:selected-form node))))
     (if (find :feature elements :key #'node:node-kind)
         (loop for element in elements
-              for selected = (selected-form element)
+              for selected = (region:selected-form element)
               when selected collect selected)
         elements)))
 
 (defun form-elements (node)
-  (unless (conditional-head-p (selected-form node))
+  (unless (conditional-head-p (region:selected-form node))
     (syntax-elements node)))
 
 (defun macro-key (name)
   (when (variable-node-p name)
     (cons (resolve:symbol-prefix name) (node:node-name name))))
 
-(defun local-macro-binding (head resolver environment)
-  (when (variable-node-p head)
+(defun local-function-binding (head resolver environment)
+  (when (and (variable-node-p head) (not (eq :uninterned (node:node-marker head))))
     (let ((name (node:node-name head))
-          (prefix (resolve:symbol-prefix head)))
+          (prefix (resolve:symbol-prefix head))
+          (offset (node:node-start head)))
       (find-if (lambda (binding)
                  (when (function-binding-p binding)
-                   (let* ((definition (binding-node binding))
-                          (definition-prefix (resolve:symbol-prefix definition)))
+                   (let ((definition (binding-node binding)))
                      (and (equal name (node:node-name definition))
-                          (or (equal prefix definition-prefix)
-                              (and prefix (eq :yes (resolve:names-symbol-p
-                                                    resolver definition (list prefix) name)))
-                              (and definition-prefix (eq :yes (resolve:names-symbol-p
-                                                               resolver head (list definition-prefix)
-                                                               name))))))))
+                          (not (eq :uninterned (node:node-marker definition)))
+                          (or (equal prefix (resolve:symbol-prefix definition))
+                              (let ((package (resolve:operator-package resolver head offset nil)))
+                                (and package
+                                     (equal package
+                                            (resolve:operator-package resolver definition
+                                                                      (node:node-start definition)
+                                                                      nil)))))))))
                environment))))
 
 (defun macro-key-pattern (argument parameters)
@@ -508,7 +478,7 @@
                  (let ((children (node:node-children form)))
                    (case (node:node-kind form)
                      (:feature
-                      (let ((operand (included-feature-operand form)))
+                      (let ((operand (region:included-feature-operand form)))
                         (when operand (walk-template operand env depth))))
                      (:read-eval (note-symbols form env))
                      (:backquote
@@ -531,7 +501,7 @@
                (when (and form (not (conditional-head-p form)))
                  (case (node:node-kind form)
                    (:read-eval (note-symbols form env))
-                   (:feature (note-read-evals (included-feature-operand form) env))
+                   (:feature (note-read-evals (region:included-feature-operand form) env))
                    (t (dolist (child (node:node-children form))
                         (note-read-evals child env))))))
              (note-conditional-macro-uses (form env)
@@ -549,7 +519,8 @@
                    (cond
                      ((eq (node:node-kind form) :read-eval)
                       (when (eq dialect :common-lisp) (note-symbols form env)))
-                     ((conditional-head-p form) (note-conditional-macro-uses form env))
+                     ((and (not (eq dialect :coalton)) (conditional-head-p form))
+                      (note-conditional-macro-uses form env))
                      ((eq class :data)
                       (when (eq dialect :common-lisp)
                         (let ((parts (form-elements form)))
@@ -558,7 +529,7 @@
                              (walk-declarations (rest parts) env))
                             (t (note-read-evals form env))))))
                      ((eq dialect :coalton)
-                      (walk-forms (node:node-children form) nil))
+                      (walk-coalton form env))
                      (t
                       (case (node:node-kind form)
                         (:symbol (note-reference form env))
@@ -566,20 +537,38 @@
                         (:backquote (walk-template form env 0))
                         ((:quote :vector :dispatch) (note-read-evals form env))
                         (:feature
-                         (walk (included-feature-operand form) env unknown))
+                         (walk (region:included-feature-operand form) env unknown))
                         (:function (walk-function (first (node:node-children form)) env))
-                        (:opaque (note-interpolation-references form env))
+                        (:opaque (walk-interpolation form env))
                         (:root (walk-forms (node:node-children form) env unknown))))))))
+             (walk-coalton (form env)
+               (if (eq :feature (node:node-kind form))
+                   (walk (region:included-feature-operand form) env nil)
+                   (let ((parts (syntax-elements form)))
+                     (if (region:lisp-head-p resolver (first parts))
+                         (walk-forms (cdddr parts)
+                                     (bind-vars (syntax-elements (third parts)) :coalton-input env))
+                         (walk-forms (node:node-children form) env)))))
+             (walk-interpolation (form env)
+               (note-interpolation-references form env)
+               (node:map-interpolation-forms
+                (lambda (delimiter start end forms)
+                  (declare (ignore delimiter start end))
+                  (walk-forms forms (remove-if-not #'function-binding-p env)))
+                form))
              (walk-declarations (clauses env)
                (note-declarations resolver clauses env)
                (dolist (clause clauses) (note-read-evals clause env)))
+             (note-function-reference (operand env)
+               (let ((binding (local-function-binding operand resolver env)))
+                 (when binding (push operand (binding-references binding)))))
              (walk-function (operand env)
                (when (and operand (member (node:node-kind operand) '(:list :function)))
                  (walk operand env nil))
-               (note-reference operand env t)
+               (note-function-reference operand env)
                (note-reference operand env))
              (walk-let (form args env attributes operator)
-               (let* ((binding-list (selected-form (first args)))
+               (let* ((binding-list (region:selected-form (first args)))
                       (specs (syntax-elements binding-list))
                       (do-p (member :do attributes))
                       (sequential (member :sequential attributes))
@@ -621,7 +610,7 @@
                       (mode :required)
                       (inner (bind-vars (list environment-param) parameter-kind env))
                       (regular nil))
-                 (when parameters (setf (gethash (selected-form params) binding-lists) t))
+                 (when parameters (setf (gethash (region:selected-form params) binding-lists) t))
                  (loop while parameters
                        for param = (pop parameters)
                        for name = (node:node-name param)
@@ -756,7 +745,7 @@
                       (macro-p (equal operator "MACROLET"))
                       (labels-p (equal operator "LABELS"))
                       (inner (bind-vars names (if macro-p :local-macro :local-function) env)))
-                 (when definitions (setf (gethash (selected-form (first args)) binding-lists) t))
+                 (when definitions (setf (gethash (region:selected-form (first args)) binding-lists) t))
                  (loop for definition in definitions
                        for name in names
                        for binding = (gethash name table)
@@ -843,13 +832,13 @@
                       (args (rest children))
                       (operator (cl-operator resolver head))
                       (shape (cdr (assoc operator *binding-shapes* :test #'equal)))
-                      (local (unless operator (local-macro-binding head resolver env)))
+                      (local (unless operator (local-function-binding head resolver env)))
                       (macro-definition
                         (unless operator
                           (if local
                               (binding-macro-definition local)
                               (gethash (macro-key head) macro-definitions)))))
-                 (note-reference head env t)
+                 (note-function-reference head env)
                  (unless local
                    (dolist (template (rest macro-definition))
                      (note-symbols template env form)))
@@ -883,7 +872,7 @@
                       (:function (walk-function (first args) env))
                       (:function-call
                        (let ((designator (first args)))
-                         (note-reference
+                         (note-function-reference
                           (case (and designator (node:node-kind designator))
                             (:quote (first (node:node-children designator)))
                             (:list
@@ -891,7 +880,7 @@
                                (when (equal "QUOTE" (cl-operator resolver (first parts)))
                                  (second parts))))
                             (otherwise designator))
-                          env t))
+                          env))
                        (walk-forms args env))
                       (:clauses (walk-clauses args env operator))
                       (t

@@ -97,15 +97,15 @@
   (rule:make-tree-rule
    name severity category nil
    (lambda (rule tree path)
-     (let ((type (pathname-type (uiop:parse-native-namestring path))))
-       (when (or (null type) (string-equal type "lisp"))
-         (let ((comment-ends (rule:tree-comment-ends tree)))
-           (loop for form in (form-elements tree)
-                 for coalton-form = (coalton-toplevel-p form)
-                 append (cond
-                          (coalton
-                           (when coalton-form (funcall check rule form comment-ends)))
-                          (coalton-form
-                           (loop for body in (lisp-bodies form)
-                                 append (funcall check rule body comment-ends)))
-                          (t (funcall check rule form comment-ends))))))))))
+     (declare (ignore path))
+     (let ((comment-ends (rule:tree-comment-ends tree)))
+       (loop for form in (form-elements tree)
+             for coalton-form = (coalton-toplevel-p form)
+             append (cond
+                      (coalton
+                       (when coalton-form (funcall check rule form comment-ends)))
+                      (coalton-form
+                       (loop for body in (lisp-bodies form)
+                             append (funcall check rule body comment-ends)))
+                      (t (funcall check rule form comment-ends))))))
+   :lisp-only t))

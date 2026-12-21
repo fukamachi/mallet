@@ -444,3 +444,20 @@
 ;         ^^^^^^^^^^^^ unused-variables warning: Variable 'camel Case' is unused
 (let ((value 1)) (loop for key being each hash-key of table using (hash-value value) collect value))
 ;      ^^^^^ unused-variables warning: Variable 'value' is unused
+(cl:let ((used 1)) (coalton:coalton (coalton:lisp Integer () used)))
+(cl:let ((unused 1)) (coalton:coalton (coalton:lisp Integer () 2)))
+;         ^^^^^^ unused-variables warning: Variable 'unused' is unused
+(cl:let ((unused 1)) (coalton:coalton (coalton:lisp Integer (unused) unused)))
+;         ^^^^^^ unused-variables warning: Variable 'unused' is unused
+(cl:let ((used 1)) (coalton:coalton #+sbcl (coalton:lisp Integer () used)))
+(cl:let ((used 1)) (coalton:coalton (coalton:lisp #+sbcl Integer () used)))
+(cl:let ((used 1)) (coalton:coalton (#+sbcl coalton:lisp Integer () used)))
+(cl:let ((unused 1)) (coalton:coalton (coalton:lisp Integer (#+sbcl unused) unused)))
+;         ^^^^^^ unused-variables warning: Variable 'unused' is unused
+(cl:let ((unused 1)) (coalton:coalton #-sbcl (coalton:lisp Integer () unused)))
+;         ^^^^^^ unused-variables warning: Variable 'unused' is unused
+(defpackage #:coalton-interop-variables (:use #:cl) (:local-nicknames (#:c #:coalton)))
+(in-package #:coalton-interop-variables)
+(let ((used 1)) (c:coalton (c:lisp Integer () used)))
+(let ((unused 1)) (c:coalton (c:lisp Integer (unused) unused)))
+;      ^^^^^^ unused-variables warning: Variable 'unused' is unused

@@ -18,7 +18,7 @@
     (let ((total (+ code comments))
           (max (rule:rule-option rule :max)))
       (when (<= (rule:rule-option rule :min-lines) total)
-        (let ((ratio (coerce (/ comments total) 'double-float)))
+        (let ((ratio (if (zerop total) 0.0d0 (coerce (/ comments total) 'double-float))))
           (when (< max ratio)
             (format nil "Function '~A' has comment ratio of ~,2F (max: ~,2F, ~D comment lines out of ~D non-blank lines)"
                     (rule:definition-name definition) ratio max comments total)))))))
@@ -42,16 +42,15 @@
 (defun make-metric-rule (name check options &key count-lines)
   (rule:make-tree-rule name :info :metrics nil
                        (lambda (rule tree path)
-                         (let ((type (pathname-type (uiop:parse-native-namestring path))))
-                           (when (or (null type) (string-equal type "lisp"))
-                             (check-metrics rule tree check count-lines))))
-                       :options options))
+                         (declare (ignore path))
+                         (check-metrics rule tree check count-lines))
+                       :options options :lisp-only t))
 
 (defparameter *metric-rules*
   (list (make-metric-rule "function-length" #'function-length
-                          '((:max (integer 1) 50)) :count-lines t)
+                          '((:max (integer 0) 50)) :count-lines t)
         (make-metric-rule "cyclomatic-complexity" #'cyclomatic-complexity
-                          '((:max (integer 1) 15) (:variant (member :standard :modified) :modified)))
+                          '((:max (integer 0) 15) (:variant (member :standard :modified) :modified)))
         (make-metric-rule "comment-ratio" #'comment-ratio
-                          '((:max real 0.5d0) (:min-lines (integer 1) 5)
+                          '((:max real 0.5d0) (:min-lines (integer 0) 5)
                             (:include-docstrings boolean nil)) :count-lines t)))

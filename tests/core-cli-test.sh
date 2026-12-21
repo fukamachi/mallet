@@ -323,3 +323,73 @@ mkdir "$work/cycle"
         cmp "$file" "$file.expected"
     done
 )
+
+mkdir "$work/ignore"
+printf '(:mallet-config (:extends :none) (:enable :trailing-whitespace) (:ignore "ignored.lisp"))\n' >"$work/ignore/.mallet.lisp"
+printf '(list 1)  \n' >"$work/ignore/ignored.lisp"
+command cp "$work/ignore/ignored.lisp" "$work/ignore/visible.lisp"
+command cp "$work/ignore/ignored.lisp" "$work/ignore-original"
+for mode in lint --fix; do
+    set --
+    if [ "$mode" != lint ]; then set -- "$mode"; fi
+    status=0
+    "$new" --no-color "$@" "$work/ignore" >"$work/ignore.out" 2>&1 || status=$?
+    if [ "$mode" = lint ]; then
+        test "$status" -eq 1
+    else
+        test "$status" -eq 0
+    fi
+    grep -qF 'visible.lisp' "$work/ignore.out"
+    if grep -F 'ignored.lisp' "$work/ignore.out"; then exit 1; fi
+    if [ "$mode" = lint ]; then
+        cmp "$work/ignore/visible.lisp" "$work/ignore-original"
+    fi
+    cmp "$work/ignore/ignored.lisp" "$work/ignore-original"
+done
+printf '(list 1)\n' >"$work/ignore-expected"
+cmp "$work/ignore/visible.lisp" "$work/ignore-expected"
+
+mkdir "$work/rule-options"
+printf '(list 1)  \n' >"$work/rule-options/selected.asd"
+command cp "$work/rule-options/selected.asd" "$work/rule-options/excluded.lisp"
+printf '(:mallet-config (:extends :none) (:enable :trailing-whitespace :file-types (:asd) :description "Custom description"))\n' >"$work/rule-options/.mallet.lisp"
+compare --no-color --format line "$work/rule-options"
+grep -F 'selected.asd' "$work/new.out"
+if grep -F 'excluded.lisp' "$work/new.out"; then exit 1; fi
+
+mkdir "$work/asdf-file-types"
+printf '(asdf:defsystem "example" :depends-on (#+sbcl "foo"))\n' >"$work/asdf-file-types/example.lisp"
+command cp "$work/asdf-file-types/example.lisp" "$work/asdf-file-types/example.asd"
+printf '(:mallet-config (:extends :none) (:enable :asdf-reader-conditional :file-types (:lisp) :description "Custom description"))\n' >"$work/asdf-file-types/.mallet.lisp"
+compare --no-color --format line --fail-on info "$work/asdf-file-types"
+grep -F 'No problems found.' "$work/new.err"
+printf '(:mallet-config (:extends :none) (:enable :asdf-reader-conditional :file-types (:lisp :asd) :description "Custom description"))\n' >"$work/asdf-file-types/.mallet.lisp"
+compare --no-color --format line --fail-on info "$work/asdf-file-types"
+grep -F 'example.asd:' "$work/new.out"
+if grep -F 'example.lisp:' "$work/new.out"; then exit 1; fi
+
+mkdir "$work/metric-options"
+printf '(defun measured ()\n  ;; Comment\n  1)\n' >"$work/metric-options/source.lisp"
+printf '(:mallet-config (:extends :none) (:enable :function-length :max 0) (:enable :cyclomatic-complexity :max 0) (:enable :comment-ratio :max 0 :min-lines 0))\n' >"$work/metric-options/.mallet.lisp"
+compare --no-color --format line --fail-on info "$work/metric-options/source.lisp"
+for rule in function-length cyclomatic-complexity comment-ratio; do
+    grep -F "$rule" "$work/new.out"
+done
+
+check_invalid_rule_option() {
+    directory=$1
+    rule=$2
+    option=$3
+    value=$4
+    printf '(:mallet-config (:extends :none) (:enable :%s :%s %s))\n' "$rule" "$option" "$value" >"$directory/.mallet.lisp"
+    status=0
+    "$new" --no-color "$directory" >"$work/new.out" 2>"$work/new.err" || status=$?
+    test "$status" -eq "$5"
+    grep -iF ":$option" "$work/new.err"
+}
+check_invalid_rule_option "$work/rule-options" trailing-whitespace unknown-rule-option t 2
+check_invalid_rule_option "$work/metric-options" function-length max -1 3
+check_invalid_rule_option "$work/metric-options" cyclomatic-complexity max -1 3
+check_invalid_rule_option "$work/metric-options" comment-ratio min-lines -1 3
+check_invalid_rule_option "$work/metric-options" cyclomatic-complexity variant :other 3
+check_invalid_rule_option "$work/metric-options" comment-ratio include-docstrings :other 3
