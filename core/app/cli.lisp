@@ -13,15 +13,14 @@
                     (#:rule #:mallet/core/rule/rule)
                     (#:source #:mallet/core/source/text)
                     (#:violation #:mallet/violation))
-  (:import-from #:mallet #:apply-all-preset-defaults #:expand-file-args #:format-normal-file
+  (:import-from #:mallet/legacy #:apply-all-preset-defaults #:expand-file-args #:format-normal-file
                 #:load-configuration #:parse-args #:print-help #:print-list-rules #:print-normal-summary
                 #:should-fail-p #:sort-pathnames #:track-violation-severity #:warn-init-ignored-flags)
   (:import-from #:mallet/engine #:make-file-read-error-violation #:read-lisp-file-string)
   (:import-from #:mallet/core/app/config #:parse-config #:read-config-form)
-  (:export #:main))
+  (:import-from #:mallet/utils #:*debug-mode*)
+  (:export #:main #:*debug-mode* #:resolve-configuration #:lint-file))
 (in-package #:mallet/core/app/cli)
-
-(defvar *debug-mode* nil)
 
 (defun remove-category-options (form)
   (if (consp form)
@@ -73,6 +72,7 @@
        (let ((base (load-configuration nil preset nil)))
          (values (apply #'config:resolve-config options) nil base))))))
 
+;; mallet:suppress :runtime-intern -- Diagnostic rule names are returned as keywords by the public API.
 (defun rule-keyword (name)
   (intern (string-upcase name) :keyword))
 
@@ -118,7 +118,8 @@
                                    (car attributes)
                                    (rule:diagnostic-severity diagnostic))
                      :category (cdr attributes)
-                     :message (rule:diagnostic-message diagnostic)))))
+                     :message (rule:diagnostic-message diagnostic)
+                     :fix (first (rule:diagnostic-edits diagnostic))))))
 
 (defun depth-diagnostics (problems file text)
   (loop for problem in problems
@@ -169,15 +170,18 @@
   (multiple-value-bind (contents failure) (read-lisp-file-string file)
     (if failure
         (list (make-file-read-error-violation file failure))
-        (multiple-value-bind (rules metadata) (file-lint-rules file config legacy)
-          (let ((path (uiop:native-namestring file))
-                (text (source:make-source contents)))
-            (multiple-value-bind (diagnostics count suppressions problems tree)
-                (dev-lint:lint-project-source contents path file rules indexes)
-              (declare (ignore count suppressions))
-              (nconc (depth-diagnostics problems file text)
-                     (mapcar (lambda (diagnostic) (convert-diagnostic diagnostic file text metadata))
-                             (order-diagnostics diagnostics tree file ordering)))))))))
+        (let ((source-file (merge-pathnames (merge-pathnames file) (uiop:getcwd))))
+          (multiple-value-bind (rules metadata) (file-lint-rules source-file config legacy)
+            (let ((path (uiop:native-namestring source-file))
+                  (text (source:make-source contents)))
+              (multiple-value-bind (diagnostics count suppressions problems tree)
+                  (dev-lint:lint-project-source contents path source-file rules indexes)
+                (declare (ignore count suppressions))
+                (nconc (depth-diagnostics problems file text)
+                       (mapcar (lambda (diagnostic) (convert-diagnostic diagnostic file text metadata))
+                               (if ordering
+                                   (order-diagnostics diagnostics tree source-file ordering)
+                                   diagnostics))))))))))
 
 (defun run-lint-files (paths format config legacy threshold ordering)
   (let ((indexes (make-hash-table :test #'equal))
@@ -517,7 +521,7 @@
   (multiple-value-bind (format config-path preset debug no-color fix-mode cli-rules fail-on init-p
                         force-p files list-p explicit-threshold)
       (parse-args arguments)
-    (setf *debug-mode* debug
+    (setf *debug-mode* (or debug *debug-mode*)
           formatter:*no-color* no-color)
     (cond
       (list-p (print-list-rules) 0)
@@ -542,10 +546,15 @@
                                    (ordering-with-cli-rules base cli-rules))))))))))
 
 (defun main ()
-  (let ((*debug-mode* nil)
+  "Lint the command-line arguments and exit with the resulting status."
+  (let ((arguments (uiop:command-line-arguments))
+        (*debug-mode* *debug-mode*)
         (formatter:*no-color* nil))
+    (when (and (not (eq uiop:*image-dumped-p* :executable))
+               (equal (first arguments) "--"))
+      (pop arguments))
     (uiop:quit
-     (handler-case (run-command (rest (uiop:command-line-arguments)))
+     (handler-case (run-command arguments)
        ((or errors:cli-error config:config-error rule:rule-error) (condition)
          (format *error-output* "Error: ~A~%" condition)
          3)

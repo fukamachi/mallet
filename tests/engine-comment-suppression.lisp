@@ -51,6 +51,7 @@
        (when (probe-file ,file-var)
          (delete-file ,file-var)))))
 
+;; mallet:suppress :runtime-intern -- Recover a function name from a source line for suppression tests.
 (defun defun-name-from-line (line)
   (let ((start (search "(defun" line :test #'char-equal)))
     (when start

@@ -21,8 +21,8 @@
 
 (deftest deeply-nested-form-no-unhandled-condition
   (testing "parse-forms does not let storage-condition escape for 2000-level nesting"
-    (let* ((text (make-deeply-nested-text 2000))
-           (condition-escaped nil))
+    (let ((text (make-deeply-nested-text 2000))
+          (condition-escaped nil))
       (handler-case
           (parser:parse-forms text #P"deep.lisp")
         (storage-condition ()
@@ -40,7 +40,7 @@
 
 (deftest deeply-nested-form-no-backtrace-in-stderr
   (testing "parse-forms with 2000-level nesting writes no Lisp backtrace to *error-output*"
-    (let* ((text (make-deeply-nested-text 2000)))
+    (let ((text (make-deeply-nested-text 2000)))
       (handler-case
           (let ((stderr-output
                   (with-output-to-string (*error-output*)
@@ -60,8 +60,8 @@
 
 (deftest deeply-nested-form-single-parse-error
   (testing "parse-forms returns exactly one parse error for 2000-level nesting"
-    (let* ((text (make-deeply-nested-text 2000))
-           (errors nil))
+    (let ((text (make-deeply-nested-text 2000))
+          (errors nil))
       (handler-case
           (multiple-value-bind (forms parse-errors)
               (parser:parse-forms text #P"deep.lisp")
@@ -75,8 +75,8 @@
           "Exactly one parse error for 2000-level deeply nested form")))
 
   (testing "parse error message for 2000-level nesting mentions nesting depth"
-    (let* ((text (make-deeply-nested-text 2000))
-           (errors nil))
+    (let ((text (make-deeply-nested-text 2000))
+          (errors nil))
       (handler-case
           (multiple-value-bind (forms parse-errors)
               (parser:parse-forms text #P"deep.lisp")
@@ -127,7 +127,7 @@
 
 (deftest normally-nested-form-parses-without-error
   (testing "parse-forms handles 20-level nesting without parse error"
-    (let* ((text (make-deeply-nested-text 20)))
+    (let ((text (make-deeply-nested-text 20)))
       (multiple-value-bind (forms errors)
           (parser:parse-forms text #P"normal.lisp")
         (ok (null errors) "20-level nesting produces no parse errors")

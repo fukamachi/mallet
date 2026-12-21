@@ -10,6 +10,7 @@
     (dolist (line lines)
       (write-line line out))))
 
+;; mallet:suppress :error-without-custom-condition -- A failed test setup should abort with its context.
 (defun run-comparison (directory expected-status rules &rest expected-output)
   (let* ((status nil)
          (output (with-output-to-string (*standard-output*)
@@ -65,6 +66,7 @@
 (defun comparison-diagnostic (finding)
   (apply #'diff:diagnostic finding))
 
+;; mallet:suppress :error-without-custom-condition -- A failed test setup should abort with its context.
 (defun check-diagnostic-comparison (directory source old new expected-status entries)
   (let ((file (merge-pathnames "example.lisp" directory))
         (list-file (merge-pathnames "list" directory))

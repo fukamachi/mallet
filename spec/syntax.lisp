@@ -81,6 +81,7 @@
                  (condition (condition)
                    (list (list file (type-of condition)))))))
 
+;; mallet:suppress :runtime-intern -- The reader test supplies a feature keyword built from its case name.
 (defun observe-reader-effects ()
   (let* ((probe (intern "*MALLET-PROBE*" "CL-USER"))
          (names (loop repeat 5 collect (string-downcase (symbol-name (gensym "MALLET-PROBE-")))))

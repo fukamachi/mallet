@@ -51,10 +51,19 @@ old_stderr_has_only_redefinition_warnings() {
     ' "$scratch/old-err"
 }
 
+run_legacy() {
+    sbcl --noinform --non-interactive --load .qlot/setup.lisp \
+        --eval '(let ((package (find-package "QLOT/LOCAL-INIT/SETUP")))
+                  (when package
+                    (setf (symbol-value (find-symbol "*PROJECT-ROOT*" package)) (uiop:getcwd))))' \
+        --eval '(let ((*standard-output* (make-broadcast-stream))) (asdf:load-system "mallet/legacy"))' \
+        --eval '(mallet/legacy:main)' -- "$@"
+}
+
 compare_fixture() {
     fixture="tests/fixtures/violations/$1.lisp"
     old_status=0
-    ./bin/mallet --no-color --preset none \
+    run_legacy --no-color --preset none \
         --enable no-eval --enable runtime-intern --enable runtime-unintern \
         --enable no-ignore-errors --enable asdf-operate-in-perform \
         --enable missing-else --enable progn-in-conditional --enable redundant-progn \

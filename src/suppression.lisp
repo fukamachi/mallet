@@ -258,6 +258,8 @@
                   (search "MALLET:suppress-function" first-elem :test #'char-equal))
               t))))))
 
+;; mallet:suppress :error-without-custom-condition -- Preserve the legacy handler fallback for an invalid rule name.
+;; mallet:suppress :runtime-intern -- Legacy suppression processing builds symbols from source names.
 (defun parse-mallet-declaration (declaration)
   "Parse a mallet declaration and return (values type rules function-names).
 
@@ -366,6 +368,7 @@
                    (search "MALLET:suppress-next" first-elem :test #'char-equal))))))
           (rest declaim-form))))
 
+;; mallet:suppress :runtime-intern -- Legacy suppression processing builds symbols from source names.
 (defun extract-suppress-next-rules (declaim-form)
   "Extract rules from a suppress-next declaration.
 
@@ -426,6 +429,7 @@
 
 ;;; Stub Package Creation
 
+;; mallet:suppress :runtime-intern -- Legacy suppression processing builds symbols from source names.
 (defun ensure-mallet-package-exists ()
   "Ensure mallet package has symbols for reading #+mallet declarations.
 
@@ -703,6 +707,7 @@
                   (t (incf i))))))
     in-string))
 
+;; mallet:suppress :runtime-intern -- Legacy suppression processing builds symbols from source names.
 (defun parse-comment-directives (source-text)
   "Parse mallet comment directives from SOURCE-TEXT.
 

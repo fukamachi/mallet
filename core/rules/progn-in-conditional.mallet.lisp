@@ -1,3 +1,4 @@
+;; mallet:suppress :redundant-progn -- The rule pattern matches this exact PROGN syntax.
 (define-rule progn-in-conditional
   ;; mallet:suppress progn-in-conditional -- The pattern describes the form this rule flags.
   (:match (cl:if _ (cl:progn . _) . _)
@@ -7,6 +8,7 @@
   (:severity :info)
   (:message "Use 'cond' instead of 'if' with bare 'progn'"))
 
+;; mallet:suppress :redundant-progn -- The rule pattern matches this exact PROGN syntax.
 (define-rule progn-in-conditional
   ;; mallet:suppress progn-in-conditional -- The pattern describes the form this rule flags.
   (:match (cl:and _ _* (cl:progn . _)))
@@ -15,6 +17,7 @@
   (:severity :info)
   (:message "Use 'when' instead of 'and' with bare 'progn'"))
 
+;; mallet:suppress :redundant-progn -- The rule pattern matches this exact PROGN syntax.
 (define-rule progn-in-conditional
   ;; mallet:suppress progn-in-conditional -- The pattern describes the form this rule flags.
   (:match (cl:or _ _* (cl:progn . _)))

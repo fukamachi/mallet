@@ -91,6 +91,7 @@
     :comment-ratio)
   "All canonical rule names accepted by MAKE-RULE.")
 
+;; mallet:suppress :error-without-custom-condition -- Preserve the legacy rule constructor failure.
 (defun make-rule (name &rest options)
   "Create a rule instance based on NAME and OPTIONS.
 Always returns a rule object - enabled/disabled state is handled by config.

@@ -353,6 +353,7 @@ string is only a docstring when a declare form or another body form follows it."
       (and (stringp decl-head)
            (search "MALLET:suppress" decl-head :test #'char-equal))))
 
+;; mallet:suppress :runtime-intern -- Legacy suppression matching compares rule names as keywords.
 (defun normalize-rule-to-keyword (rule)
   "Convert RULE to a keyword, handling various input formats."
   (typecase rule

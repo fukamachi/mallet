@@ -147,7 +147,6 @@ Fix types:
     :initarg :fix
     :initform nil
     :accessor violation-fix
-    :type (or null violation-fix)
     :documentation "Fix metadata (if auto-fixable)"))
   (:documentation
    "Represents a linting violation found in source code."))

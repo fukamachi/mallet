@@ -206,7 +206,7 @@
                                                   new-directory))
               (new (merge-pathnames (file-namestring file) fixture-directory))
               (source (uiop:read-file-string file))
-              (violations (mallet:lint-file file :config config))
+              (violations (mallet/legacy:lint-file file :config config))
               (diagnostics (lint:lint source (file-namestring file) rules)))
           (when (or (search "/tests/fixtures/fix/" (namestring file))
                     (some #'mallet/violation:violation-fix violations)
@@ -218,7 +218,7 @@
               (write-source new source)
               (ok (loop repeat 10
                         for before = (uiop:read-file-string old)
-                        do (mallet/fixer:apply-fixes (mallet:lint-file old :config config))
+                        do (mallet/fixer:apply-fixes (mallet/legacy:lint-file old :config config))
                         when (string= before (uiop:read-file-string old)) return t))
               (files:fix-files (list new) rules)
               (let* ((expected-file (merge-pathnames (make-pathname :name (pathname-name file)

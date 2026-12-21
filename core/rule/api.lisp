@@ -89,6 +89,7 @@
                          (char= (char name 0) #\?))
                 (list form))))))
 
+;; mallet:suppress :runtime-intern -- Rule definitions create symbols from names in the rule configuration.
 (defun predicate-form (expression name patterns references lambda-lists binding-clause project-index)
   (let* ((alternatives (append (mapcar #'pattern patterns)
                                (mapcar #'function-reference references)

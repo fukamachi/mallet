@@ -1,6 +1,6 @@
 (defpackage #:mallet/tests/list-rules
   (:use #:cl #:rove)
-  (:import-from #:mallet
+  (:import-from #:mallet/legacy
                 #:print-list-rules
                 #:make-rule
                 #:parse-args))
@@ -21,6 +21,7 @@
   (testing "cyclomatic-complexity appears as its own line in --list-rules output"
     (ok (member "cyclomatic-complexity" (list-rules-lines) :test #'string=))))
 
+;; mallet:suppress :runtime-intern -- Compare printed names with keyword names from the legacy registry.
 (deftest list-rules-one-name-per-line
   (testing "each output line contains exactly one rule name with no embedded whitespace"
     (let ((lines (list-rules-lines)))

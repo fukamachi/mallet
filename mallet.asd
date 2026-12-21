@@ -3,14 +3,19 @@
   :description "A sensible Common Lisp linter that catches mistakes, not style"
   :author "Eitaro Fukamachi <e.arrows@gmail.com>"
   :license "MIT"
+  :depends-on ("mallet/core-cli")
+  :in-order-to ((test-op (test-op "mallet/tests"))
+                (program-op (program-op "mallet/executable")))
+  :components
+  ((:file "core/app/public")))
+
+(defsystem "mallet/legacy"
   :depends-on ("alexandria"
                "cl-interpol"
                "cl-ppcre"
                "eclector"
                (:feature :sbcl "sb-posix")
                "trivial-glob")
-  :in-order-to ((test-op (test-op "mallet/tests"))
-                (program-op (program-op "mallet/executable")))
   :pathname "src"
   :serial t
   :components
@@ -303,7 +308,7 @@
    (:file "spec/project-index" :depends-on ("spec/file-cases"))))
 
 (defsystem "mallet/core-corpus-diff"
-  :depends-on ("mallet" "mallet/core")
+  :depends-on ("mallet/legacy" "mallet/core")
   :components
   ((:file "tools/corpus-diff")))
 
@@ -313,6 +318,6 @@
   ((:file "tools/bench")))
 
 (defsystem "mallet/core-cli"
-  :depends-on ("mallet" "mallet/core")
+  :depends-on ("mallet/legacy" "mallet/core")
   :components
   ((:file "core/app/cli")))

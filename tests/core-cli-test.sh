@@ -6,7 +6,17 @@ work=$(mktemp -d)
 trap 'chmod 755 "$work/readonly" 2>/dev/null || true; rm -rf "$work"' EXIT
 resolved_work=$(CDPATH= cd "$work" && pwd -P)
 work=$resolved_work
-old="$root/bin/mallet"
+old="$work/legacy-mallet"
+MALLET_LEGACY_TEST_IMAGE="$old" sbcl --noinform --non-interactive --load .qlot/setup.lisp \
+    --eval '(let ((package (find-package "QLOT/LOCAL-INIT/SETUP")))
+              (when package
+                (setf (symbol-value (find-symbol "*PROJECT-ROOT*" package)) (uiop:getcwd))))' \
+    --eval '(let ((*standard-output* (make-broadcast-stream))
+                  (*error-output* (make-broadcast-stream))
+                  (*trace-output* (make-broadcast-stream)))
+              (asdf:load-system "mallet/legacy"))' \
+    --eval '(setf uiop:*image-entry-point* (function mallet/legacy:main))' \
+    --eval '(uiop:dump-image (uiop:getenv "MALLET_LEGACY_TEST_IMAGE") :executable t)' >/dev/null
 new="$root/scripts/core-cli.sh"
 
 compare() {

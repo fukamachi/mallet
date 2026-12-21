@@ -9,6 +9,7 @@
    #:proper-list-of-min-length-p
    #:proper-list-of-exact-length-p
    #:proper-list-of-length-range-p
+   #:*debug-mode*
    #:debug-mode-p
    #:resolve-rule-alias))
 (in-package #:mallet/utils)
@@ -93,10 +94,12 @@ This combines proper-list-p and length checking in a single traversal for effici
   (let ((len (proper-list-length list)))
     (and len (>= len min-length) (<= len max-length))))
 
+(defvar *debug-mode* nil
+  "When T, enable detailed diagnostic output.")
+
 (defun debug-mode-p ()
   "Check if debug mode is enabled."
-  (and (find-symbol "*DEBUG-MODE*" "MALLET")
-       (symbol-value (find-symbol "*DEBUG-MODE*" "MALLET"))))
+  *debug-mode*)
 
 (defparameter *rule-aliases*
   '((:eval-usage          . :no-eval)

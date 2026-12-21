@@ -11,11 +11,11 @@
 (deftest mallet-declaim-recognition
   (testing "Recognize mallet declaim forms"
     ;; Valid mallet declaim
-    (let ((form `(declaim (,(intern "DISABLE" "MALLET") :line-length :missing-else))))
+    (let ((form `(declaim (mallet:disable :line-length :missing-else))))
       (ok (suppression:mallet-declaim-p form)))
 
     ;; Another valid mallet declaim
-    (let ((form `(declaim (,(intern "SUPPRESS-NEXT" "MALLET") :line-length))))
+    (let ((form `(declaim (mallet:suppress-next :line-length))))
       (ok (suppression:mallet-declaim-p form)))
 
     ;; Not a declaim
@@ -27,10 +27,10 @@
 (deftest mallet-declaration-recognition
   (testing "Recognize individual mallet declarations (for declaim)"
     ;; Valid mallet declarations for declaim
-    (ok (suppression:mallet-declaration-p `(,(intern "DISABLE" "MALLET") :line-length)))
-    (ok (suppression:mallet-declaration-p `(,(intern "ENABLE" "MALLET") :line-length)))
-    (ok (suppression:mallet-declaration-p `(,(intern "SUPPRESS-NEXT" "MALLET") :line-length)))
-    (ok (suppression:mallet-declaration-p `(,(intern "SUPPRESS-FUNCTION" "MALLET") :line-length foo bar)))
+    (ok (suppression:mallet-declaration-p `(mallet:disable :line-length)))
+    (ok (suppression:mallet-declaration-p `(mallet:enable :line-length)))
+    (ok (suppression:mallet-declaration-p `(mallet:suppress-next :line-length)))
+    (ok (suppression:mallet-declaration-p `(mallet:suppress-function :line-length foo bar)))
 
     ;; Note: SUPPRESS is used in declare forms, not declaim, so not checked here
 
@@ -40,14 +40,14 @@
 
 (deftest parse-mallet-declaration-disable-enable
   (testing "Parse disable/enable declarations"
-    (let ((decl `(,(intern "DISABLE" "MALLET") :line-length :missing-else)))
+    (let ((decl `(mallet:disable :line-length :missing-else)))
       (multiple-value-bind (type rules function-names)
           (suppression:parse-mallet-declaration decl)
         (ok (eq type :disable))
         (ok (equal rules '(:line-length :missing-else)))
         (ok (null function-names))))
 
-    (let ((decl `(,(intern "ENABLE" "MALLET") :line-length)))
+    (let ((decl `(mallet:enable :line-length)))
       (multiple-value-bind (type rules function-names)
           (suppression:parse-mallet-declaration decl)
         (ok (eq type :enable))
@@ -56,7 +56,7 @@
 
 (deftest parse-mallet-declaration-suppress-next
   (testing "Parse suppress-next declarations"
-    (let ((decl `(,(intern "SUPPRESS-NEXT" "MALLET") :line-length :missing-else)))
+    (let ((decl `(mallet:suppress-next :line-length :missing-else)))
       (multiple-value-bind (type rules function-names)
           (suppression:parse-mallet-declaration decl)
         (ok (eq type :suppress-next))
@@ -65,7 +65,7 @@
 
 (deftest parse-mallet-declaration-suppress-function
   (testing "Parse suppress-function declarations"
-    (let ((decl `(,(intern "SUPPRESS-FUNCTION" "MALLET") :line-length factorial fibonacci)))
+    (let ((decl `(mallet:suppress-function :line-length factorial fibonacci)))
       (multiple-value-bind (type rules function-names)
           (suppression:parse-mallet-declaration decl)
         (ok (eq type :suppress-function))
@@ -74,7 +74,7 @@
 
 (deftest parse-mallet-declaration-all
   (testing "Parse declarations with :all"
-    (let ((decl `(,(intern "DISABLE" "MALLET") :all)))
+    (let ((decl `(mallet:disable :all)))
       (multiple-value-bind (type rules function-names)
           (suppression:parse-mallet-declaration decl)
         (ok (eq type :disable))
@@ -84,13 +84,13 @@
 (deftest extract-mallet-declare
   (testing "Extract mallet:suppress from declare forms"
     ;; Valid mallet suppress in declare
-    (let ((form `(declare (,(intern "SUPPRESS" "MALLET") :line-length :unused-variables))))
+    (let ((form `(declare (mallet:suppress :line-length :unused-variables))))
       (let ((rules (suppression:extract-mallet-declare form)))
         (ok (equal rules '(:line-length :unused-variables)))))
 
     ;; Multiple declarations, one is mallet
     (let ((form `(declare (optimize (speed 3))
-                          (,(intern "SUPPRESS" "MALLET") :line-length)
+                          (mallet:suppress :line-length)
                           (ignore x))))
       (let ((rules (suppression:extract-mallet-declare form)))
         (ok (equal rules '(:line-length)))))

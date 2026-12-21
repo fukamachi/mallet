@@ -63,6 +63,7 @@ Returns a string, or NIL if the var-name cannot be normalized."
     ;; Cannot normalize
     (t nil)))
 
+;; mallet:suppress :error-without-custom-condition -- Preserve the legacy scope stack invariant check.
 (defun record-variable (var-name line column)
   "Record a variable binding in the current (topmost) scope with its position.
 VAR-NAME should be a string (symbol name), but Eclector objects are handled gracefully.

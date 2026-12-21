@@ -386,6 +386,8 @@ expressions."
     (nreverse results)))
 
 ; mallet:suppress cyclomatic-complexity comment-ratio
+;; mallet:suppress :error-without-custom-condition -- Preserve the missing-file condition from the legacy engine.
+;; mallet:suppress :runtime-intern -- File type names are converted to keywords for legacy rule selection.
 (defun lint-file (file &key config)
   "Lint a single FILE using CONFIG.
 Returns (values violations ignored-p).

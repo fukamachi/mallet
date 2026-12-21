@@ -9,16 +9,16 @@
 ;;; Tests for exported category access and real rule category metadata.
 
 (deftest rule-category-exported-from-mallet
-  (testing "rule-category is exported from the mallet package"
-    (ok (find-symbol "RULE-CATEGORY" "MALLET")))
+  (testing "rule-category is exported from the mallet/legacy package"
+    (ok (find-symbol "RULE-CATEGORY" "MALLET/LEGACY")))
 
-  (testing "rule-category reader works via mallet package"
+  (testing "rule-category reader works via mallet/legacy package"
     (let ((rule (make-instance 'base:rule
                                :name :test-rule
                                :description "test"
                                :severity :warning
                                :category :correctness)))
-      (ok (eq :correctness (mallet:rule-category rule))))))
+      (ok (eq :correctness (mallet/legacy:rule-category rule))))))
 
 (deftest violation-category-exported-and-populated
   (testing "violation-category is exported from the mallet package"
