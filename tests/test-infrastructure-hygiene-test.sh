@@ -91,7 +91,8 @@ if ! find "$SCRIPT_DIR" -type f -name '*.lisp' -exec perl -0777 -ne '
     fail "Lisp fixtures must use a per-test directory"
 fi
 
-probe=$(mktemp -d "${TMPDIR:-/tmp}/mallet-hygiene-XXXXXX")
+temp_base=$(CDPATH= cd -- "${TMPDIR:-/tmp}" && pwd -P)
+probe=$(mktemp -d "$temp_base/mallet-hygiene-XXXXXX")
 trap 'find "$probe" -depth -delete' EXIT
 mkdir "$probe/.git" "$probe/tmp" "$probe/unrelated"
 printf '%s\n' '(defpackage #:hygiene-ancestor (:export #:outside))' \
