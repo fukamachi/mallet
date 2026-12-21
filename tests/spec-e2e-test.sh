@@ -11,6 +11,8 @@ fi
 ./bin/mallet --fail-on info .
 
 work=$(mktemp -d)
+# On macOS the temporary directory is a symlink; the API probe needs the real path.
+work=$(CDPATH= cd "$work" && pwd -P)
 trap 'rm -r "$work"' EXIT
 printf '(error "Failed: ~A" 1)\n' >"$work/colon.lisp"
 status=0
