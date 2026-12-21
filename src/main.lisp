@@ -145,9 +145,11 @@ PATH."
 
 ;; mallet:suppress :runtime-intern -- Option and rule names from arguments are represented as keywords.
 (defun parse-option-value (val-str)
-  "Parse option value: number, keyword, or string."
+  "Parse an option value as a Boolean, integer, keyword, or string."
   (check-type val-str string)
   (cond
+    ((string-equal val-str "t") t)
+    ((string-equal val-str "nil") nil)
     ;; Try parsing as integer
     ((and (plusp (length val-str))
           (every #'digit-char-p val-str))
