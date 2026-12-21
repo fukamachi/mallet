@@ -141,6 +141,7 @@ check_virtual_source() {
 
 check_preview_sources() {
     setup_project preview
+    project=$(cd "$project" && pwd -P)
     touch "$project/other.lisp"
     chmod 000 "$project/other.lisp"
     export MALLET_FIX_SCAN_PROJECT="$project/"
