@@ -149,11 +149,14 @@
     (make-pathname :directory (pathname-directory (or (uiop:directory-exists-p directory) directory))
                    :defaults path)))
 
+(defun readable-package-source-p (stat)
+  (and (sb-posix:s-isreg (sb-posix:stat-mode stat))
+       (plusp (logand #o444 (permission-bits stat)))))
+
 (defun read-package-scan-text (path)
   (handler-case
-      (let ((mode (sb-posix:stat-mode (sb-posix:stat path))))
-        (when (and (sb-posix:s-isreg mode) (plusp (logand #o444 mode)))
-          (read-text path)))
+      (when (readable-package-source-p (sb-posix:stat path))
+        (read-text path))
     ((or file-error stream-error sb-posix:syscall-error) () nil)))
 
 (defstruct fix-job
@@ -203,23 +206,116 @@
     (or (plusp (package-uses-unreadable uses))
         (and paths (< (if (gethash path paths) 1 0) (hash-table-count paths))))))
 
-(defun package-project-uses (path jobs projects preview-texts)
+(defconstant +package-scan-file-limit+ (* 4 1024 1024))
+(defconstant +package-scan-byte-limit+ (* 64 1024 1024))
+
+(defun package-scan-byte-limit (size remaining)
+  (cond
+    ((< +package-scan-file-limit+ size) "4 MiB per file")
+    ((< remaining size) "64 MiB total source")))
+
+(defun preview-package-source-size (text remaining)
+  (let ((size (length text))
+        (limit (min remaining +package-scan-file-limit+)))
+    (when (<= size limit)
+      (setf size 0)
+      (loop for character across text
+            for code = (char-code character)
+            do (incf size (cond ((< code #x80) 1)
+                                ((< code #x800) 2)
+                                ((< code #x10000) 3)
+                                (t 4)))
+            when (< limit size)
+              do (return)))
+    size))
+
+(defun read-package-source-bytes (path stat remaining)
+  (let ((fd (sb-posix:open path (logior sb-posix:o-rdonly sb-posix:o-nonblock))))
+    (unwind-protect
+         (when (same-file-p stat (sb-posix:fstat fd))
+           (let* ((descriptor fd)
+                  (capacity (1+ (min remaining +package-scan-file-limit+)))
+                  (size (min capacity (sb-posix:stat-size stat)))
+                  (bytes (make-array size :element-type '(unsigned-byte 8)))
+                  (stream (sb-sys:make-fd-stream fd :input t :element-type '(unsigned-byte 8))))
+             (setf fd nil)
+             (with-open-stream (input stream)
+               (loop with start = 0
+                     for count = (read-sequence bytes input :start start)
+                     for extra = (when (and (= (length bytes) count) (< count capacity))
+                                   (read-byte input nil nil))
+                     unless extra
+                       return (when (same-file-p stat (sb-posix:fstat descriptor))
+                                (values bytes count))
+                     do (let ((buffer (make-array (min capacity (max 4096 (* 2 count)))
+                                                  :element-type '(unsigned-byte 8))))
+                          (replace buffer bytes)
+                          (setf (aref buffer count) extra
+                                bytes buffer
+                                start (1+ count)))))))
+      (when fd (sb-posix:close fd)))))
+
+(defun note-package-source-names (text candidates used-names)
+  (trivia:map-source-names
+   (lambda (name)
+     (let ((candidate (gethash name candidates)))
+       (when candidate (setf (gethash candidate used-names) t))))
+   text))
+
+(defun report-package-scan-limit (root limit)
+  (format *error-output* "~&Package scan for ~A exceeded the limit of ~A.~%"
+          (uiop:native-namestring root) limit))
+
+(defun scan-package-project (root jobs candidates preview-texts)
+  (multiple-value-bind (paths complete-p limit) (project:package-scan-files root)
+    (when limit (report-package-scan-limit root limit))
+    (when complete-p
+      (let ((used-names (make-hash-table :test #'equalp))
+            (remaining +package-scan-byte-limit+))
+        (flet ((check-byte-limit (size)
+                 (let ((read-limit (package-scan-byte-limit size remaining)))
+                   (when read-limit
+                     (report-package-scan-limit root read-limit)
+                     (return-from scan-package-project nil)))))
+          (dolist (path paths used-names)
+            (let* ((job (gethash path jobs))
+                   (preview (when (and (null job) preview-texts) (gethash path preview-texts))))
+              (cond
+                (preview
+                 (let ((size (preview-package-source-size preview remaining)))
+                   (check-byte-limit size)
+                   (decf remaining size)
+                   (note-package-source-names preview candidates used-names)))
+                (t
+                 (let ((stat (sb-posix:stat path)))
+                   (unless (readable-package-source-p stat)
+                     (return-from scan-package-project nil))
+                   (check-byte-limit (sb-posix:stat-size stat))
+                   (cond
+                     (job
+                      (decf remaining (sb-posix:stat-size stat)))
+                     (t
+                      (multiple-value-bind (bytes count)
+                          (read-package-source-bytes path stat remaining)
+                        (unless bytes (return-from scan-package-project nil))
+                        (check-byte-limit count)
+                        (decf remaining count)
+                        (note-package-source-names
+                         (sb-ext:octets-to-string bytes :end count :external-format :utf-8)
+                         candidates used-names))))))))))))))
+
+(defun package-project-uses (path jobs projects candidates preview-texts)
   (handler-case
       (let ((root (project:project-root path '("qlfile" ".git" ".mallet.lisp") t)))
-        (multiple-value-bind (cached present) (gethash root projects)
-          (if present
-              cached
+        (multiple-value-bind (uses scanned-p) (gethash root projects)
+          (if scanned-p
+              uses
               (setf (gethash root projects)
-                    (multiple-value-bind (paths complete-p) (project:package-scan-files root)
-                      (when complete-p
-                        (let ((uses (make-package-uses)))
-                          (dolist (other paths uses)
-                            (unless (gethash other jobs)
-                              (let ((names (source-names
-                                            (or (when preview-texts (gethash other preview-texts))
-                                                (read-package-scan-text other)))))
-                                (add-package-uses uses other names)))))))))))
-    ((or file-error sb-posix:syscall-error) () nil)))
+                    (handler-case
+                        (scan-package-project root jobs candidates preview-texts)
+                      ((or file-error stream-error sb-posix:syscall-error
+                           sb-int:character-decoding-error) () nil))))))
+    ((or file-error sb-posix:syscall-error sb-int:character-decoding-error) () nil)))
 
 (defun pending-package-edits-p (result)
   (and (member (fix-result-status result) '(:unchanged :fixed))
@@ -232,7 +328,7 @@
                    :status status :detail detail
                    :diagnostics (fix-result-original-diagnostics (fix-job-ordinary job))))
 
-(defun package-fix-result (job base projected line-length indexes &optional wait-for-name)
+(defun package-fix-result (job base projected candidates line-length indexes &optional wait-for-name)
   (let* ((file (fix-job-file job))
          (path (source-file-path file))
          (external (fix-job-external job)))
@@ -245,7 +341,8 @@
                      (when entry
                        (destructuring-bind (name start end) entry
                          (when (and name
-                                    (not (other-package-uses-p external name path))
+                                    (gethash name candidates)
+                                    (not (gethash name external))
                                     (not (trivia:source-name-occurs-p name source :end start))
                                     (not (trivia:source-name-occurs-p name source :start end)))
                            (cond
@@ -275,7 +372,7 @@
                          (fix-job-names job) names notify)
     (setf (fix-job-names job) names)))
 
-(defun plan-package-fixes (jobs by-path projected line-length indexes preview-texts)
+(defun plan-package-fixes (jobs by-path projected candidates line-length indexes preview-texts)
   (let ((projects (make-hash-table :test #'equal))
         (waiting (make-hash-table :test #'equalp))
         (queued (make-hash-table :test #'eq))
@@ -284,7 +381,7 @@
       (when (pending-package-edits-p (fix-job-result job))
         (setf (fix-job-external job)
               (package-project-uses (source-file-path (fix-job-file job))
-                                    by-path projects preview-texts))
+                                    by-path projects candidates preview-texts))
         (when (fix-job-external job)
           (setf (gethash job queued) t)
           (push job queue))))
@@ -294,7 +391,7 @@
           for base = (fix-job-result job)
           do (remhash job queued)
              (let ((result (package-fix-result
-                            job base projected line-length indexes
+                            job base projected candidates line-length indexes
                             (lambda (name)
                               (let ((waiters (or (gethash name waiting)
                                                  (setf (gethash name waiting)
@@ -324,7 +421,7 @@
         (when failure
           (setf (fix-job-result job) (original-fix-result job :write-error failure)))))))
 
-(defun save-fix-jobs (jobs by-path possible-uses projected line-length indexes preview-texts)
+(defun save-fix-jobs (jobs by-path possible-uses projected candidates line-length indexes preview-texts)
   (labels ((save-job (job stack)
              (when (eq :pending (fix-job-state job))
                (setf (fix-job-state job) :saving)
@@ -344,7 +441,7 @@
                                     names))
                    do (setf (fix-job-result job)
                             (package-fix-result job (fix-job-ordinary job) projected
-                                                line-length indexes)))
+                                                candidates line-length indexes)))
                  (save-fix-result job preview-texts)
                  (when (and projected (not (eq planned (fix-job-result job))))
                    (let ((result (fix-job-result job)))
@@ -397,7 +494,8 @@ When PREVIEW-TEXTS is supplied, record rewrites in that hash table instead of on
                      nconc (plan-fix-group paths rules seen line-length indexes preview-texts)))
          (by-path (make-hash-table :test #'equal))
          (possible-uses nil)
-         (projected nil))
+         (projected nil)
+         (candidates (make-hash-table :test #'equalp)))
     (when (some (lambda (job) (pending-package-edits-p (fix-job-result job))) jobs)
       (setf possible-uses (make-package-uses)
             projected (make-package-uses))
@@ -410,7 +508,15 @@ When PREVIEW-TEXTS is supplied, record rewrites in that hash table instead of on
                 (fix-job-names job) planned)
           (add-package-uses possible-uses path names)
           (add-package-uses possible-uses path planned)
-          (add-package-uses projected path planned)))
-      (plan-package-fixes jobs by-path projected line-length indexes preview-texts))
-    (save-fix-jobs jobs by-path possible-uses projected line-length indexes preview-texts)
+          (add-package-uses projected path planned)
+          (dolist (diagnostic (fix-result-diagnostics (fix-job-result job)))
+            (dolist (edit (rule:diagnostic-edits diagnostic))
+              (let ((name (first (rule:edit-package-entry edit))))
+                (when name (setf (gethash name candidates) name)))))))
+      (maphash (lambda (name paths)
+                 (declare (ignore paths))
+                 (setf (gethash name candidates) name))
+               (package-uses-paths-by-name possible-uses))
+      (plan-package-fixes jobs by-path projected candidates line-length indexes preview-texts))
+    (save-fix-jobs jobs by-path possible-uses projected candidates line-length indexes preview-texts)
     (mapcar #'fix-job-result jobs)))

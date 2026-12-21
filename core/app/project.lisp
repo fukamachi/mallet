@@ -60,10 +60,14 @@
                   "" ,path))
         (directory-source-files root patterns))))
 
+(defconstant +package-scan-entry-limit+ 100000)
+
 (defun package-scan-files (root)
-  "Return the Lisp paths under ROOT and a flag indicating complete discovery."
+  "Return the Lisp paths under ROOT, completeness, and the limit hit, if any."
   (check-type root pathname)
-  (let ((files nil))
+  (let ((files nil)
+        (count 0)
+        (limit nil))
     (labels ((walk (directory)
                (let ((entries (sb-posix:opendir directory)))
                  (unwind-protect
@@ -71,9 +75,12 @@
                             for name = (unless (sb-alien:null-alien entry) (sb-posix:dirent-name entry))
                             while name
                             unless (member name '("." "..") :test #'string=)
-                              do (let* ((path (merge-pathnames (uiop:parse-native-namestring name)
-                                                               directory))
-                                        (mode (sb-posix:stat-mode (sb-posix:lstat path))))
+                              do (when (< +package-scan-entry-limit+ (incf count))
+                                   (setf limit "100,000 directory entries")
+                                   (return nil))
+                                 (let* ((path (merge-pathnames (uiop:parse-native-namestring name)
+                                                                  directory))
+                                         (mode (sb-posix:stat-mode (sb-posix:lstat path))))
                                    (cond
                                      ((sb-posix:s-isdir mode)
                                       (let ((child (uiop:ensure-directory-pathname path)))
@@ -88,8 +95,8 @@
                    (sb-posix:closedir entries)))))
       (handler-case
           (let ((complete-p (walk root)))
-            (values files complete-p))
-        ((or file-error sb-posix:syscall-error) () (values nil nil))))))
+            (values (when complete-p files) complete-p limit))
+        ((or file-error sb-posix:syscall-error) () (values nil nil limit))))))
 
 (defun build-project-index (root)
   (check-type root pathname)
