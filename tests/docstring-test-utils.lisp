@@ -1,5 +1,6 @@
 (defpackage #:mallet/tests/docstring-test-utils
   (:use #:cl)
+  (:local-nicknames (#:pkg-exports #:mallet/rules/forms/package-exports))
   (:export #:make-temp-dir
            #:write-temp-file
            #:cleanup-temp-dir))
@@ -38,9 +39,15 @@
                            &key style)
   (declare (ignore style))
   (mallet/tests/config:with-fixture-directory (dir "project-root")
-    (let ((file (write-temp-file dir "fixture.lisp" "")))
-      (assert (equal dir
-                     (mallet/rules/forms/package-exports:find-project-root-for-file file)))
-      (assert (equal (truename dir) (mallet/config:find-project-root dir)))))
-  (format t "~&PASS: both project root finders stop at the fixture directory~%")
+    (let* ((file (write-temp-file dir "fixture.lisp"
+                                  "(defpackage #:hygiene-fixture (:export #:inside))"))
+           (root (pkg-exports:find-project-root-for-file file)))
+      (assert (equal dir root))
+      (assert (equal (truename dir) (mallet/config:find-project-root dir)))
+      (unwind-protect
+           (progn
+             (assert (pkg-exports:exported-symbol-p root "hygiene-fixture" "inside"))
+             (assert (not (pkg-exports:exported-symbol-p root "hygiene-ancestor" "outside"))))
+        (pkg-exports:clear-package-export-cache))))
+  (format t "~&PASS: project root finders and export scan stay inside the fixture directory~%")
   t)

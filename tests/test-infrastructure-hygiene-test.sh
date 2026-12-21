@@ -66,7 +66,7 @@ assert_contains "tests/rules/coalton-base-test.lisp" "non-coalton-form-aware-tes
 assert_contains "tests/rules/coalton-base-test.lisp" "(not (eq (class-of coalton-rule) (class-of non-coalton-rule)))" \
     "coalton-base tests must assert the throwaway rule classes are distinct"
 
-# Allow only the helper's directory template and the init test's containment check.
+# Allow the helper's directory template and the init test's containment check and rebinding.
 if ! find "$SCRIPT_DIR" -type f -name '*.lisp' -exec perl -0777 -ne '
     my $temp = qr/\(\s*uiop::?temporary-directory\s*\)/i;
     if ($ARGV =~ m{/tests/docstring-test-utils\.lisp$}) {
@@ -74,11 +74,15 @@ if ! find "$SCRIPT_DIR" -type f -name '*.lisp' -exec perl -0777 -ne '
     }
     if ($ARGV =~ m{/tests/init-test\.lisp$}) {
         s/\(\s*uiop:subpathp\s+dir\s+$temp\s*\)//i;
+        my $definition = qr/\(\s*symbol-function\s+\x27uiop:temporary-directory\s*\)/i;
+        s/\(\s*original-temporary-directory\s+$definition\s*\)//i;
+        s/\(\s*setf\s+$definition\s+\(lambda\s*\(\)\s+base\s*\)\s*\)//i;
+        s/\(\s*setf\s+$definition\s+original-temporary-directory\s*\)//i;
     }
     my $file_calls = () = /\(\s*uiop::?with-temporary-file\b/ig;
     my $allowed_file_calls = $ARGV =~ m{/tests/config-test\.lisp$}
         && /\(uiop:with-temporary-file\s+\(:directory\s+,directory\b/ ? 1 : 0;
-    if (/$temp/ || $file_calls > $allowed_file_calls) {
+    if (/(?:\(\s*|\x27)uiop::?temporary-directory\b/i || $file_calls > $allowed_file_calls) {
         print STDERR "$ARGV bypasses the per-test fixture directory\n";
         $failed = 1;
     }
@@ -89,7 +93,9 @@ fi
 
 probe=$(mktemp -d "${TMPDIR:-/tmp}/mallet-hygiene-XXXXXX")
 trap 'find "$probe" -depth -delete' EXIT
-mkdir "$probe/.git" "$probe/tmp"
+mkdir "$probe/.git" "$probe/tmp" "$probe/unrelated"
+printf '%s\n' '(defpackage #:hygiene-ancestor (:export #:outside))' \
+    > "$probe/unrelated/package.lisp"
 (
     cd "$PROJECT_DIR"
     TMPDIR="$probe/tmp" qlot exec sbcl --noinform --non-interactive \
