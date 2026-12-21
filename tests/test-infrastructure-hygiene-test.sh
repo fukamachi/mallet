@@ -97,10 +97,10 @@ if ! find "$SCRIPT_DIR" -type f -name '*.lisp' -exec perl -0777 -ne '
         | (?<literal> (?&string) | (?&symbol) | (?&character) )
         | (?&comment)
     /ix;
-    my $read_eval = qr/
+    my $evaluated_forms = qr/
         $lisp_tokens
-        (?&string) | (?&symbol) | (?&character) | (?&comment)
-        | \#\d*\.(?:\s|(?&comment))*(?<expression>(?&list))
+        (?&string) | (?&symbol) | (?&character) | (?&comment) | \\.
+        | (?:\#\d*\.|,[.@]?)(?:\s|(?&comment))*(?<expression>(?&list))
     /x;
     my $mask_data = sub {
         my ($source) = @_;
@@ -108,7 +108,7 @@ if ! find "$SCRIPT_DIR" -type f -name '*.lisp' -exec perl -0777 -ne '
             if (defined $+{quoted_list}) {
                 my $quoted = $+{quoted_list};
                 my @expressions;
-                while ($quoted =~ /$read_eval/g) {
+                while ($quoted =~ /$evaluated_forms/g) {
                     push @expressions, $+{expression} if defined $+{expression};
                 }
                 join " ", "0", map { __SUB__->($_) } @expressions;
