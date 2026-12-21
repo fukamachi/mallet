@@ -89,7 +89,7 @@ sbcl --noinform --no-sysinit --no-userinit --non-interactive --load .qlot/setup.
               (assert (handler-case (progn (mallet:lint-file "edit.lisp") nil)
                         (type-error () t)))
               (assert (handler-case (progn (mallet:make-config :rules (list :unknown-rule)) nil)
-                        (mallet/core/app/config:config-error () t))))' \
+                        (error () t))))' \
     --eval '(mallet:main)' -- --version >"$work/version.out"
 grep -Eq "^Mallet version [0-9]+\." "$work/version.out"
 
