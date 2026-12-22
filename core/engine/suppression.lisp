@@ -16,7 +16,7 @@
   kind start end rules unknown-words reason region-boundary targets used-p (check-stale-p t))
 
 (defstruct target
-  start end line-start line-end rules coverage used-p)
+  start end line-start line-end rules except used-p)
 
 (defun active-operand (form)
   (loop while (and form (eq (node:node-kind form) :feature))
@@ -111,8 +111,8 @@
   (let ((text (source:source-text source)))
     (1+ (or (position #\Newline text :start offset) (length text)))))
 
-(defun add-span (suppression source start end rules &optional coverage)
-  (let ((target (make-target :start start :end end :rules rules :coverage coverage
+(defun add-span (suppression source start end rules &optional except)
+  (let ((target (make-target :start start :end end :rules rules :except except
                              :line-start (line-start source start)
                              :line-end (line-limit source (max start (1- end))))))
     (push target (suppression-targets suppression))
@@ -128,34 +128,43 @@
 (defun region-enable-p (entry)
   (member (suppression-kind entry) '(:enable :comment-enable)))
 
-(defun add-region-spans (entries source end coverage)
-  (let ((regions (make-hash-table :test #'equal)))
-    (dolist (entry entries)
-      (cond
-        ((region-disable-p entry)
-         (dolist (name (suppression-rules entry))
-           (push (add-span entry source (suppression-region-boundary entry) end (list name) coverage)
-                 (gethash name regions))))
-        ((region-enable-p entry)
-         (dolist (name (suppression-rules entry))
-           (let ((target (pop (gethash name regions))))
-             (when target
-               (setf (target-end target) (suppression-region-boundary entry)
-                     (target-line-end target) (line-start source (suppression-region-boundary entry)))))))))))
-
 (defun add-regions (entries tree)
+  "Cover what each region directive turns off.  Whether a rule is off at a place
+follows the last disable or enable before it that names the rule or \"all\"."
   (let ((source (node:node-source tree))
         (end (1+ (node:node-end tree)))
         (ordered (stable-sort (loop for entry in entries
-                                   when (or (region-disable-p entry) (region-enable-p entry))
-                                     collect entry)
-                              #'< :key #'suppression-start)))
-    (add-region-spans ordered source end :form)
-    (add-region-spans (remove-if-not (lambda (entry)
-                                      (member (suppression-kind entry)
-                                              '(:comment-disable :comment-enable)))
-                                    ordered)
-                      source end :text-or-token)))
+                                    when (or (region-disable-p entry) (region-enable-p entry))
+                                      collect entry)
+                              #'< :key #'suppression-start))
+        ;; (entry . target) for each target that no enable has ended yet
+        (running nil))
+    (flet ((start-span (entry start name &optional except)
+             (push (cons entry (add-span entry source start end (list name) except))
+                   running)))
+      (dolist (entry ordered)
+        (let ((boundary (suppression-region-boundary entry))
+              (names (suppression-rules entry)))
+          (if (region-disable-p entry)
+              (dolist (name names)
+                (start-span entry boundary name))
+              (let ((ended (remove-if-not
+                            (lambda (pair)
+                              (let ((name (first (target-rules (cdr pair)))))
+                                (or (member "all" names :test #'string=)
+                                    (if (string= name "all")
+                                        names
+                                        (member name names :test #'string=)))))
+                            running)))
+                (setf running (set-difference running ended))
+                (loop for (disable . target) in ended
+                      do (setf (target-end target) boundary
+                               (target-line-end target) (line-start source boundary))
+                         ;; "all" goes on for every rule that this enable does not name.
+                         (when (and (string= (first (target-rules target)) "all")
+                                    (not (member "all" names :test #'string=)))
+                           (start-span disable (max boundary (target-start target)) "all"
+                                       (union names (target-except target) :test #'string=)))))))))))
 
 (defun collect-form-suppressions (tree analysis)
   (let ((suppressions nil)
@@ -338,17 +347,16 @@ code, otherwise the next element."
                                        (node:node-end form) (suppression-rules entry)))))))))
     (mapcar #'cdr pairs)))
 
-(defun suppresses-p (entry name start text-p coverage)
-  (let* ((line-p (or text-p (and (eq coverage :text-or-token)
-                                (eq (suppression-kind entry) :comment))))
+(defun suppresses-p (entry name start text-p token-p)
+  (let* ((line-p (or text-p (and token-p (eq (suppression-kind entry) :comment))))
          (target (find-if (lambda (target)
                              (let ((from (if line-p (target-line-start target) (target-start target)))
                                    (to (if line-p (target-line-end target) (target-end target))))
-                               (and (or (null (target-coverage target))
-                                        (eq coverage (target-coverage target)))
-                                    (<= from start) (< start to)
+                               (and (<= from start) (< start to)
                                     (or (member name (target-rules target) :test #'string=)
-                                        (member "all" (target-rules target) :test #'string=)))))
+                                        (and (member "all" (target-rules target) :test #'string=)
+                                             (not (member name (target-except target)
+                                                          :test #'string=)))))))
                            (suppression-targets entry))))
     (when target
       (setf (target-used-p target) t
@@ -359,8 +367,7 @@ code, otherwise the next element."
     (:comment-disable
      (loop for target in (suppression-targets entry)
            for name = (first (target-rules target))
-           when (and (eq (target-coverage target) :text-or-token)
-                     (not (target-used-p target))
+           when (and (not (target-used-p target))
                      (find name text-or-token-rules :test #'string= :key #'rule:rule-name))
              collect name))
     ((:enable :comment-enable :disable) nil)
@@ -424,14 +431,12 @@ code, otherwise the next element."
                                   (line (when text-p (rule:diagnostic-reported-line diagnostic)))
                                   (start (if line (source:line-offset source line)
                                              (rule:diagnostic-start diagnostic)))
-                                  (coverage (if (find name text-or-token-rules
-                                                      :key #'rule:rule-name :test #'string=)
-                                                :text-or-token
-                                                :form)))
+                                  (token-p (find name text-or-token-rules
+                                                 :key #'rule:rule-name :test #'string=)))
                              (and start
-                                  (or (some (lambda (entry) (suppresses-p entry name start text-p coverage))
+                                  (or (some (lambda (entry) (suppresses-p entry name start text-p token-p))
                                             regions)
-                                      (some (lambda (entry) (suppresses-p entry name start text-p coverage))
+                                      (some (lambda (entry) (suppresses-p entry name start text-p token-p))
                                             local)))))
                          diagnostics))
         (when stale-rule

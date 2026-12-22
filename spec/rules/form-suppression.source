@@ -11,7 +11,8 @@
 (declaim (mallet:disable :no-eval) (mallet:disable :no-eval))
 (eval x)
 (declaim (mallet:enable :no-eval))
-(eval x)
+  (eval x)
+; ^^^^^^^^ no-eval warning
 (declaim (mallet:enable :no-eval))
   (eval x)
 ; ^^^^^^^^ no-eval warning

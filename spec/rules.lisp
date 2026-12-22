@@ -726,10 +726,10 @@
                ("standalone comment covers a token after a form"
                 ("; mallet:suppress :bare-float-literal" "(list 1) 2.0")
                 ())
-               ("declaim region leaves token diagnostics visible"
+               ("declaim region hides token diagnostics"
                 ("(declaim (mallet:disable :bare-float-literal))" "(list 1) 2.0"
                  "(declaim (mallet:enable :bare-float-literal))")
-                ((2 9 "bare-float-literal")))
+                ())
                ("comment region"
                 ("; mallet:disable :consecutive-blank-lines" "" "" "" "" "(list 1)"
                  "; mallet:enable :consecutive-blank-lines" "" "" "" "(list 2)")
@@ -833,6 +833,91 @@
                                                  (when (equal name "stale-suppression")
                                                    (list (diagnostic-message diagnostic))))))))
             (ok (equal expected actual))))))))
+
+;;; Region directives.  A step is (:disable NAME...), (:enable NAME...) or a line of code.
+
+(defun region-source (form steps &key (final-newline t))
+  "Write STEPS with the region directives in FORM, :comment or :declaim, one line each."
+  (let ((text (format nil "~{~A~%~}"
+                      (loop for step in steps
+                            collect (if (stringp step)
+                                        step
+                                        (format nil (ecase form
+                                                      (:comment "; mallet:~(~A~)~{ ~A~}")
+                                                      (:declaim "#+mallet (declaim (mallet:~(~A~)~{ :~A~}))"))
+                                                (first step) (rest step)))))))
+    (if final-newline text (subseq text 0 (1- (length text))))))
+
+(defun region-marks (text rules)
+  (let ((source (source:make-source text)))
+    (loop for diagnostic in (lint:lint text "region.lisp" rules)
+          collect (multiple-value-bind (line column)
+                      (rule:diagnostic-location diagnostic source)
+                    (list line column (rule:diagnostic-rule-name diagnostic))))))
+
+(deftest declaim-regions-hide-what-comment-regions-hide
+  (loop for (name . code) in
+        `(("line-length" ,(format nil "(list ~A)" (make-string 101 :initial-element #\x)))
+          ("trailing-whitespace" "(list 1) ")
+          ("no-tabs" ,(format nil "~C(list 1)" #\Tab))
+          ("missing-final-newline" "(list 1)")
+          ("consecutive-blank-lines" "(list 1)" "" "" "" "(list 2)")
+          ("closing-paren-on-own-line" "(list 1" " )")
+          ("bare-float-literal" "(list 2.0)")
+          ("double-colon-access" "(list other::name)"))
+        for rules = (preset:find-built-in-rules name)
+        for final-newline = (not (string= name "missing-final-newline"))
+        do (testing name
+             (ok (region-marks (region-source :declaim code :final-newline final-newline) rules))
+             (dolist (word (list name "all"))
+               (let ((open `((:disable ,word) ,@code))
+                     (closed `((:disable ,word) ,@code (:enable ,word) ,@code)))
+                 (ok (null (region-marks (region-source :comment open :final-newline final-newline) rules)))
+                 (ok (null (region-marks (region-source :declaim open :final-newline final-newline) rules)))
+                 (let ((expected (region-marks
+                                  (region-source :comment closed :final-newline final-newline) rules)))
+                   ;; Without a final newline the report moves to the enable line.
+                   (when final-newline (ok expected))
+                   (ok (equal expected
+                              (region-marks
+                               (region-source :declaim closed :final-newline final-newline)
+                               rules)))))))))
+
+(deftest last-region-directive-naming-the-rule-or-all-wins
+  (let ((rules (mapcan #'preset:find-built-in-rules
+                       '("no-eval" "bare-float-literal" "trailing-whitespace")))
+        ;; One violation each of a form, a token and a text rule.
+        (code "(eval 2.0) "))
+    (loop for (label steps expected) in
+          `(("enable one after disable all"
+             ((:disable "all") (:enable "no-eval") ,code) ("no-eval"))
+            ("enable token rule after disable all"
+             ((:disable "all") (:enable "bare-float-literal") ,code) ("bare-float-literal"))
+            ("enable two in turn after disable all"
+             ((:disable "all") (:enable "no-eval") (:enable "trailing-whitespace") ,code)
+             ("no-eval" "trailing-whitespace"))
+            ("disable again after enable one"
+             ((:disable "all") (:enable "no-eval") (:disable "no-eval") ,code) ())
+            ("disable all again after enable one"
+             ((:disable "all") (:enable "no-eval") (:disable "all") ,code) ())
+            ("enable all after disable one"
+             ((:disable "no-eval") (:enable "all") ,code)
+             ("bare-float-literal" "no-eval" "trailing-whitespace"))
+            ("enable all after disable all and one"
+             ((:disable "all") (:disable "no-eval") (:enable "all") ,code)
+             ("bare-float-literal" "no-eval" "trailing-whitespace"))
+            ("one enable after a repeated disable"
+             ((:disable "no-eval") (:disable "no-eval") (:enable "no-eval") ,code)
+             ("bare-float-literal" "no-eval" "trailing-whitespace"))
+            ("enable before any disable"
+             ((:enable "all") (:disable "no-eval") ,code)
+             ("bare-float-literal" "trailing-whitespace")))
+          do (testing label
+               (dolist (form '(:comment :declaim))
+                 (let ((actual (sort (mapcar #'third (region-marks (region-source form steps) rules))
+                                     #'string<)))
+                   (ok (equal expected actual)
+                       (format nil "~(~A~): expected ~S, observed ~S" form expected actual))))))))
 
 (defun suppression-case-marks (lines rules)
   (let* ((text (format nil "~{~A~%~}" lines))
