@@ -575,6 +575,7 @@ A suppression directive (inline comment or `#+mallet` form) has no effect becaus
 This rule fires when:
 - A `; mallet:suppress rule-name` comment is present but the named rule produces no violation on that form.
 - A `; mallet:disable` / `; mallet:enable` region contains no violations for the listed rules.
+- A directive (comment, `declaim` or `declare`) names a rule when no rule of that name is loaded. `all` is valid, and a rule that exists but is turned off is not reported.
 
 Enable this rule to catch outdated suppression comments left behind after code changes.
 

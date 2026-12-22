@@ -18,6 +18,7 @@
   (:export #:make-rule #:rule #:rule-name #:rule-match #:rule-message #:rule-help
            #:rule-severity #:rule-dialect #:rule-files #:rule-inside #:rule-not-inside #:rule-at
            #:make-text-rule #:make-package-rule #:make-definition-rule #:make-tree-rule #:run-file-check
+           #:rule-name-loaded-p
            #:rule-text-check #:rule-token-check-p #:rule-code-p #:rule-category #:rule-option #:with-rule-options
            #:with-rule-severity #:with-rule-category #:rule-option-declared-p
            #:rule-project-index #:rule-needs-project-index-p #:exported-symbol-p #:test-package-p
@@ -107,7 +108,7 @@ to include DESTRUCTURING-BIND lambda lists."
 (deftype rule-category ()
   '(member :correctness :suspicious :cleanliness :style :practice :format :metrics))
 
-(defstruct (rule (:constructor %make-rule)
+(defstruct (rule (:constructor %construct-rule)
                  (:copier %copy-rule))
   (name "" :type string :read-only t)
   (match nil :type (or null rule-matcher any-of) :read-only t)
@@ -130,6 +131,17 @@ to include DESTRUCTURING-BIND lambda lists."
   (token-check-p nil :type boolean :read-only t)
   (text-check nil :type (or null function) :read-only t)
   (project-index nil :type boolean :read-only t))
+
+(defvar *loaded-rule-names* (make-hash-table :test #'equalp))
+
+(defun rule-name-loaded-p (name)
+  "True when a rule called NAME has been constructed, enabled or not."
+  (values (gethash name *loaded-rule-names*)))
+
+(defun %make-rule (&rest arguments)
+  (let ((rule (apply #'%construct-rule arguments)))
+    (setf (gethash (rule-name rule) *loaded-rule-names*) t)
+    rule))
 
 (defun proper-list-p (value)
   (handler-case (integerp (list-length value))
