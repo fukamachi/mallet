@@ -1,0 +1,5 @@
+ (in-readtable :pythonic-string-syntax)
+ (defun documented () """Say "hi)" (.""" nil)
+ (defvar *four* nil """"Holds """ (.""""  )
+ (defun plain () nil)
+;^^^^^^^^^^^^^^^^^^^^ missing-docstring info

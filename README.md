@@ -191,6 +191,21 @@ mallet --init --force src/
   character, without a report; `--fix` leaves such a file unchanged. Run with
   `--verbose` to list those places on stderr. After unknown syntax, an open or
   unmatched parenthesis is treated as code that was not read, not as an error.
+  A bundled syntax is the exception: see [Reader syntax](#reader-syntax).
+
+## Reader syntax
+
+Mallet ships one reader syntax, `:pythonic-string`, for the readtable
+`pythonic-string-syntax`. No configuration is needed: it applies from a top-level
+`(in-readtable :pythonic-string-syntax)` or
+`(named-readtables:in-readtable :pythonic-string-syntax)` form to the end of the
+file, or to the next `in-readtable` form that names another readtable.
+
+There, text between three double quotes (or four, when a fourth follows the
+third) is one string with no escapes, and the docstring rules count it as a
+docstring. A string that is never closed is code that was not read. A project
+readtable that merges this syntax under another name is not recognised, and
+neither is an `in-readtable` form inside another form such as `eval-when`.
 
 ## Configuration
 

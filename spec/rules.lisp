@@ -99,6 +99,11 @@
                                        (rule:with-rule-options rule :exported-only nil))
                                      rules)
                              :compare-message nil)
+      (check-built-in-source (fixture "pythonic.lisp.source") "pythonic.lisp"
+                             (mapcar (lambda (rule)
+                                       (rule:with-rule-options rule :exported-only nil))
+                                     rules)
+                             :compare-message nil)
       ;; Without the option and with it set, only exported definitions are reported.
       (dolist (case-rules (list rules
                                 (mapcar (lambda (rule)

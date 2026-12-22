@@ -214,6 +214,7 @@
   "Return the source of TREE with strings and comments blanked.
 Keep them when the reader left out part of the file or may have misread a string."
   (let ((text (node:node-text tree))
+        (pythonic nil)
         (strings nil)
         (holes nil))
     (labels ((visit (node)
@@ -221,6 +222,8 @@ Keep them when the reader left out part of the file or may have misread a string
                  (return-from code-text text))
                (when (or (eq :string (node:node-kind node)) (interpolation-node-p node))
                  (push (cons (node:node-start node) (node:node-end node)) strings))
+               (when (packages:pythonic-string-node-p node)
+                 (push (cons (node:node-start node) (node:node-end node)) pythonic))
                (node:map-interpolation-forms
                 (lambda (delimiter start end forms)
                   (declare (ignore delimiter))
@@ -228,9 +231,10 @@ Keep them when the reader left out part of the file or may have misread a string
                   (mapc #'visit forms))
                 node)
                (mapc #'visit (node:node-children node))))
-      (when (search "\"\"\"" text)
-        (return-from code-text text))
       (visit tree))
+    ;; Three double quotes that are not a pythonic string may hide a misread one.
+    (when (search "\"\"\"" (trivia:blank-ranges text pythonic))
+      (return-from code-text text))
     (let ((code (trivia:blank-ranges text strings)))
       (loop for (start . end) in holes
             do (replace code text :start1 start :end1 end :start2 start))
