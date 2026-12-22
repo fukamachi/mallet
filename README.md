@@ -54,6 +54,8 @@ mv mallet ~/.local/bin/mallet  # or /usr/local/bin/mallet, ~/bin/mallet, etc.
 
 ## Usage
 
+Coding agents: see [docs/agent-guide.md](docs/agent-guide.md).
+
 ### Basic Linting
 
 ```bash
