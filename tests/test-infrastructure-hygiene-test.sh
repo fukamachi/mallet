@@ -57,15 +57,6 @@ assert_no_duplicate_flag_invocation "tests/cli-format-fix-option-handling-test.s
     "CLI format/fix option test must not duplicate --fix"
 assert_no_duplicate_flag_invocation "tests/cli-format-fix-option-handling-test.sh" "--fix-dry-run" \
     "CLI format/fix option test must not duplicate --fix-dry-run"
-assert_not_contains "tests/rules/coalton-base-test.lisp" "(defmethod base:check-form ((rule aware-test-rule)" \
-    "coalton-base tests must not redefine aware-test-rule check-form at runtime"
-assert_contains "tests/rules/coalton-base-test.lisp" "coalton-form-aware-test-rule" \
-    "coalton-base tests must keep a coalton-form-specific throwaway rule class"
-assert_contains "tests/rules/coalton-base-test.lisp" "non-coalton-form-aware-test-rule" \
-    "coalton-base tests must keep a non-coalton-form-specific throwaway rule class"
-assert_contains "tests/rules/coalton-base-test.lisp" "(not (eq (class-of coalton-rule) (class-of non-coalton-rule)))" \
-    "coalton-base tests must assert the throwaway rule classes are distinct"
-
 # Allow the helper's directory template and the init test's containment check and rebinding.
 if ! find "$SCRIPT_DIR" -type f -name '*.lisp' -exec perl -0777 -ne '
     use feature qw(current_sub);
@@ -130,11 +121,9 @@ if ! find "$SCRIPT_DIR" -type f -name '*.lisp' -exec perl -0777 -ne '
     };
     $_ = $mask_data->($_);
     my $file_calls = () = /\(\s*uiop::?with-temporary-file\b/ig;
-    my $allowed_file_calls = $ARGV =~ m{/tests/config-test\.lisp$}
-        && /\(uiop:with-temporary-file\s+\(:directory\s+,directory\b/ ? 1 : 0;
     my $temp_call = qr/\(\s*uiop::?temporary-directory\b/i;
     my $temp_designator = qr/(?:\#\x27|\(\s*(?:funcall|apply|symbol-function)\s+\x27)uiop::?temporary-directory\b/i;
-    if (/$temp_call|$temp_designator/ || $file_calls > $allowed_file_calls) {
+    if (/$temp_call|$temp_designator/ || $file_calls) {
         print STDERR "$ARGV bypasses the per-test fixture directory\n";
         $failed = 1;
     }

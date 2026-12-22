@@ -2,108 +2,311 @@
   (:use #:cl)
   (:local-nicknames (#:config #:mallet/core/app/config)
                     (#:dev-lint #:mallet/core/app/dev-lint)
-                    (#:errors #:mallet/errors)
-                    (#:formatter #:mallet/formatter)
+                    (#:errors #:mallet/core/app/errors)
+                    (#:init #:mallet/core/app/init)
+                    (#:formatter #:mallet/core/app/formatter)
                     (#:fix-files #:mallet/core/app/fix-files)
-                    (#:legacy-config #:mallet/config)
-                    (#:legacy-rule #:mallet/rules)
                     (#:node #:mallet/core/syntax/node)
                     (#:project #:mallet/core/app/project)
+                    (#:registry #:mallet/core/rules/preset)
                     (#:reader #:mallet/core/syntax/reader)
                     (#:rule #:mallet/core/rule/rule)
                     (#:source #:mallet/core/source/text)
-                    (#:violation #:mallet/violation))
-  (:import-from #:mallet/legacy #:apply-all-preset-defaults #:expand-file-args #:format-normal-file
-                #:load-configuration #:parse-args #:print-help #:print-list-rules #:print-normal-summary
-                #:should-fail-p #:sort-pathnames #:track-violation-severity #:warn-init-ignored-flags)
-  (:import-from #:mallet/engine #:make-file-read-error-violation #:read-lisp-file-string)
-  (:import-from #:mallet/core/app/config #:parse-config #:read-config-form)
-  (:import-from #:mallet/utils #:*debug-mode*)
-  (:export #:main #:*debug-mode* #:resolve-configuration #:lint-file))
+                    (#:violation #:mallet/core/app/violation))
+  (:import-from #:mallet/core/app/command-options #:parse-args #:print-help #:apply-all-preset-defaults)
+  (:import-from #:mallet/core/app/violation #:violation-severity)
+  (:export #:main #:*debug-mode* #:resolve-configuration #:lint-file #:expand-file-args #:should-fail-p))
 (in-package #:mallet/core/app/cli)
 
-(defun remove-category-options (form)
-  (if (consp form)
-      (case (first form)
-        (:enable
-         (list* :enable (second form)
-                (loop for (key value) on (cddr form) by #'cddr
-                      unless (eq key :category) append (list key value))))
-        ((:mallet-config :mallet-preset :for-paths)
-         (let ((header-size (if (eq (first form) :mallet-config) 1 2)))
-           (append (subseq form 0 header-size)
-                   (mapcar #'remove-category-options (nthcdr header-size form)))))
-        (otherwise form))
-      form))
+(defvar *debug-mode* nil)
 
-(defun load-compatible-config (path options)
-  (handler-case (apply #'config:load-config path options)
-    (config:config-error (condition)
-      (unless (and (eq (config:config-error-reason condition) :unknown-option)
-                   (eq (config:config-error-item condition) :category))
-        (error condition))
-      (let ((pathname (pathname path)))
-        (with-open-file (stream pathname)
-          (multiple-value-bind (form presets) (read-config-form stream)
-            (parse-config (remove-category-options form)
-                          (uiop:pathname-directory-pathname pathname)
-                          (mapcar (lambda (preset)
-                                    (cdr (remove-category-options (cons :mallet-preset preset))))
-                                  presets)
-                          (getf options :preset-override)
-                          (getf options :enable-rules)
-                          (getf options :disable-rules))))))))
+(defun expand-file-args (file-args)
+  "Expand FILE-ARGS into a list of Lisp source file pathnames.
+Handles wildcards and directories, excluding common non-source directories."
+  (let ((files '())
+        (source-patterns '("*.lisp" "*.asd")))
+    (labels ((collect-source-files (dir)
+               "Recursively collect supported source files under DIR, skipping excluded subdirectories."
+               (let ((result '()))
+                 (dolist (pattern source-patterns)
+                   (dolist (f (uiop:directory-files dir pattern))
+                     (push f result)))
+                 ;; Recurse into subdirectories, skipping excluded ones
+                 (dolist (subdir (uiop:subdirectories dir))
+                   (unless (project:excluded-directory-p subdir)
+                     (setf result (nconc result (collect-source-files subdir)))))
+                 result)))
+      (dolist (arg file-args)
+        (let ((path (uiop:parse-native-namestring arg)))
+          (cond
+            ;; Directory - recursively find source files, excluding common directories
+            ((uiop:directory-exists-p path)
+             (let ((dir-path (uiop:ensure-directory-pathname (truename path))))
+               (setf files (nconc files (collect-source-files dir-path)))))
+            ;; Wildcard pattern - expand using directory
+            ((or (find #\* arg) (find #\? arg))
+             (setf files (nconc files (directory path))))
+            ;; Regular file - use probe-file result to get absolute path
+            ((probe-file path)
+             (push (probe-file path) files))
+            (t
+             (error 'errors:file-not-found :path arg))))))
+    (sort-pathnames files)))
+
+(defun sort-pathnames (pathnames)
+  "Return PATHNAMES sorted by namestring."
+  (sort (copy-list pathnames) #'string< :key #'namestring))
+
+(defun has-cli-rules-p (cli-rules)
+  "Check if cli-rules has any actual overrides."
+  (or (getf cli-rules :enable-rules)
+      (getf cli-rules :disable-rules)))
+
+(defun track-violation-severity (violations)
+  "Check violations for errors, warnings, and any violations.
+Returns (values has-errors-p has-warnings-p has-any-p).
+Note: :info-severity violations are NOT counted in has-warnings-p; they are
+only counted in has-any-p (used when fail-on is :info)."
+  (values
+   (some (lambda (v) (eq (violation-severity v) :error)) violations)
+   (some (lambda (v) (eq (violation-severity v) :warning)) violations)
+   (not (null violations))))
+
+(defun accumulate-severity-counts (severity-counts violations)
+  "Add VIOLATIONS severities to SEVERITY-COUNTS plist and return it."
+  (dolist (violation violations severity-counts)
+    (let ((severity (violation-severity violation)))
+      (setf (getf severity-counts severity 0)
+            (1+ (getf severity-counts severity 0))))))
+
+(defun should-fail-p (fail-on has-errors has-warnings has-any-violations)
+  "Return T if the process should exit 1 given FAIL-ON threshold and violation presence.
+FAIL-ON is one of :error, :warning, :info.
+Severity ordering: error > warning > info."
+  (ecase fail-on
+    (:error has-errors)
+    (:warning (or has-errors has-warnings))
+    (:info has-any-violations)))
+
+(defun collect-init-ignored-flags (config-path cli-rules fix-mode)
+  "Return CLI flags that do not affect --init mode."
+  (let ((ignored-flags '()))
+    (when config-path
+      (push "--config" ignored-flags))
+    (when (has-cli-rules-p cli-rules)
+      (when (getf cli-rules :enable-rules)
+        (push "--enable" ignored-flags))
+      (when (getf cli-rules :disable-rules)
+        (push "--disable" ignored-flags)))
+    (when fix-mode
+      (push "--fix" ignored-flags))
+    (nreverse ignored-flags)))
+
+(defun warn-init-ignored-flags (config-path cli-rules fix-mode)
+  "Warn about CLI flags that do not affect --init mode."
+  (let ((ignored-flags (collect-init-ignored-flags config-path cli-rules fix-mode)))
+    (when ignored-flags
+      (format *error-output*
+              "Warning: ~{~A~^, ~} ~:[has~;have~] no effect in --init mode.~%"
+              ignored-flags
+              (< 1 (length ignored-flags))))))
+
+(defun merge-severity-counts (severity-counts file-counts)
+  "Merge FILE-COUNTS into SEVERITY-COUNTS and return SEVERITY-COUNTS."
+  (loop for (severity count) on file-counts by #'cddr
+        do (setf (getf severity-counts severity 0)
+                 (+ (getf severity-counts severity 0) count)))
+  severity-counts)
+
+(defun format-normal-file (format file violations severity-counts first-file-with-violations)
+  "Format one file in non-fix mode and return updated count and JSON state."
+  (ecase format
+    (:text
+     (setf severity-counts
+           (merge-severity-counts
+            severity-counts
+            (formatter:format-text-file file violations))))
+    (:line
+     (setf severity-counts
+           (merge-severity-counts
+            severity-counts
+            (formatter:format-line-file file violations))))
+    (:json
+     (setf severity-counts
+           (accumulate-severity-counts severity-counts violations))
+     (when (formatter:format-json-file file violations first-file-with-violations)
+       (setf first-file-with-violations nil))))
+  (values severity-counts first-file-with-violations))
+
+(defun print-normal-summary (format severity-counts)
+  "Print the closing output for non-fix mode."
+  (ecase format
+    (:text
+     (formatter:format-text-summary severity-counts))
+    (:line
+     (formatter:format-text-summary severity-counts :stream *error-output*))
+    (:json
+     (formatter:format-json-end)
+     (formatter:format-text-summary severity-counts :stream *error-output*))))
+
+(defun sort-violations-for-output (violations)
+  "Return VIOLATIONS sorted by pathname, line, and column."
+  (sort (copy-list violations)
+        (lambda (left right)
+          (let ((left-file (namestring (violation:violation-file left)))
+                (right-file (namestring (violation:violation-file right))))
+            (cond
+              ((string< left-file right-file) t)
+              ((string< right-file left-file) nil)
+              ((< (violation:violation-line left)
+                  (violation:violation-line right)) t)
+              ((< (violation:violation-line right)
+                  (violation:violation-line left)) nil)
+              (t
+               (< (violation:violation-column left)
+                  (violation:violation-column right))))))))
+
+(defun make-file-read-error-violation (file condition)
+  "Return a per-file violation for unreadable or undecodable FILE."
+  (declare (ignore condition))
+  (make-instance 'violation:violation
+                 :rule :file-read-error
+                 :file file
+                 :line 1
+                 :column 0
+                 :severity :error
+                 :message (format nil "Unable to read or decode file: ~A"
+                                  (namestring file))
+                 :fix nil))
+
+(defun regular-file-p (file)
+  "Return (values regular-p error-condition) for FILE without opening it."
+  #+sbcl
+  (handler-case
+      (values (sb-posix:s-isreg (sb-posix:stat-mode (sb-posix:stat file))) nil)
+    (error (condition)
+      (values nil condition)))
+  #-sbcl
+  (handler-case
+      (values (and (probe-file file)
+                   (not (uiop:directory-exists-p file))
+                   t)
+              nil)
+    (error (condition)
+      (values nil condition))))
+
+(defun read-lisp-file-string (file)
+  "Read regular FILE as text, returning (values text read-error)."
+  (multiple-value-bind (regular-p stat-error)
+      (regular-file-p file)
+    (cond
+      (stat-error
+       (values nil stat-error))
+      ((not regular-p)
+       (values nil :non-regular-file))
+      (t
+       (handler-case
+           (values (uiop:read-file-string file) nil)
+         (error (condition)
+           (values nil condition)))))))
+
+(defparameter *list-rule-names*
+  '(;; Text rules
+    :line-length
+    :trailing-whitespace
+    :no-tabs
+    :missing-final-newline
+    :consecutive-blank-lines
+    :closing-paren-on-own-line
+
+    ;; Token rules
+    :bare-float-literal
+    :double-colon-access
+
+    ;; Form rules
+    :missing-else
+    :progn-in-conditional
+    :redundant-progn
+    :missing-otherwise
+    :wrong-otherwise
+    :needless-let*
+    :unused-variables
+    :unused-loop-variables
+    :unused-local-functions
+    :defpackage-interned-symbol
+    :unused-local-nicknames
+    :unused-imported-symbols
+    :no-package-use
+    :one-package-per-file
+    :special-variable-naming
+    :constant-naming
+    :mixed-optional-and-key
+    :no-allow-other-keys
+    :asdf-component-strings
+    :asdf-redundant-package-prefix
+    :asdf-operate-in-perform
+    :asdf-secondary-system-name
+    :asdf-if-feature-keyword
+    :asdf-reader-conditional
+
+    ;; Safety rules
+    :no-eval
+    :runtime-intern
+    :runtime-unintern
+    :no-ignore-errors
+    :error-without-custom-condition
+    :missing-docstring
+    :missing-package-docstring
+    :missing-variable-docstring
+    :missing-struct-docstring
+
+    ;; Coalton rules
+    :coalton-missing-declare
+    :coalton-missing-to-boolean
+
+    ;; Suppression rules
+    :stale-suppression
+
+    ;; Metric rules
+    :function-length
+    :cyclomatic-complexity
+    :comment-ratio))
+
+(defun print-list-rules ()
+  (dolist (name *list-rule-names*)
+    (format t "~A~%" (string-downcase name))))
 
 (defun resolve-configuration (path preset cli-rules first-file)
-  (let ((config-path
-          (or path (when (and first-file (not (eq preset :none)))
-                     (mallet/config:find-config-file (uiop:pathname-directory-pathname first-file)))))
+  (let ((config-path (or path (unless (eq preset :none)
+                                (config:find-config-file first-file))))
         (options (list :preset-override preset
                        :enable-rules (getf cli-rules :enable-rules)
                        :disable-rules (getf cli-rules :disable-rules))))
     (cond
-      (config-path
-       (let ((legacy (load-configuration config-path preset nil)))
-         (values (load-compatible-config config-path options)
-                 (if (or (getf cli-rules :enable-rules) (getf cli-rules :disable-rules))
-                     (legacy-config:apply-cli-overrides legacy cli-rules)
-                     legacy))))
+      (config-path (apply #'config:load-config config-path options))
+      ((or (null preset) (registry:built-in-preset-p preset))
+       (apply #'config:resolve-config options))
       (t
-       (let ((base (load-configuration nil preset nil)))
-         (values (apply #'config:resolve-config options) nil base))))))
+       (error 'errors:invalid-preset :option "--preset" :value (string-downcase preset)
+              :expected (format nil "Not a built-in preset and no .mallet.lisp was found.~%~
+                                    Define preset :~A in .mallet.lisp or use a built-in preset: ~{~A~^, ~}"
+                                (string-downcase preset)
+                                (mapcar #'string-downcase (registry:built-in-preset-names))))))))
 
 ;; mallet:suppress :runtime-intern -- Diagnostic rule names are returned as keywords by the public API.
 (defun rule-keyword (name)
   (intern (string-upcase name) :keyword))
 
-(defun cli-rule-metadata (definition legacy-rules category-overrides)
-  (let ((severity (rule:rule-severity definition))
-        (category (rule:rule-category definition))
-        (legacy (find (rule-keyword (rule:rule-name definition)) legacy-rules
-                      :key #'legacy-rule:rule-name)))
-    (cond
-      ((and legacy
-            (or (not (eq category (legacy-rule:rule-category legacy)))
-                (not (typep (legacy-rule:rule-severity legacy) 'rule:rule-severity))
-                category-overrides))
-       (cons (legacy-rule:rule-severity legacy) (legacy-rule:rule-category legacy)))
-      (t (cons severity category)))))
-
-(defun file-lint-rules (file config legacy)
-  (let ((legacy-rules (when legacy (legacy-config:get-rules-for-file legacy file)))
-        (overrides (when legacy (legacy-config:config-set-severity-overrides legacy)))
-        (metadata (make-hash-table :test #'equal)))
+(defun file-lint-rules (file config)
+  (let ((metadata (make-hash-table :test #'equal)))
     (values
      (loop for definition in (config:get-rules-for-file config file)
            for name = (rule:rule-name definition)
-           for attributes = (cli-rule-metadata definition legacy-rules overrides)
-           for severity = (car attributes)
-           do (setf (gethash name metadata) attributes)
-           collect (cond
-                     ((not (typep severity 'rule:rule-severity))
-                      (rule:with-rule-severity definition :info))
-                     ((eq severity (rule:rule-severity definition)) definition)
-                     (t (rule:with-rule-severity definition severity))))
+           for severity = (rule:rule-severity definition)
+           do (setf (gethash name metadata) (cons severity (rule:rule-category definition)))
+           collect (if (typep severity 'rule:rule-severity)
+                       definition
+                       (rule:with-rule-severity definition :info)))
      metadata)))
 
 (defun convert-diagnostic (diagnostic file text metadata)
@@ -130,18 +333,24 @@
                                    :rule :parse-error :file file :line line :column column
                                    :severity :error :message "Expression too deeply nested"))))
 
-(defun order-diagnostics (diagnostics tree file legacy)
-  (let* ((order (make-hash-table :test #'equal))
-         (rules (legacy-config:get-rules-for-file legacy file))
+(defun rule-output-group (name)
+  (cond
+    ((member name '("line-length" "trailing-whitespace" "no-tabs" "missing-final-newline"
+                    "consecutive-blank-lines" "closing-paren-on-own-line" "asdf-reader-conditional")
+             :test #'string=)
+     0)
+    ((member name '("bare-float-literal" "double-colon-access") :test #'string=)
+     1)
+    (t 2)))
+
+(defun order-diagnostics (diagnostics tree rules)
+  (let ((order (make-hash-table :test #'equal))
          (stride (1+ (length rules))))
     (loop for rule in rules
           for rank from 0
-          for name = (string-downcase (symbol-name (legacy-rule:rule-name rule)))
-          do (setf (gethash name order)
-                   (+ rank (case (legacy-rule:rule-type rule)
-                             (:text 0)
-                             (:token stride)
-                             (otherwise (* 2 stride))))))
+          for name = (rule:rule-name rule)
+          unless (gethash name order)
+            do (setf (gethash name order) (+ rank (* stride (rule-output-group name)))))
     ;; Legacy form rules run in configuration order within each top-level form.
     (let ((ranked
             (loop with forms = (node:node-children tree)
@@ -159,19 +368,12 @@
                   collect (cons rank diagnostic))))
       (mapcar #'cdr (stable-sort ranked #'< :key #'car)))))
 
-(defun ordering-with-cli-rules (base cli-rules)
-  (legacy-config:apply-cli-overrides
-   base (list :disable-rules (getf cli-rules :disable-rules)
-              :enable-rules (loop for (name) in (getf cli-rules :enable-rules)
-                                  when (member name legacy-rule:*all-rule-names*)
-                                    collect (list name)))))
-
-(defun lint-file (file config legacy indexes ordering)
+(defun lint-file (file config indexes)
   (multiple-value-bind (contents failure) (read-lisp-file-string file)
     (if failure
         (list (make-file-read-error-violation file failure))
         (let ((source-file (merge-pathnames (merge-pathnames file) (uiop:getcwd))))
-          (multiple-value-bind (rules metadata) (file-lint-rules source-file config legacy)
+          (multiple-value-bind (rules metadata) (file-lint-rules source-file config)
             (let ((path (uiop:native-namestring source-file))
                   (text (source:make-source contents)))
               (multiple-value-bind (diagnostics count suppressions problems tree)
@@ -179,11 +381,9 @@
                 (declare (ignore count suppressions))
                 (nconc (depth-diagnostics problems file text)
                        (mapcar (lambda (diagnostic) (convert-diagnostic diagnostic file text metadata))
-                               (if ordering
-                                   (order-diagnostics diagnostics tree source-file ordering)
-                                   diagnostics))))))))))
+                               (order-diagnostics diagnostics tree rules))))))))))
 
-(defun run-lint-files (paths format config legacy threshold ordering)
+(defun run-lint-files (paths format config threshold)
   (let ((indexes (make-hash-table :test #'equal))
         (counts nil)
         (first-file t))
@@ -192,7 +392,7 @@
     (dolist (file paths)
       (unless (config:file-ignored-p config file)
         (multiple-value-setq (counts first-file)
-          (format-normal-file format file (lint-file file config legacy indexes ordering)
+          (format-normal-file format file (lint-file file config indexes)
                               counts first-file))))
     (print-normal-summary format counts)
     (if (should-fail-p threshold (getf counts :error) (getf counts :warning) counts)
@@ -235,8 +435,8 @@
     ((or file-error stream-error sb-posix:syscall-error sb-int:stream-decoding-error) (condition)
       (values nil condition))))
 
-(defun prepare-fix-input (path config legacy indexes)
-  (multiple-value-bind (rules metadata) (file-lint-rules path config legacy)
+(defun prepare-fix-input (path config indexes)
+  (multiple-value-bind (rules metadata) (file-lint-rules path config)
     (multiple-value-bind (text failure) (read-fix-text path)
       (make-fix-input :path path :text text :failure failure
                       :rules rules :writer-rules rules :metadata metadata
@@ -452,7 +652,7 @@
                                     (convert-diagnostic diagnostic path source metadata))
                                   remaining))))
       (formatter:format-text-file path
-                                 (mallet/fixer:sort-violations-for-output (append fixed unfixed))
+                                 (sort-violations-for-output (append fixed unfixed))
                                  :fixed-violations fixed)
       (values (length fixed) unfixed))))
 
@@ -481,11 +681,11 @@
     (values status diagnostics (fix-files:fix-result-detail result) text
             (fix-files:fix-result-edit-rounds result))))
 
-(defun run-fix-files (paths config legacy threshold dry-run)
+(defun run-fix-files (paths config threshold dry-run)
   (let* ((indexes (make-hash-table :test #'equal))
          (inputs (loop for path in paths
                        unless (config:file-ignored-p config path)
-                         collect (prepare-fix-input path config legacy indexes)))
+                         collect (prepare-fix-input path config indexes)))
          (results (progn
                     (protect-package-fixes inputs)
                     (apply-cli-fixes inputs dry-run)))
@@ -511,11 +711,10 @@
         (t 0)))))
 
 (defun collect-init-violations (files preset)
-  (let ((ordering (legacy-config:get-built-in-config preset))
-         (config (config:resolve-config :preset-override preset))
+  (let ((config (config:resolve-config :preset-override preset))
         (indexes (make-hash-table :test #'equal)))
     (loop for file in files
-          append (lint-file file config nil indexes ordering))))
+          append (lint-file file config indexes))))
 
 (defun run-command (arguments)
   (multiple-value-bind (format config-path preset debug no-color fix-mode cli-rules fail-on init-p
@@ -527,23 +726,19 @@
       (list-p (print-list-rules) 0)
       (init-p
        (warn-init-ignored-flags config-path cli-rules fix-mode)
-       (mallet/init:run-init files (expand-file-args files)
+       (init:run-init files (expand-file-args files)
                              :preset (or preset :default) :force force-p
-                             :collect-violations #'collect-init-violations)
-       0)
+                             :collect-violations #'collect-init-violations))
       ((null files) (print-help) 0)
       (t
        (let ((paths (if fix-mode (expand-fix-paths files) (expand-file-args files)))
              (threshold (if (eq preset :all)
                             (apply-all-preset-defaults fail-on explicit-threshold)
                             fail-on)))
-         (multiple-value-bind (config legacy base)
-             (resolve-configuration config-path preset cli-rules (first paths))
+         (let ((config (resolve-configuration config-path preset cli-rules (first paths))))
            (if fix-mode
-               (run-fix-files paths config legacy threshold (eq fix-mode :fix-dry-run))
-               (run-lint-files paths format config legacy threshold
-                               (or legacy
-                                   (ordering-with-cli-rules base cli-rules))))))))))
+               (run-fix-files paths config threshold (eq fix-mode :fix-dry-run))
+               (run-lint-files paths format config threshold))))))))
 
 (defun main ()
   "Lint the command-line arguments and exit with the resulting status."
@@ -555,7 +750,11 @@
       (pop arguments))
     (uiop:quit
      (handler-case (run-command arguments)
-       ((or errors:cli-error config:config-error rule:rule-error) (condition)
+       (config:config-error (condition)
+         (let ((unknown-option-p (eq :unknown-option (config:config-error-reason condition))))
+           (format *error-output* "~:[Error~;Fatal error~]: ~A~%" unknown-option-p condition)
+           (if unknown-option-p 2 3)))
+       ((or errors:cli-error rule:rule-error) (condition)
          (format *error-output* "Error: ~A~%" condition)
          3)
        (sb-sys:interactive-interrupt ()

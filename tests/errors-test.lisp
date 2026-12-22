@@ -2,7 +2,7 @@
   (:use #:cl
         #:rove)
   (:local-nicknames
-   (#:errors #:mallet/errors)))
+   (#:errors #:mallet/core/app/errors)))
 (in-package #:mallet/tests/errors)
 
 (defun condition-text (condition)
@@ -203,31 +203,31 @@
 
 (deftest preset-error-exports
   (testing "circular-preset-reference is exported"
-    (ok (find-symbol "CIRCULAR-PRESET-REFERENCE" :mallet/errors)))
+    (ok (find-symbol "CIRCULAR-PRESET-REFERENCE" :mallet/core/app/errors)))
   (testing "circular-preset-reference-chain is exported"
-    (ok (find-symbol "CIRCULAR-PRESET-REFERENCE-CHAIN" :mallet/errors)))
+    (ok (find-symbol "CIRCULAR-PRESET-REFERENCE-CHAIN" :mallet/core/app/errors)))
   (testing "unknown-preset is exported"
-    (ok (find-symbol "UNKNOWN-PRESET" :mallet/errors)))
+    (ok (find-symbol "UNKNOWN-PRESET" :mallet/core/app/errors)))
   (testing "unknown-preset-name is exported"
-    (ok (find-symbol "UNKNOWN-PRESET-NAME" :mallet/errors)))
+    (ok (find-symbol "UNKNOWN-PRESET-NAME" :mallet/core/app/errors)))
   (testing "unknown-preset-available-names is exported"
-    (ok (find-symbol "UNKNOWN-PRESET-AVAILABLE-NAMES" :mallet/errors)))
+    (ok (find-symbol "UNKNOWN-PRESET-AVAILABLE-NAMES" :mallet/core/app/errors)))
   (testing "duplicate-preset-name is exported"
-    (ok (find-symbol "DUPLICATE-PRESET-NAME" :mallet/errors)))
+    (ok (find-symbol "DUPLICATE-PRESET-NAME" :mallet/core/app/errors)))
   (testing "duplicate-preset-name-name is exported"
-    (ok (find-symbol "DUPLICATE-PRESET-NAME-NAME" :mallet/errors)))
+    (ok (find-symbol "DUPLICATE-PRESET-NAME-NAME" :mallet/core/app/errors)))
   (testing "multiple-config-forms is exported"
-    (ok (find-symbol "MULTIPLE-CONFIG-FORMS" :mallet/errors)))
+    (ok (find-symbol "MULTIPLE-CONFIG-FORMS" :mallet/core/app/errors)))
   (testing "unknown-config-form is exported"
-    (ok (find-symbol "UNKNOWN-CONFIG-FORM" :mallet/errors)))
+    (ok (find-symbol "UNKNOWN-CONFIG-FORM" :mallet/core/app/errors)))
   (testing "unknown-config-form-form is exported"
-    (ok (find-symbol "UNKNOWN-CONFIG-FORM-FORM" :mallet/errors)))
+    (ok (find-symbol "UNKNOWN-CONFIG-FORM-FORM" :mallet/core/app/errors)))
   (testing "exported symbols are :external"
-    (ok (eq :external (nth-value 1 (find-symbol "CIRCULAR-PRESET-REFERENCE" :mallet/errors))))
-    (ok (eq :external (nth-value 1 (find-symbol "UNKNOWN-PRESET" :mallet/errors))))
-    (ok (eq :external (nth-value 1 (find-symbol "DUPLICATE-PRESET-NAME" :mallet/errors))))
-    (ok (eq :external (nth-value 1 (find-symbol "MULTIPLE-CONFIG-FORMS" :mallet/errors))))
-    (ok (eq :external (nth-value 1 (find-symbol "UNKNOWN-CONFIG-FORM" :mallet/errors))))))
+    (ok (eq :external (nth-value 1 (find-symbol "CIRCULAR-PRESET-REFERENCE" :mallet/core/app/errors))))
+    (ok (eq :external (nth-value 1 (find-symbol "UNKNOWN-PRESET" :mallet/core/app/errors))))
+    (ok (eq :external (nth-value 1 (find-symbol "DUPLICATE-PRESET-NAME" :mallet/core/app/errors))))
+    (ok (eq :external (nth-value 1 (find-symbol "MULTIPLE-CONFIG-FORMS" :mallet/core/app/errors))))
+    (ok (eq :external (nth-value 1 (find-symbol "UNKNOWN-CONFIG-FORM" :mallet/core/app/errors))))))
 
 (deftest preset-error-hierarchy
   (testing "circular-preset-reference is a cli-error"

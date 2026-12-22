@@ -195,14 +195,13 @@
               (ensure-directories-exist file)
               (with-open-file (out root-marker :direction :output)
                 (terpri out))
-              (ok (null (config:discover-config file)))
+              (ok (null (config:find-config-file file)))
               (with-open-file (out config-path :direction :output)
                 (write-string "(:mallet-config (:enable :no-eval))" out))
-              (ok (equal '(("no-eval" :warning))
-                         (rule-settings (config:discover-config file) file)))
+              (ok (equal config-path (config:find-config-file file)))
               (with-open-file (out nested-marker :direction :output)
                 (terpri out))
-              (ok (null (config:discover-config file))))
+              (ok (null (config:find-config-file file))))
          (uiop:delete-directory-tree root :validate t :if-does-not-exist :ignore))))))
 
 (defun preset-option-names (name)
@@ -217,19 +216,6 @@
              :test #'equal)
      '(:exported-only))))
 
-(defun old-preset-option (rule option)
-  (let ((slot (find-if (lambda (slot) (member option (sb-mop:slot-definition-initargs slot)))
-                       (sb-mop:class-slots (class-of rule)))))
-    (slot-value rule (sb-mop:slot-definition-name slot))))
-
-(defun old-preset-settings (configuration path)
-  (sort (loop for rule in (mallet/config:get-rules-for-file configuration path)
-              for name = (string-downcase (mallet/rules:rule-name rule))
-              collect (list name (mallet/rules:rule-severity rule)
-                            (mapcar (lambda (option) (old-preset-option rule option))
-                                    (preset-option-names name))))
-        #'string< :key #'first))
-
 (defun core-preset-settings (configuration path)
   (sort (remove-duplicates
          (loop for rule in (config:get-rules-for-file configuration path)
@@ -240,14 +226,21 @@
          :test #'equal)
         #'string< :key #'first))
 
-(deftest preset-fixture-parity
-  (let ((directory (asdf:system-relative-pathname "mallet/spec" "tests/fixtures/configs/")))
-    (dolist (path (uiop:directory-files directory))
-      (dolist (preset '(nil :default :strict :all :none))
-        (let ((old (old-preset-settings (mallet/config:load-config path :preset-override preset) path))
-               (new (core-preset-settings (config:load-config path :preset-override preset) path)))
-          (ok (equal old new) (list path preset (set-difference old new :test #'equal)
-                                    (set-difference new old :test #'equal))))))))
+(deftest preset-fixture-settings
+  (let ((directory (asdf:system-relative-pathname "mallet/spec" "tests/fixtures/configs/"))
+        (baseline (asdf:system-relative-pathname "mallet/spec" "spec/config-settings.expected")))
+    (with-open-file (stream baseline)
+      (let* ((*read-eval* nil)
+             (cases (read stream)))
+        (ok (equal (sort (mapcar #'file-namestring (uiop:directory-files directory)) #'string<)
+                   (mapcar #'first cases)))
+        (dolist (case cases)
+          (let ((path (merge-pathnames (first case) directory)))
+            (dolist (entry (rest case))
+              (destructuring-bind (preset expected) entry
+                (ok (equal expected (core-preset-settings
+                                     (config:load-config path :preset-override preset) path))
+                    (list path preset))))))))))
 
 (deftest user-preset-errors
   (dolist (case '(("(:mallet-preset :a (:extends :b)) (:mallet-preset :b (:extends :a))
@@ -258,8 +251,6 @@
       (call-with-config
        source
        (lambda (path)
-         (ok (handler-case (progn (mallet/config:load-config path) nil)
-               (mallet/errors:cli-error () t)))
          (ok (eq expected
                  (handler-case (progn (config:load-config path) nil)
                    (config:config-error (condition) (config:config-error-reason condition))))))))))
@@ -279,19 +270,16 @@
               (core-preset-settings (apply #'config:load-config path options) path)))
        (ok (equal '(("line-length" :info (95))) (settings)))
        (let ((selected (settings :preset-override :selected)))
-         (ok (equal (old-preset-settings (mallet/config:load-config path :preset-override :selected)
-                                         path)
+         (ok (equal '(("consecutive-blank-lines" :info (2)) ("line-length" :info (95)))
                     selected))
          (ok (equal '("line-length" :info (95)) (assoc "line-length" selected :test #'equal)))
          (ok (assoc "consecutive-blank-lines" selected :test #'equal))
          (ok (null (assoc "constant-naming" selected :test #'equal))))
        (let* ((file (merge-pathnames "check.lisp" path))
-              (old (old-preset-settings (mallet/config:load-config path :preset-override :selected)
-                                        file))
-              (new (core-preset-settings (config:load-config path :preset-override :selected)
-                                         file)))
-         (ok (equal old new))
-         (ok (equal '("line-length" :info (115)) (assoc "line-length" new :test #'equal))))
+              (settings (core-preset-settings (config:load-config path :preset-override :selected)
+                                              file)))
+         (ok (equal '(("consecutive-blank-lines" :info (2)) ("line-length" :info (115)))
+                    settings)))
        (ok (null (assoc "line-length"
                         (settings :preset-override :selected :disable-rules '(:line-length))
                         :test #'equal)))
@@ -305,10 +293,10 @@
   (call-with-config
    ""
    (lambda (path)
-     (ok (equal (old-preset-settings (mallet/config:load-config path) path)
-                (core-preset-settings (config:load-config path) path)))
+     (ok (equal (core-preset-settings (config:load-config path) path)
+                (core-preset-settings (config:resolve-config :preset-override :default) path)))
      (dolist (preset '(:default :strict :all :none))
-       (ok (equal (old-preset-settings (mallet/config:get-built-in-config preset) path)
+       (ok (equal (core-preset-settings (config:load-config path :preset-override preset) path)
                   (core-preset-settings (config:resolve-config :preset-override preset) path)))))))
 
 (deftest preset-selection-before-config-overrides
@@ -319,23 +307,20 @@
    (lambda (path)
      (dolist (case '((nil 75) (:selected 85)))
        (destructuring-bind (preset maximum) case
-         (let ((old (old-preset-settings (mallet/config:load-config path :preset-override preset) path))
-               (new (core-preset-settings (config:load-config path :preset-override preset) path)))
-           (ok (equal old new))
+         (let ((new (core-preset-settings (config:load-config path :preset-override preset) path)))
            (ok (equal (list "line-length" :info (list maximum))
                       (assoc "line-length" new :test #'equal)))))))))
 
 (deftest repeated-cli-enables
-  (dolist (directives '("" "(:enable :line-length :max 10) (:enable :line-length :max 20)"))
+  (dolist (case '(("" (("line-length" :info (30)) ("line-length" :info (40))))
+                  ("(:enable :line-length :max 10) (:enable :line-length :max 20)"
+                   (("line-length" :info (30))))))
     (call-with-config
-     (format nil "(:mallet-config (:extends :none) ~A)" directives)
+     (format nil "(:mallet-config (:extends :none) ~A)" (first case))
      (lambda (path)
-       (let* ((enables '((:line-length :max 30) (:line-length :max 40)))
-              (old (mallet/config:apply-cli-overrides
-                    (mallet/config:load-config path) (list :enable-rules enables)))
-              (new (config:load-config path :enable-rules enables)))
-         (ok (equal (remove-duplicates (old-preset-settings old path) :test #'equal)
-                    (core-preset-settings new path))))))))
+       (let ((settings (config:load-config path :enable-rules '((:line-length :max 30)
+                                                               (:line-length :max 40)))))
+         (ok (equal (second case) (core-preset-settings settings path))))))))
 
 (deftest repeated-cli-enables-preserve-severities
   (call-with-config
@@ -343,20 +328,18 @@
       (:enable :line-length :max 17 :severity :warning)
       (:enable :line-length :max 19 :severity :error))"
    (lambda (path)
-     (let* ((enables '((:line-length :max 29) (:line-length :max 31)))
-            (old (mallet/config:apply-cli-overrides
-                  (mallet/config:load-config path) (list :enable-rules enables)))
-            (new (config:load-config path :enable-rules enables)))
-       (ok (equal (old-preset-settings old path)
-                  (core-preset-settings new path)))))))
+     (let ((settings (config:load-config path :enable-rules '((:line-length :max 29)
+                                                             (:line-length :max 31)))))
+       (ok (equal '(("line-length" :error (29)) ("line-length" :warning (29)))
+                  (core-preset-settings settings path)))))))
 
 (deftest unknown-preset-report
   (call-with-config
    "(:mallet-preset :y) (:mallet-preset :x (:extends :absent))
     (:mallet-config (:extends :x))"
    (lambda (path)
-     (let ((old (handler-case (mallet/config:load-config path)
-                  (mallet/errors:unknown-preset (condition) (princ-to-string condition))))
-           (new (handler-case (config:load-config path)
-                  (config:config-error (condition) (princ-to-string condition)))))
-       (ok (and (stringp old) (stringp new) (uiop:string-suffix-p new old)))))))
+     (let ((message (handler-case (config:load-config path)
+                      (config:config-error (condition) (princ-to-string condition)))))
+       (ok (and (stringp message)
+                (uiop:string-suffix-p message
+                                      (format nil "Unknown preset: absent~%Available presets: y, x, default, strict, all, none"))))))))

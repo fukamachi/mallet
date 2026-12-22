@@ -9,86 +9,6 @@
   :components
   ((:file "core/app/public")))
 
-(defsystem "mallet/legacy"
-  :depends-on ("alexandria"
-               "cl-interpol"
-               "cl-ppcre"
-               "eclector"
-               (:feature :sbcl "sb-posix")
-               "trivial-glob")
-  :pathname "src"
-  :serial t
-  :components
-  (;; Shared utilities
-   (:file "utils")
-   (:file "utils/scope")
-
-   ;; Error conditions
-   (:file "errors")
-
-   ;; Core data structures
-   (:file "violation")
-   (:file "suppression")
-   (:file "parser")
-
-   ;; Parsing implementations
-   (:module "parser-impl"
-    :pathname "parser"
-    :components
-    ((:file "text")
-     (:file "tokenizer")
-     (:file "reader")
-     (:file "loop")))
-
-   ;; Rule system
-   (:module "rules-impl"
-    :pathname "rules"
-    :serial t
-    :components
-    ((:file "base")
-     (:file "coalton-base")
-     (:file "text")
-     (:file "forms/package-exports")
-     (:module "tokens"
-      :pathname "tokens"
-      :components
-      ((:file "bare-float-literal")
-       (:file "double-colon-access")))
-     (:module "forms"
-      :pathname "forms"
-      :components
-      ((:file "control-flow")
-       (:file "variables")
-       (:file "local-functions")
-       (:file "package")
-       (:file "naming")
-       (:file "lambda-list")
-       (:file "asdf")
-       (:file "asdf-defsystem")
-       (:file "metrics")
-       (:file "no-eval")
-       (:file "runtime-intern")
-       (:file "runtime-unintern")
-       (:file "no-ignore-errors")
-       (:file "error-usage")
-       (:file "docstring")
-       (:file "coalton")
-       (:file "coalton-to-boolean")))
-     (:file "stale-suppression")
-     (:file "asdf-reader-conditional")))
-   (:file "rules")
-
-   ;; Configuration
-   (:file "config")
-
-   ;; Linting engine and formatters
-   (:file "engine")
-   (:file "formatter")
-   (:file "fixer")
-   (:file "init")
-
-   (:file "main")))
-
 (defsystem "mallet/executable"
   :description "Executable build target for Mallet. Depends on flexi-streams so that cl-unicode's build-time subsystem is resolvable in bundled (no-Quicklisp) environments."
   :depends-on ("mallet"
@@ -107,102 +27,16 @@
                         #+sb-core-compression t)))
 
 (defsystem "mallet/tests"
-  :depends-on ("mallet"
-               "yason"
-               "cl-ppcre"
-               "rove")
+  :depends-on ("mallet" "cl-ppcre" "rove" "yason")
   :pathname "tests"
-  :serial t
   :components
-  ((:file "errors-test")
-   (:file "utils-test")
-   (:file "config-test")
-   (:file "config-directives-test")
-   (:file "config-ignore-test")
-   (:file "cli-parsing-test")
-   (:file "fixer-test")
-   (:file "fixer-robustness-test")
-   (:file "fixer-dedup-test")
+  ((:file "docstring-test-utils")
+   (:file "errors-test")
+   (:file "init-test" :depends-on ("docstring-test-utils"))
    (:file "formatter-test")
-   (:file "suppression")
-   (:file "suppression-declarations")
-   (:file "suppression-integration")
-   (:file "comment-directives")
-   (:file "engine-comment-suppression")
-   (:file "engine-cross-file-integration-test")
-   (:file "engine-unreadable-file-test")
-   (:file "engine-parse-once-test")
-   (:file "init-test")
-   (:file "engine-coalton-lisp-test")
-   (:file "engine-coalton-lisp-dispatch-test")
-   (:file "engine-coalton-lisp-fixture-test")
-   (:file "preset-integration-test")
-   (:file "list-rules-test")
    (:file "format-stream-separation-test")
-   (:file "public-api-docstrings-test")
-   (:file "redundant-stub-guard-test")
-   (:file "docstring-test-utils")
-   (:file "test-quality-regression-test")
-
-   (:module "parser"
-    :pathname "parser"
-    :components
-    ((:file "tokenizer-test")
-     (:file "reader-test")
-     (:file "loop-test")
-     (:file "unknown-reader-macros")
-     (:file "read-eval-security")
-     (:file "deep-nesting-test")
-     (:file "nesting-limit-test")))
-
-   (:module "rules"
-    :pathname "rules"
-    :components
-    ((:file "line-length-test")
-     (:file "if-without-else-test")
-     (:file "progn-in-conditional-test")
-     (:file "redundant-progn-test")
-     (:file "missing-otherwise-test")
-     (:file "wrong-otherwise-test")
-     (:file "unused-variables-test")
-     (:file "needless-let-star-test")
-     (:file "unused-local-nicknames-test")
-     (:file "interned-package-symbol-test")
-     (:file "unused-imported-symbols-test")
-     (:file "text-formatting-test")
-     (:file "closing-paren-on-own-line-test")
-     (:file "naming")
-     (:file "lambda-list")
-     (:file "asdf")
-     (:file "asdf-defsystem-test")
-     (:file "asdf-reader-conditional-test")
-     (:file "special-forms-test")
-     (:file "with-macros-test")
-     (:file "metrics-test")
-     (:file "bare-float-literal-test")
-     (:file "no-eval-test")
-     (:file "runtime-intern-test")
-     (:file "runtime-unintern-test")
-     (:file "no-ignore-errors-test")
-     (:file "no-package-use-test")
-     (:file "double-colon-access-test")
-     (:file "test-framework-detection-test")
-     (:file "error-without-custom-condition-test")
-     (:file "docstring-utilities-test")
-     (:file "missing-docstring-test")
-     (:file "missing-package-docstring-test")
-     (:file "missing-variable-docstring-test")
-     (:file "missing-struct-docstring-test")
-     (:file "one-package-per-file-test")
-     (:file "rule-type-system-test")
-     (:file "stale-suppression-test")
-     (:file "package-exports-test")
-     (:file "coalton-base-test")
-     (:file "coalton-rule-base-test")
-     (:file "coalton-missing-declare-test")
-     (:file "coalton-missing-to-boolean-test")
-     (:file "coalton-cyclomatic-complexity-test"))))
-
+   (:file "public-api-docstrings-test" :depends-on ("docstring-test-utils"))
+   (:file "rules/text-formatting-test"))
   :perform (test-op (o c) (symbol-call :rove '#:run c)))
 
 (defsystem "mallet/core"
@@ -218,7 +52,7 @@
    (:file "core/analysis/project" :depends-on ("core/syntax/node"))
    (:file "core/analysis/package-table" :depends-on ("core/analysis/project"))
    (:file "core/analysis/definition" :depends-on ("core/analysis/package-table"))
-   (:file "core/analysis/symbol-use" :depends-on ("core/analysis/package-table"))
+   (:file "core/analysis/symbol-use" :depends-on ("core/analysis/package-table" "core/analysis/symbol-resolve"))
    (:file "core/analysis/shape" :depends-on ("core/syntax/node"))
    (:file "core/analysis/cl-shapes" :depends-on ("core/analysis/shape" "core/analysis/symbol-resolve"
                                                                   "core/syntax/feature"))
@@ -289,7 +123,7 @@
                                           "core/rules" "core/app/project"))))
 
 (defsystem "mallet/spec"
-  :depends-on ("mallet/core" "mallet/core-corpus-diff" "rove")
+  :depends-on ("mallet/core-cli" "rove")
   :components
   ((:file "spec/source")
    (:file "spec/config")
@@ -307,17 +141,17 @@
    (:file "spec/rules" :depends-on ("spec/rule" "spec/file-cases" "spec/layer-check"))
    (:file "spec/project-index" :depends-on ("spec/file-cases"))))
 
-(defsystem "mallet/core-corpus-diff"
-  :depends-on ("mallet/legacy" "mallet/core")
-  :components
-  ((:file "tools/corpus-diff")))
-
 (defsystem "mallet/core-bench"
   :depends-on ("mallet/core")
   :components
   ((:file "tools/bench")))
 
 (defsystem "mallet/core-cli"
-  :depends-on ("mallet/legacy" "mallet/core")
+  :depends-on ("mallet/core")
   :components
-  ((:file "core/app/cli")))
+  ((:file "core/app/errors")
+   (:file "core/app/violation")
+   (:file "core/app/formatter" :depends-on ("core/app/violation"))
+   (:file "core/app/init" :depends-on ("core/app/errors" "core/app/formatter"))
+   (:file "src/main" :depends-on ("core/app/errors"))
+   (:file "core/app/cli" :depends-on ("core/app/formatter" "core/app/init" "src/main"))))

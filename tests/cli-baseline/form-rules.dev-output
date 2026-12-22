@@ -1,0 +1,13 @@
+
+tests/fixtures/violations/form-rules.lisp
+  11:3     warning     Use 'when' or 'unless' instead of 'if' without else clause  missing-else
+  18:3     info        Use 'cond' instead of 'if' with bare 'progn'  progn-in-conditional
+  28:3     info        Use 'when' instead of 'and' with bare 'progn'  progn-in-conditional
+  35:3     info        Use 'unless' instead of 'or' with bare 'progn'  progn-in-conditional
+  44:3     warning     'case' should have 'otherwise' clause  missing-otherwise
+  51:3     warning     'typecase' should have 'otherwise' clause  missing-otherwise
+  57:3     warning     Use 'otherwise' instead of 't' in 'case'  missing-otherwise
+  66:3     error       'ecase' should not have 'otherwise' or 't' clause  wrong-otherwise
+  73:3     error       'etypecase' should not have 'otherwise' or 't' clause  wrong-otherwise
+
+✗ 9 problems (2 errors, 4 warnings, 3 info)

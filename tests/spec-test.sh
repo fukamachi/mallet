@@ -30,10 +30,7 @@ sbcl --noinform --no-sysinit --no-userinit --non-interactive \
                             (some (function rove:failed-tests) results))
                   (format *error-output* "~&No spec tests ran.~%")
                   (uiop:quit 1))
-                (unless passed (uiop:quit 1))))' \
-    --eval '(let ((*standard-output* *error-output*))
-              (asdf:load-system "mallet/core-corpus-diff")
-              (load "tests/corpus-diff-messages.lisp"))' > "$spec_output" || spec_status=$?
+                (unless passed (uiop:quit 1))))' > "$spec_output" || spec_status=$?
 
 cat "$spec_output"
 LC_ALL=C awk '

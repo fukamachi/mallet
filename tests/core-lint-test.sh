@@ -37,54 +37,10 @@ expect_no_stderr() {
     fi
 }
 
-old_stderr_has_only_redefinition_warnings() {
-    LC_ALL=C awk '
-        continuation {
-            if ($0 !~ /^[[:blank:]]*redefining[[:blank:]]+[^[:blank:]]/) exit 1
-            continuation = 0
-            next
-        }
-        /^WARNING:[[:blank:]]+redefining[[:blank:]]+[^[:blank:]]/ { next }
-        /^WARNING:[[:blank:]]*$/ { continuation = 1; next }
-        { exit 1 }
-        END { if (continuation) exit 1 }
-    ' "$scratch/old-err"
-}
-
-run_legacy() {
-    sbcl --noinform --non-interactive --load .qlot/setup.lisp \
-        --eval '(let ((package (find-package "QLOT/LOCAL-INIT/SETUP")))
-                  (when package
-                    (setf (symbol-value (find-symbol "*PROJECT-ROOT*" package)) (uiop:getcwd))))' \
-        --eval '(let ((*standard-output* (make-broadcast-stream))) (asdf:load-system "mallet/legacy"))' \
-        --eval '(mallet/legacy:main)' -- "$@"
-}
-
-compare_fixture() {
+check_fixture() {
     fixture="tests/fixtures/violations/$1.lisp"
-    old_status=0
-    run_legacy --no-color --preset none \
-        --enable no-eval --enable runtime-intern --enable runtime-unintern \
-        --enable no-ignore-errors --enable asdf-operate-in-perform \
-        --enable missing-else --enable progn-in-conditional --enable redundant-progn \
-        --enable missing-otherwise --enable wrong-otherwise "$fixture" \
-        >"$scratch/old" 2>"$scratch/old-err" || old_status=$?
-    [ "$old_status" -eq 1 ] && old_stderr_has_only_redefinition_warnings ||
-        { cat "$scratch/old-err" >&2; fail "old CLI failed on $fixture"; }
-    [ "$(grep -Ec '^  [0-9]+:[0-9]+' "$scratch/old")" = "$2" ] ||
-        fail "expected $2 diagnostics from the old CLI on $fixture"
-    LC_ALL=C awk '
-        match($0, /^  [0-9]+:[0-9]+ /) {
-            width = RLENGTH - 3
-            split(substr($0, 3, width), location, ":")
-            printf "  %-8s%s\n", location[1] ":" (location[2] + 1),
-                substr($0, 3 + (width < 8 ? 8 : width))
-            next
-        }
-        { print }
-    ' "$scratch/old" >"$scratch/expected"
     run_core "$fixture"
-    diff -u "$scratch/expected" "$scratch/out" || fail "stdout differs on $fixture"
+    diff -u "tests/cli-baseline/$1.dev-output" "$scratch/out" || fail "stdout differs on $fixture"
     expect_status 1
     expect_no_stderr
 }
@@ -114,8 +70,8 @@ sed -n 's/^  \([0-9][0-9]*:[0-9][0-9]*\) .*/\1/p' "$scratch/out" >"$scratch/loca
 printf '%s\n' 2:1 3:3 4:10 4:19 >"$scratch/expected-locations"
 diff -u "$scratch/expected-locations" "$scratch/locations" || fail "unexpected diagnostic locations"
 
-compare_fixture form-rules 9
-compare_fixture no-ignore-errors 3
+check_fixture form-rules
+check_fixture no-ignore-errors
 
 tree="$scratch/tree"
 mkdir -p "$tree/sub" "$tree/.git"

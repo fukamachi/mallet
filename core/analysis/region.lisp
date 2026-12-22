@@ -101,6 +101,12 @@ Data takes precedence over reader-conditional ambiguity."
 (defun uncertain-feature-p (node)
   (and (eq (node:node-kind node) :feature) (null (lint-feature-state node))))
 
+(defun cl-case-family-p (resolver head)
+  (let ((name (when head (node:node-name head))))
+    (and (member name '("CASE" "CCASE" "ECASE" "TYPECASE" "CTYPECASE" "ETYPECASE")
+                 :test #'equal)
+         (cl-shapes:cl-head-p resolver head name))))
+
 (defun analyze-regions (tree resolver dialect)
   (check-type tree node:node)
   (check-type dialect (member :common-lisp :coalton))
@@ -155,7 +161,8 @@ Data takes precedence over reader-conditional ambiguity."
                    ((not (eq role :form))
                     (let ((groups (mapcar #'list prefix)))
                       (visit-groups groups (cl-shapes:part-roles resolver role groups) region)))
-                   ((eq (region-dialect region) :common-lisp)
+                   ((or (eq (region-dialect region) :common-lisp)
+                        (cl-case-family-p resolver (first prefix)))
                     (let ((groups (mapcar #'list prefix)))
                       (visit-groups groups (cl-shapes:form-roles resolver groups) region)))
                    (t (visit-children prefix region :form 0)))

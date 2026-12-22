@@ -3,7 +3,8 @@
   (:local-nicknames (#:glob #:trivial-glob)
                     (#:registry #:mallet/core/rules/preset)
                     (#:rule #:mallet/core/rule/rule))
-  (:export #:config-error #:config-error-reason #:config-error-item #:load-config #:discover-config
+  (:export #:config-error #:config-error-reason #:config-error-item #:load-config
+           #:find-project-root #:find-config-file #:canonical-rule-keyword #:validate-rule-options
            #:get-rules-for-file #:file-ignored-p #:resolve-config #:parse-config))
 (in-package #:mallet/core/app/config)
 
@@ -55,6 +56,11 @@
         (warn "Rule name ~S is deprecated; use :~A instead." name (string-upcase canonical)))
       (values canonical rules))))
 
+;; mallet:suppress :runtime-intern -- The CLI and config file express rule names as keywords.
+(defun canonical-rule-keyword (name)
+  (let ((canonical (resolve-rule name)))
+    (when canonical (intern (string-upcase canonical) :keyword))))
+
 (defun enable-spec (directive)
   (multiple-value-bind (name variants) (resolve-rule (second directive))
     (list name variants (cddr directive) (second directive))))
@@ -63,6 +69,7 @@
   (let ((seen nil)
         (overrides nil)
         (severity nil)
+        (category nil)
         (allow-other-keys (loop for (name value) on options by #'cddr
                                 when (eq name :allow-other-keys) return value)))
     (loop for (name . arguments) on options by #'cddr
@@ -73,14 +80,25 @@
                (cond
                  ((eq name :severity)
                   (setf severity (first arguments)))
+                 ((eq name :category)
+                  (setf category (first arguments)))
                  ((member name '(:enabled :allow-other-keys)) nil)
                  ((or (not allow-other-keys) (rule:rule-option-declared-p rule name))
                   (push name overrides)
                   (push (first arguments) overrides)))))
     (let ((configured (apply #'rule:with-rule-options rule (nreverse overrides))))
-      (if (member :severity seen)
-          (rule:with-rule-severity configured severity :adjust-for-options t)
-          configured))))
+      (when (member :category seen)
+        (setf configured (rule:with-rule-category configured category)))
+      (when (member :severity seen)
+        (setf configured (rule:with-rule-severity configured severity :adjust-for-options t)))
+      configured)))
+
+(defun validate-rule-options (name options)
+  (when (loop for (key value) on options by #'cddr
+              thereis (and (eq key :severity) (not (typep value 'rule:rule-severity))))
+    (invalid-config :invalid-severity :severity "Expected :error, :warning, or :info for :severity"))
+  (dolist (variant (registry:find-built-in-rules name))
+    (configure-rule variant options)))
 
 (defun instantiate-rules (specs)
   (loop for spec in specs
@@ -102,11 +120,14 @@
   (loop for spec in specs
         when (getf (third spec) :severity) collect (first spec)))
 
-(defun overlay-rules (base-rules base-disabled specs disabled)
-  (let ((names (mapcar #'first specs)))
-    (values (append (instantiate-rules specs)
-                    (remove-if (lambda (rule) (member (rule:rule-name rule) names :test #'equal))
-                               base-rules))
+(defun overlay-rules (base-rules base-disabled specs disabled &key append-explicit)
+  (let* ((names (mapcar #'first specs))
+         (explicit (instantiate-rules specs))
+         (inherited (remove-if (lambda (rule) (member (rule:rule-name rule) names :test #'equal))
+                               base-rules)))
+    (values (if append-explicit
+                (append inherited explicit)
+                (append explicit inherited))
             (union disabled (set-difference base-disabled names :test #'equal) :test #'equal))))
 
 (defun rule-directives (forms)
@@ -125,6 +146,10 @@
   (let ((definition (assoc name presets)))
     (cond
       (definition
+       (when (registry:built-in-preset-p name)
+         (format *error-output*
+                 "; Using project-defined ~A preset (shadowing built-in)~%"
+                 (string-downcase (symbol-name name))))
        (let ((parent (second (find :extends (reverse (cdr definition))
                                    :key (lambda (form) (when (consp form) (first form)))))))
          (multiple-value-bind (base disabled)
@@ -134,7 +159,7 @@
                 (registry:preset-rules name))
                (t (resolve-preset parent presets (cons name chain))))
            (multiple-value-bind (specs local-disabled) (rule-directives (cdr definition))
-             (overlay-rules base disabled specs local-disabled)))))
+             (overlay-rules base disabled specs local-disabled :append-explicit t)))))
       ((registry:built-in-preset-p name) (registry:preset-rules name))
       (t (invalid-config :unknown-preset name "Unknown preset: ~A~%Available presets: ~{~A~^, ~}"
                          (string-downcase name)
@@ -159,24 +184,33 @@
                  (t (list rule)))))
 
 (defun apply-cli-rules (rules disabled severities enable-rules disable-rules)
-  (let* ((specs (mapcar (lambda (entry) (enable-spec (cons :enable entry))) enable-rules))
-         (names (mapcar #'first specs))
-         (configured
-           (loop for spec in specs
-                 for name = (first spec)
-                 for previous = (remove-if-not (lambda (rule) (equal name (rule:rule-name rule))) rules)
-                 unless (and previous (not (eq spec (assoc name specs :test #'equal))))
-                   append (cli-rule-variants spec previous severities))))
-    (append configured
-            (select-rules rules
-                          (append names disabled (mapcar #'resolve-rule disable-rules))
-                          nil nil))))
+  (let ((specs (mapcar (lambda (entry) (enable-spec (cons :enable entry))) enable-rules))
+        (disabled (append disabled (mapcar #'resolve-rule disable-rules)))
+        (replaced nil))
+    (append
+     (loop for rule in rules
+           for name = (rule:rule-name rule)
+           for spec = (assoc name specs :test #'equal)
+           if spec
+             unless (member name replaced :test #'equal)
+               append (prog1
+                          (cli-rule-variants
+                           spec
+                           (remove-if-not (lambda (candidate) (equal name (rule:rule-name candidate)))
+                                          rules)
+                           severities)
+                        (push name replaced))
+             end
+           else unless (member name disabled :test #'equal) collect rule)
+     (loop for spec in specs
+           unless (member (first spec) replaced :test #'equal)
+             append (cli-rule-variants spec nil severities)))))
 
 (defun parse-path-override (directive rules disabled severities)
   (let ((patterns (validate-patterns (second directive) :for-paths)))
     (multiple-value-bind (specs local-disabled) (rule-directives (cddr directive))
       (multiple-value-bind (rules disabled)
-          (overlay-rules rules disabled specs local-disabled)
+          (overlay-rules rules disabled specs local-disabled :append-explicit t)
         (make-path-override :patterns patterns
                             :rules (select-rules rules disabled severities
                                                  (explicit-severity-names specs)))))))
@@ -193,7 +227,10 @@
     (dolist (directive (rest form))
       (when (consp directive)
         (case (first directive)
-          (:enable (push (enable-spec directive) specs))
+          (:enable
+           (let ((spec (enable-spec directive)))
+             (instantiate-rules (list spec))
+             (push spec specs)))
           (:disable (push (resolve-rule (second directive)) disabled))
           (:ignore (setf ignore (validate-patterns (rest directive) :ignore)))
           (:for-paths
@@ -213,7 +250,7 @@
       (setf (path-override-rules override)
             (apply-cli-rules (path-override-rules override) nil severities enable-rules disable-rules)))
     (multiple-value-bind (rules disabled)
-        (overlay-rules base-rules base-disabled specs disabled)
+        (overlay-rules base-rules base-disabled specs disabled :append-explicit t)
       (make-config :directory directory :ignore ignore :overrides (nreverse overrides)
                    :rules (apply-cli-rules
                            (select-rules rules nil severities (explicit-severity-names specs))
@@ -313,15 +350,17 @@
       (some (lambda (name) (uiop:file-exists-p (merge-pathnames name directory)))
             '("qlfile" ".mallet.lisp"))))
 
-(defun discover-config (first-file)
-  "Load the config discovered from FIRST-FILE, or return NIL."
+(defun find-project-root (directory)
+  (check-type directory pathname)
+  (loop for current = (probe-file (uiop:ensure-directory-pathname directory))
+          then (uiop:pathname-parent-directory-pathname current)
+        while current
+        when (project-root-p current) return current
+        until (or (equal current (user-homedir-pathname))
+                  (equal current (uiop:pathname-parent-directory-pathname current)))))
+
+(defun find-config-file (first-file)
   (check-type first-file (or null pathname))
-  (when first-file
-    (loop for directory = (probe-file (uiop:pathname-directory-pathname first-file))
-            then (uiop:pathname-parent-directory-pathname directory)
-          while directory
-          when (project-root-p directory)
-            return (let ((path (uiop:file-exists-p (merge-pathnames ".mallet.lisp" directory))))
-                     (when path (load-config path)))
-          until (or (equal directory (user-homedir-pathname))
-                    (equal directory (uiop:pathname-parent-directory-pathname directory))))))
+  (let ((root (when first-file
+                (find-project-root (uiop:pathname-directory-pathname first-file)))))
+    (when root (uiop:file-exists-p (merge-pathnames ".mallet.lisp" root)))))

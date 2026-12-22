@@ -19,7 +19,7 @@
            #:rule-severity #:rule-dialect #:rule-files #:rule-inside #:rule-not-inside #:rule-at
            #:make-text-rule #:make-package-rule #:make-definition-rule #:make-tree-rule #:run-file-check
            #:rule-text-check #:rule-token-check-p #:rule-code-p #:rule-category #:rule-option #:with-rule-options
-           #:with-rule-severity #:rule-option-declared-p
+           #:with-rule-severity #:with-rule-category #:rule-option-declared-p
            #:rule-project-index #:rule-needs-project-index-p #:exported-symbol-p #:test-package-p
            #:function-reference #:function-reference-name #:function-reference-packages
            #:lambda-list #:lambda-list-matcher #:binding-match #:binding-matcher #:local-function-matcher-p
@@ -115,7 +115,7 @@ to include DESTRUCTURING-BIND lambda lists."
   (help nil :type (or string null) :read-only t)
   (base-severity :info :type rule-severity :read-only t)
   (severity-override nil :type list)
-  (category nil :type (or null rule-category) :read-only t)
+  (category nil :type (or null rule-category))
   (options nil :type list :read-only t)
   (option-values nil :type list)
   (dialect '(:common-lisp) :type list :read-only t)
@@ -222,6 +222,12 @@ Use ADJUST-FOR-OPTIONS for the severity supplied when configuring the rule."
   (let ((copy (%copy-rule rule)))
     (setf (rule-severity-override copy)
           (list (if adjust-for-options (option-adjusted-severity rule severity) severity)))
+    copy))
+
+(defun with-rule-category (rule category)
+  (check-type category (or null rule-category))
+  (let ((copy (%copy-rule rule)))
+    (setf (rule-category copy) category)
     copy))
 
 (defun with-rule-options (rule &rest overrides)
@@ -669,8 +675,7 @@ Set PROJECT-INDEX to T to query project facts from WHEN."
   (and (package-matcher-p alternative) (package-matcher-symbol-uses alternative)))
 
 (defun package-nickname-used-p (entry uses nickname &optional (raw-name nickname) symbol-designator-p)
-  (uses:nickname-used-p uses nickname (packages:package-entry-code-start entry)
-                        raw-name symbol-designator-p))
+  (uses:nickname-used-p uses entry nickname raw-name symbol-designator-p))
 
 (defun package-import-used-p (entry uses name &optional (raw-name name))
   (uses:name-used-p uses name (packages:package-entry-code-start entry) raw-name))
@@ -742,6 +747,7 @@ Set PROJECT-INDEX to T to query project facts from WHEN."
         (let ((uses (uses:walk-nodes tree #'check-node
                                      :visit-interpolation (when (some #'local-function-matcher-p alternatives)
                                                             (lambda (node) (check-node node t)))
+                                     :resolver resolver
                                      :collect-symbol-uses (some #'deferred-package-matcher-p
                                                                 alternatives))))
           (mapc #'check-node (node:tree-comments tree))

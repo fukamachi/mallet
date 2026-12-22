@@ -1,0 +1,2 @@
+1
+<work>/source.lisp:4:9: error: Unmatched closing parenthesis [parse-error]

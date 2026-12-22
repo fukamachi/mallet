@@ -1,11 +1,10 @@
 (defpackage #:mallet
   (:use #:cl)
   (:local-nicknames (#:cli #:mallet/core/app/cli)
-                    (#:config #:mallet/core/app/config)
-                    (#:legacy-config #:mallet/config))
+                    (#:config #:mallet/core/app/config))
   (:import-from #:mallet/core/app/cli #:main #:*debug-mode*)
-  (:import-from #:mallet/legacy #:expand-file-args #:should-fail-p)
-  (:import-from #:mallet/violation
+  (:import-from #:mallet/core/app/cli #:expand-file-args #:should-fail-p)
+  (:import-from #:mallet/core/app/violation
                 #:violation #:violation-rule #:violation-file #:violation-line
                 #:violation-column #:violation-severity #:violation-message
                 #:violation-category #:violation-fix)
@@ -17,17 +16,15 @@
            #:disable #:enable #:suppress #:suppress-next #:suppress-function))
 (in-package #:mallet)
 
-(defstruct (lint-config (:constructor make-lint-config (core &optional legacy)))
-  core
-  legacy)
+(defstruct (lint-config (:constructor make-lint-config (core)))
+  core)
 
 (defun load-config (path &key preset-override)
   "Load a Mallet config from PATH, optionally overriding the file's preset."
   (check-type path (or string pathname))
   (check-type preset-override (or null keyword))
   (let ((pathname (merge-pathnames (merge-pathnames path) (uiop:getcwd))))
-    (multiple-value-bind (core legacy) (cli:resolve-configuration pathname preset-override nil nil)
-      (make-lint-config core legacy))))
+    (make-lint-config (cli:resolve-configuration pathname preset-override nil nil))))
 
 (defun make-config (&key rules disabled-rules path-rules ignore root-dir set-severity-overrides)
   "Make a config from rule keywords or lists of (rule-keyword &rest options).
@@ -60,19 +57,14 @@ is an alist mapping categories to severities."
   (check-type file pathname)
   (check-type config (or null lint-config))
   (unless (probe-file file)
-    (error 'mallet/errors:file-not-found :path file))
+    (error 'mallet/core/app/errors:file-not-found :path file))
   (let* ((path (merge-pathnames (merge-pathnames file) (uiop:getcwd)))
          (config (or config
-                     (let ((config-path (legacy-config:find-config-file
-                                         (uiop:pathname-directory-pathname path))))
-                       (if config-path
-                           (load-config config-path)
-                           (make-lint-config (config:resolve-config))))))
-         (core (lint-config-core config))
-         (legacy (lint-config-legacy config)))
+                     (make-lint-config (cli:resolve-configuration nil nil nil path))))
+         (core (lint-config-core config)))
     (if (config:file-ignored-p core path)
         (values nil t)
-        (values (cli:lint-file file core legacy indexes legacy) nil))))
+        (values (cli:lint-file file core indexes) nil))))
 
 (defun lint-file (file &key config)
   "Return FILE's violations and a second value indicating whether FILE is ignored.

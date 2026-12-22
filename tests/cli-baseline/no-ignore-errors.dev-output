@@ -1,0 +1,7 @@
+
+tests/fixtures/violations/no-ignore-errors.lisp
+  5:3      warning     Avoid using ignore-errors; use handler-case to handle specific conditions  no-ignore-errors
+  9:3      warning     Avoid using ignore-errors; use handler-case to handle specific conditions  no-ignore-errors
+  13:3     warning     Avoid using ignore-errors; use handler-case to handle specific conditions  no-ignore-errors
+
+✗ 3 problems (3 warnings)

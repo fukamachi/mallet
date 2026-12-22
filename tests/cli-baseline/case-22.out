@@ -1,0 +1,16 @@
+1
+[
+  {
+    "file": "<work>/source.lisp",
+    "violations": [
+      {
+        "rule": "no-eval",
+        "severity": "warning",
+        "line": 1,
+        "column": 0,
+        "message": "Avoid using cl:eval at runtime for safety",
+        "category": "style"
+      }
+    ]
+  }
+]

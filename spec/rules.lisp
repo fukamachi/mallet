@@ -5,7 +5,6 @@
   (:import-from #:mallet/spec/file-cases #:call-timed #:do-file-cases #:source-marks)
   (:import-from #:mallet/spec/layer-check #:core-files #:form-operator #:tree-nodes)
   (:local-nicknames (#:lint #:mallet/core/engine/lint)
-                    (#:corpus-diff #:mallet/tools/corpus-diff)
                     (#:source #:mallet/core/source/text)
                     (#:suppression #:mallet/core/engine/suppression)
                     (#:rule #:mallet/core/rule/rule)
@@ -162,54 +161,6 @@
           (ok (equal (list rules t)
                      (multiple-value-list (preset:find-built-in-rules alias)))))))))
 
-(defun check-package-rule-parity (directory rules diagnostic-count)
-  (let (status
-        (errors (make-string-output-stream)))
-    (let* ((report (with-output-to-string (*standard-output*)
-                     (let ((*error-output* errors))
-                       (setf status (corpus-diff:main
-                                     (append '("list" "." "accepted") rules)
-                                     directory)))))
-           (lines (uiop:split-string report :separator '(#\Newline)))
-           (stderr (get-output-stream-string errors)))
-      (ok (eql 0 status) report)
-      (ok (equal "" stderr) stderr)
-      (dolist (expected (list (format nil "old diagnostics ~D" diagnostic-count)
-                              (format nil "new diagnostics ~D" diagnostic-count)
-                              "message differences 0"))
-        (ok (member expected lines :test #'string=)
-            (format nil "Expected ~S in report:~%~A" expected report))))))
-
-(defun run-package-rule-parity (case-name fixture-directory rules files diagnostic-count)
-  (call-timed case-name
-    (lambda ()
-      (uiop:with-temporary-file (:pathname unique :prefix "mallet-package-parity-")
-        (let ((directory (uiop:ensure-directory-pathname
-                          (concatenate 'string (namestring unique) "-root")))
-              (fixtures (asdf:system-relative-pathname "mallet/spec" fixture-directory)))
-          (unwind-protect
-               (progn
-                 (with-open-file (out (ensure-directories-exist (merge-pathnames "list" directory))
-                                      :direction :output)
-                   (format out "~{~A~%~}" files))
-                 (with-open-file (out (merge-pathnames "accepted" directory) :direction :output))
-                 (dolist (file files)
-                   (uiop:copy-file (merge-pathnames (concatenate 'string file ".source") fixtures)
-                                   (merge-pathnames file directory)))
-                 (check-package-rule-parity directory rules diagnostic-count))
-            (uiop:delete-directory-tree directory :validate t :if-does-not-exist :ignore)))))))
-
-(deftest package-rule-parity
-  (run-package-rule-parity "package-rule-parity" "spec/rules/package/" *package-rule-names*
-                           '("defpackage.lisp" "define-package.lisp") 7))
-
-(deftest reader-gap-engine-parity
-  (run-package-rule-parity "reader-gap-engine-parity" "spec/rules/reader-gaps/"
-                           *reader-gap-rule-names*
-                           '("skipped-token-1.lisp" "skipped-token-2.lisp" "skipped-token-3.lisp"
-                             "skipped-list-1.lisp" "skipped-list-2.lisp" "skipped-list-3.lisp")
-                           18))
-
 (defparameter *unused-import-rule-names*
   '("unused-local-nicknames" "unused-imported-symbols" "unused-local-functions"))
 
@@ -223,13 +174,6 @@
         (when (string= "unreadable.lisp" path)
           (let ((nickname (find "unused-local-nicknames" marks :key #'third :test #'string=)))
             (ok (and nickname (search "unused:whole" (fifth nickname))))))))))
-
-(deftest unused-import-rule-parity
-  (run-package-rule-parity "unused-import-rule-parity" "spec/rules/unused-imports/"
-                           *unused-import-rule-names*
-                           '("defpackage.lisp" "define-package.lisp" "interpolation.lisp"
-                             "interpolation-delimiters.lisp" "reader-labels.lisp")
-                           12))
 
 (deftest suppression-fixtures-over-ported-rules
   (let ((rules (without-unused-rest-rules (preset:built-in-rules))))
@@ -293,10 +237,6 @@
 (defparameter *text-rule-names*
   '("trailing-whitespace" "no-tabs" "missing-final-newline"
     "line-length" "consecutive-blank-lines"))
-
-(deftest unreadable-text-rule-parity
-  (run-package-rule-parity "unreadable-text-rule-parity" "spec/rules/text/"
-                           *text-rule-names* '("unreadable.lisp") 4))
 
 (defun text-rules ()
   (loop for name in *text-rule-names*
@@ -654,85 +594,62 @@
                          (multiple-value-list (preset:find-built-in-rules alias))))))))))
   (ok (equal '(nil nil) (multiple-value-list (preset:find-built-in-rules :no-such-rule)))))
 
-;; mallet:suppress :runtime-intern -- The legacy registry takes rule names as keywords.
-(defun check-rule-parity (name file options)
-  (let* ((rules (preset:find-built-in-rules name))
-         (config (mallet/legacy:make-config
-                  :rules (list (apply #'mallet/legacy:make-rule
-                                      (intern (string-upcase name) :keyword) options))))
-         (expected (corpus-diff::old-diagnostics file config))
-         (actual (corpus-diff::new-diagnostics
-                  (uiop:read-file-string file :external-format :utf-8)
-                  (file-namestring file)
-                  (mapcar (lambda (rule)
-                            (apply #'rule:with-rule-options rule options))
-                          rules))))
-    (ok (= 1 (length rules)) name)
-    (setf expected (stable-sort expected #'string< :key #'car)
-          actual (stable-sort actual #'string< :key #'car))
-    (ok (equal expected actual)
-        (format nil "~A ~S on ~A: expected ~S, observed ~S"
-                name options (file-namestring file) expected actual))))
+(defun expected-diagnostic (finding source)
+  (multiple-value-bind (line column) (rule:diagnostic-location finding source)
+    (cons (format nil "~D:~D ~A ~A" line column (rule:diagnostic-rule-name finding)
+                  (string-downcase (rule:diagnostic-severity finding)))
+          (rule:diagnostic-message finding))))
 
-(deftest metric-rule-parity
-  (dolist (entry '(("function-length" "function-length")
-                   ("function-length" "function-length-coalton")
-                   ("cyclomatic-complexity" "cyclomatic-complexity")
-                   ("cyclomatic-complexity" "coalton-cyclomatic-complexity")
-                   ("comment-ratio" "comment-ratio")))
-    (destructuring-bind (name fixture) entry
-      (check-rule-parity name
-                           (asdf:system-relative-pathname
-                            "mallet/spec" (format nil "tests/fixtures/violations/~A.lisp" fixture))
-                           nil)))
-  (let ((source (asdf:system-relative-pathname "mallet/spec" "spec/rules/metrics/options.source")))
-    (uiop:with-temporary-file (:pathname file :type "lisp")
-      (uiop:copy-file source file)
-      (dolist (entry '(("function-length" :max 3)
-                       ("function-length" :max 4)
-                       ("cyclomatic-complexity" :max 1)
-                       ("cyclomatic-complexity" :max 1 :variant :standard)
-                       ("comment-ratio")
-                       ("comment-ratio" :max 0.2d0)
-                       ("comment-ratio" :max 0.3d0 :min-lines 4)
-                       ("comment-ratio" :max 0.3d0 :include-docstrings t)
-                       ("comment-ratio" :max 0.3d0)))
-        (check-rule-parity (first entry) file (rest entry))))))
+(deftest package-and-unreadable-text-fixture-diagnostics
+  (let ((root (asdf:system-source-directory "mallet/spec")))
+    (with-open-file (stream (merge-pathnames "spec/rules/package-diagnostics.expected" root))
+      (let ((*read-eval* nil))
+        (loop for entry = (read stream nil)
+              while entry
+              do (destructuring-bind (path names &rest expected) entry
+                   (testing path
+                     (let* ((fixture (merge-pathnames path root))
+                            (text (uiop:read-file-string fixture))
+                            (source (source:make-source text))
+                            (rules (mapcan #'preset:find-built-in-rules names))
+                            (actual (loop for finding in (lint:lint text (pathname-name fixture) rules)
+                                          collect (expected-diagnostic finding source))))
+                       (ok (equal (stable-sort expected #'string< :key #'car)
+                                  (stable-sort actual #'string< :key #'car)))))))))))
 
-(deftest metric-local-function-position-parity
-  (let ((source (asdf:system-relative-pathname
-                 "mallet/spec" "spec/rules/metrics/local-function-position.source")))
-    (uiop:with-temporary-file (:pathname file :type "lisp")
-      (uiop:copy-file source file)
-      (check-rule-parity "function-length" file '(:max 2)))))
-
-(deftest metric-reader-conditional-parity
-  (let ((source (asdf:system-relative-pathname
-                 "mallet/spec" "spec/rules/metrics/reader-conditional.source")))
-    (uiop:with-temporary-file (:pathname file :type "lisp")
-      (uiop:copy-file source file)
-      (check-rule-parity "function-length" file nil)
-      (check-rule-parity "comment-ratio" file nil))))
-
-(deftest metric-block-comment-line-endings
-  (let ((source (asdf:system-relative-pathname
-                 "mallet/spec" "spec/rules/metrics/flat-block-comment.source")))
-    (uiop:with-temporary-file (:pathname file :type "lisp")
-      (uiop:copy-file source file)
-      (check-rule-parity "comment-ratio" file nil)
-      (with-open-file (stream file :direction :output :if-exists :supersede)
-        (loop for char across (uiop:read-file-string source)
-              when (char= char #\Newline) do (write-char #\Return stream)
-              do (write-char char stream)))
-      (check-rule-parity "comment-ratio" file nil)
-      (check-rule-parity "function-length" file '(:max 3)))))
+(deftest metric-and-token-fixture-diagnostics
+  (let ((baseline (asdf:system-relative-pathname "mallet/spec" "spec/rules/fixture-diagnostics.expected")))
+    (with-open-file (stream baseline)
+      (let ((*read-eval* nil))
+        (dolist (entry (read stream))
+          (destructuring-bind (name path options expected crlf) entry
+            (let* ((fixture (asdf:system-relative-pathname "mallet/spec" path))
+                   (text (uiop:read-file-string fixture))
+                   (text (if crlf
+                             (with-output-to-string (stream)
+                               (loop for character across text
+                                     when (char= character #\Newline) do (write-char #\Return stream)
+                                     do (write-char character stream)))
+                             text))
+                   (rules (mapcar (lambda (rule) (apply #'rule:with-rule-options rule options))
+                                  (preset:find-built-in-rules name)))
+                   (source (source:make-source text))
+                   (actual (loop for finding in (lint:lint text (if (equal (pathname-type fixture) "source") "fixture.lisp"
+                                                                  (file-namestring fixture)) rules)
+                                 collect (expected-diagnostic finding source))))
+              (ok (= 1 (length rules)) name)
+              (ok (equal (stable-sort (copy-list expected) #'string< :key #'car)
+                         (stable-sort actual #'string< :key #'car))
+                  (list name options path actual)))))))))
 
 (deftest metric-nested-block-comment
   (let* ((file (asdf:system-relative-pathname
                 "mallet/spec" "spec/rules/metrics/nested-block-comment.source"))
          (text (uiop:read-file-string file))
-         (findings (corpus-diff::new-diagnostics
-                    text "metric.lisp" (preset:find-built-in-rules "comment-ratio")))
+         (source (source:make-source text))
+         (findings (loop for finding in (lint:lint text "metric.lisp"
+                                                 (preset:find-built-in-rules "comment-ratio"))
+                         collect (expected-diagnostic finding source)))
          (counts (mallet/rule:map-metric-definitions
                   (lambda (definition source kinds)
                     (multiple-value-bind (code comments)
@@ -792,14 +709,6 @@
     (ok (= 1 (length (lint:lint "(list #+in-package #:my-tests) (library::private)"
                                 "test.lisp" (list rule) :project-index index))))))
 
-
-(deftest token-rule-fixture-parity
-  (dolist (name *token-rule-names*)
-    (let ((type (if (string= name "asdf-redundant-package-prefix") "asd" "lisp")))
-      (check-rule-parity name
-                         (asdf:system-relative-pathname
-                          "mallet/spec" (format nil "tests/fixtures/violations/~A.~A" name type))
-                         nil))))
 
 (deftest comment-and-form-suppression-spans
   (let ((rules (mapcan #'preset:find-built-in-rules

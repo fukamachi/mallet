@@ -1,0 +1,6 @@
+0
+
+<work>/source.lisp
+  5:0      [FIXED]     File must end with a newline  missing-final-newline
+
+Would fix 1 violation (dry run - no files changed).

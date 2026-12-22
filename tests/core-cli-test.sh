@@ -6,45 +6,46 @@ work=$(mktemp -d)
 trap 'chmod 755 "$work/readonly" 2>/dev/null || true; rm -rf "$work"' EXIT
 resolved_work=$(CDPATH= cd "$work" && pwd -P)
 work=$resolved_work
-old="$work/legacy-mallet"
-MALLET_LEGACY_TEST_IMAGE="$old" sbcl --noinform --non-interactive --load .qlot/setup.lisp \
-    --eval '(let ((package (find-package "QLOT/LOCAL-INIT/SETUP")))
-              (when package
-                (setf (symbol-value (find-symbol "*PROJECT-ROOT*" package)) (uiop:getcwd))))' \
-    --eval '(let ((*standard-output* (make-broadcast-stream))
-                  (*error-output* (make-broadcast-stream))
-                  (*trace-output* (make-broadcast-stream)))
-              (asdf:load-system "mallet/legacy"))' \
-    --eval '(setf uiop:*image-entry-point* (function mallet/legacy:main))' \
-    --eval '(uiop:dump-image (uiop:getenv "MALLET_LEGACY_TEST_IMAGE") :executable t)' >/dev/null
 new="$root/scripts/core-cli.sh"
 
-# Quicklisp prints this warning when a runner loads the new command; the old
-# image is dumped and never loads it, so leave it out of the comparison.
+# Quicklisp warnings belong to the runner, not the command's captured output.
 strip_quicklisp_warning() {
     sed '/^WARNING:$/{N;/redefining QL-DIST:/d;}' "$1" >"$1.stripped"
     command mv "$1.stripped" "$1"
 }
 
-compare() {
-    old_status=0
-    new_status=0
-    "$old" "$@" >"$work/old.out" 2>"$work/old.err" || old_status=$?
-    "$new" "$@" >"$work/new.out" 2>"$work/new.err" || new_status=$?
-    if [ "$old_status" -ne "$new_status" ]; then
-        cat "$work/old.err" "$work/new.err" >&2
-        echo "Different statuses ($old_status and $new_status) for $*" >&2
-        return 1
-    fi
+# Numbered baselines follow the calls to check_baseline. Their first line is the
+# exit status, and an optional .err file records stderr.
+baseline="$root/tests/cli-baseline"
+check_output() {
+    status=0
+    "$new" "$@" >"$work/new.out" 2>"$work/new.err" || status=$?
     strip_quicklisp_warning "$work/new.err"
-    diff -u "$work/old.out" "$work/new.out" || return 1
-    diff -u "$work/old.err" "$work/new.err"
+    { printf '%s\n' "$status"; sed "s|$work|<work>|g" "$work/new.out"; } >"$work/actual.out"
+    sed "s|$work|<work>|g" "$work/new.err" >"$work/actual.err"
+    diff -u "$baseline/$case_name.out" "$work/actual.out"
+    expected_err="$baseline/$case_name.err"
+    test -f "$expected_err" || expected_err=/dev/null
+    diff -u "$expected_err" "$work/actual.err"
+}
+
+case_number=0
+check_baseline() {
+    case_number=$((case_number + 1))
+    case_name="case-$case_number"
+    check_output "$@"
 }
 
 test -x "$new"
 for file in tests/fixtures/violations/parse-error-*.lisp; do
     command cp "$file" "$work/source.lisp"
-    compare --no-color --format line "$work/source.lisp"
+    case "$file" in
+        *-unmatched.lisp)
+            case_name=parse-unmatched
+            check_output --no-color --format line "$work/source.lisp"
+            ;;
+        *) check_baseline --no-color --format line "$work/source.lisp" ;;
+    esac
 done
 mkdir "$work/discovery"
 printf '(eval nil)\n' > "$work/discovery/example.lisp"
@@ -53,9 +54,9 @@ for name in .qlot .bundle-libs .git .svn .hg node_modules _build .claude .cache 
     command cp "$work/discovery/example.lisp" "$work/discovery/$name/hidden.lisp"
 done
 command cp "$work/discovery/example.lisp" "$work/discovery/odd.Lisp"
-compare --no-color --format line "$work/discovery"
-compare --no-color --format line "$work/discovery/*.lisp"
-compare --no-color --format line "$work/discovery/example.lisp" "$work/discovery/example.lisp"
+check_baseline --no-color --format line "$work/discovery"
+check_baseline --no-color --format line "$work/discovery/*.lisp"
+check_baseline --no-color --format line "$work/discovery/example.lisp" "$work/discovery/example.lisp"
 
 printf '(in-package :cl-user)\n' > "$work/source.lisp"
 for directives in \
@@ -65,7 +66,7 @@ for directives in \
     '(:enable :no-eval :severity :legacy)'
 do
     printf '(:mallet-config %s)\n' "$directives" > "$work/config.lisp"
-    compare --no-color --config "$work/config.lisp" "$work/source.lisp"
+    check_baseline --no-color --config "$work/config.lisp" "$work/source.lisp"
 done
 
 printf '(eval nil)\n' > "$work/source.lisp"
@@ -77,52 +78,84 @@ for directives in \
 do
     printf '(:mallet-config %s)\n' "$directives" > "$work/config.lisp"
     for format in text line json; do
-        compare --no-color --format "$format" --config "$work/config.lisp" "$work/source.lisp"
+        check_baseline --no-color --format "$format" --config "$work/config.lisp" "$work/source.lisp"
     done
-    compare --no-color --fail-on info --config "$work/config.lisp" "$work/source.lisp"
+    check_baseline --no-color --fail-on info --config "$work/config.lisp" "$work/source.lisp"
 done
 
 printf '(:mallet-config (:enable :no-eval :category :style) (:set-severity :style :info))\n' >"$work/config.lisp"
-compare --no-color --format json --config "$work/config.lisp" --enable no-eval "$work/source.lisp"
+check_baseline --no-color --format json --config "$work/config.lisp" --enable no-eval "$work/source.lisp"
 
 command cp tests/fixtures/fix/final-newline.lisp "$work/source.lisp"
 command cp "$work/source.lisp" "$work/original.lisp"
-compare --no-color --fix-dry-run "$work/source.lisp"
+check_baseline --no-color --fix-dry-run "$work/source.lisp"
 cmp "$work/source.lisp" "$work/original.lisp"
-compare --no-color --force "$work/source.lisp"
-compare --no-color --list-rules
+check_baseline --no-color --force "$work/source.lisp"
+check_baseline --no-color --list-rules
 
 mkdir "$work/init" "$work/init/.git"
 check_init() (
     cd "$work/init"
-    status=0
-    "$old" --init "$@" >"$work/old.out" 2>"$work/old.err" || status=$?
-    command cp .mallet.lisp "$work/old-config"
-    command cp "$work/init-before" .mallet.lisp
-    if [ "$fresh" = yes ]; then
-        unlink .mallet.lisp
-    fi
-    new_status=0
-    "$new" --init "$@" >"$work/new.out" 2>"$work/new.err" || new_status=$?
-    test "$status" -eq "$new_status"
-    strip_quicklisp_warning "$work/new.err"
-    diff -u "$work/old.out" "$work/new.out"
-    diff -u "$work/old.err" "$work/new.err"
-    cmp "$work/old-config" .mallet.lisp
+    case_name=$1
+    shift
+    check_output --init "$@"
+    cmp "$baseline/$case_name.config" .mallet.lisp
 )
 printf '(:mallet-config (:extends :none))\n' >"$work/init-before"
-fresh=yes
-check_init
-fresh=no
+check_init init-fresh
 command cp "$work/init-before" "$work/init/.mallet.lisp"
-check_init
-check_init --force
+check_init init-existing
+check_init init-force --force
+mkdir "$work/broken-init"
+touch "$work/broken-init/qlfile"
+printf '(list 1)\n)\n' >"$work/broken-init/example.lisp"
+status=0
+"$new" --init "$work/broken-init" >"$work/new.out" 2>"$work/new.err" || status=$?
+if [ "$status" -ne 1 ]; then
+    cat "$work/new.out" "$work/new.err"
+    printf 'Expected --init to exit 1 on a read error, got %s\n' "$status" >&2
+    exit 1
+fi
+grep -F '[parse-error]' "$work/new.err"
+test ! -e "$work/broken-init/.mallet.lisp"
+
 printf '(eval nil)\n' >"$work/init/example.lisp"
-check_init --force example.lisp
-for ignored in '--config absent.lisp' '--enable no-eval' '--disable no-eval' '--fix' '--fix-dry-run'; do
+check_init init-with-file --force example.lisp
+for mode in config enable disable fix dry-run; do
     command cp "$work/init-before" "$work/init/.mallet.lisp"
-    check_init --force $ignored
+    case "$mode" in
+        config) check_init init-ignored-config --force --config absent.lisp ;;
+        enable|disable) check_init "init-ignored-$mode" --force "--$mode" no-eval ;;
+        fix) check_init init-ignored-fix --force --fix ;;
+        dry-run) check_init init-ignored-dry-run --force --fix-dry-run ;;
+    esac
 done
+
+mkdir "$work/unreadable"
+mkfifo "$work/unreadable/a-fifo.lisp"
+printf '\300\200' >"$work/unreadable/b-invalid.lisp"
+printf '(if x 1)\n' >"$work/unreadable/c-valid.lisp"
+status=0
+perl -e 'alarm shift; exec @ARGV or die "exec: $!"' 30 "$new" --no-color --format line --none --enable missing-else "$work/unreadable" \
+    >"$work/new.out" 2>"$work/new.err" || status=$?
+test "$status" -eq 1
+grep -F 'a-fifo.lisp:1:0: error:' "$work/new.out" | grep -F '[file-read-error]'
+grep -F 'b-invalid.lisp:1:0: error:' "$work/new.out" | grep -F '[file-read-error]'
+grep -F 'c-valid.lisp:1:0: warning:' "$work/new.out" | grep -F '[missing-else]'
+if grep -E '#P"|#<SB-|Backtrace' "$work/new.out" "$work/new.err"; then
+    exit 1
+fi
+rm "$work/unreadable/a-fifo.lisp"
+
+awk 'BEGIN { for (i=0; i<2000; ++i) printf "("; for (i=0; i<2000; ++i) printf ")"; print "" }' >"$work/deep.lisp"
+status=0
+"$new" --no-color --format line --none "$work/deep.lisp" \
+    >"$work/new.out" 2>"$work/new.err" || status=$?
+test "$status" -eq 1
+test "$(grep -c 'error: Expression too deeply nested \[parse-error\]' "$work/new.out")" -eq 1
+if grep -E 'Backtrace|CONTROL-STACK-EXHAUSTED' "$work/new.err"; then
+    exit 1
+fi
 
 mkdir "$work/fix"
 printf '(list "日本語")' >"$work/fix/source.lisp"
@@ -239,7 +272,7 @@ cat >"$work/core-cli.sh" <<'SCRIPT'
 for arg do
     case "$arg" in
         src/|*/src/)
-            printf '%s\n' 'src/engine.lisp:419:0: warning: injected warning [runtime-intern]'
+            printf '%s\n' 'src/main.lisp:1:0: warning: injected warning [runtime-intern]'
             exit 1
             ;;
     esac
@@ -247,9 +280,9 @@ done
 exec "$CLI_TARGET" "$@"
 SCRIPT
 chmod +x "$work/core-cli.sh"
-if PATH="$work:$PATH" CLI_TARGET="$old" MALLET_TEST_CORE=core-cli.sh \
+if PATH="$work:$PATH" CLI_TARGET="$new" MALLET_TEST_CORE=core-cli.sh \
     bash tests/cli-src-zero-violations-test.sh >"$work/source-gate.out"; then
-    echo "An unrelated core-cli.sh received the source gate exceptions" >&2
+    echo "The source gate accepted an injected runtime-intern warning" >&2
     exit 1
 fi
 grep -qF 'injected warning' "$work/source-gate.out"
@@ -260,9 +293,9 @@ ln -s "$new" "$work/core-link"
 cmp "$work/new.out" "$work/link.out"
 
 printf '(eval nil)  \n' >"$work/init/example.lisp"
-check_init --force --fix-dry-run example.lisp
+check_init init-with-ignored-dry-run --force --fix-dry-run example.lisp
 printf '(defun foo () (eval nil) (if t nil))\n' >"$work/init/example.lisp"
-check_init --force example.lisp
+check_init init-with-multiple-findings --force example.lisp
 
 printf '(list 1)  \n(list "keep these spaces  \ninside string")\n' >"$work/fix/source.lisp"
 command cp "$work/fix/source.lisp" "$work/original.lisp"
@@ -372,7 +405,7 @@ mkdir "$work/rule-options"
 printf '(list 1)  \n' >"$work/rule-options/selected.asd"
 command cp "$work/rule-options/selected.asd" "$work/rule-options/excluded.lisp"
 printf '(:mallet-config (:extends :none) (:enable :trailing-whitespace :file-types (:asd) :description "Custom description"))\n' >"$work/rule-options/.mallet.lisp"
-compare --no-color --format line "$work/rule-options"
+check_baseline --no-color --format line "$work/rule-options"
 grep -F 'selected.asd' "$work/new.out"
 if grep -F 'excluded.lisp' "$work/new.out"; then exit 1; fi
 
@@ -380,17 +413,17 @@ mkdir "$work/asdf-file-types"
 printf '(asdf:defsystem "example" :depends-on (#+sbcl "foo"))\n' >"$work/asdf-file-types/example.lisp"
 command cp "$work/asdf-file-types/example.lisp" "$work/asdf-file-types/example.asd"
 printf '(:mallet-config (:extends :none) (:enable :asdf-reader-conditional :file-types (:lisp) :description "Custom description"))\n' >"$work/asdf-file-types/.mallet.lisp"
-compare --no-color --format line --fail-on info "$work/asdf-file-types"
+check_baseline --no-color --format line --fail-on info "$work/asdf-file-types"
 grep -F 'No problems found.' "$work/new.err"
 printf '(:mallet-config (:extends :none) (:enable :asdf-reader-conditional :file-types (:lisp :asd) :description "Custom description"))\n' >"$work/asdf-file-types/.mallet.lisp"
-compare --no-color --format line --fail-on info "$work/asdf-file-types"
+check_baseline --no-color --format line --fail-on info "$work/asdf-file-types"
 grep -F 'example.asd:' "$work/new.out"
 if grep -F 'example.lisp:' "$work/new.out"; then exit 1; fi
 
 mkdir "$work/metric-options"
 printf '(defun measured ()\n  ;; Comment\n  1)\n' >"$work/metric-options/source.lisp"
 printf '(:mallet-config (:extends :none) (:enable :function-length :max 0) (:enable :cyclomatic-complexity :max 0) (:enable :comment-ratio :max 0 :min-lines 0))\n' >"$work/metric-options/.mallet.lisp"
-compare --no-color --format line --fail-on info "$work/metric-options/source.lisp"
+check_baseline --no-color --format line --fail-on info "$work/metric-options/source.lisp"
 for rule in function-length cyclomatic-complexity comment-ratio; do
     grep -F "$rule" "$work/new.out"
 done

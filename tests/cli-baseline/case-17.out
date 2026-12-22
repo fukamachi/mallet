@@ -1,0 +1,2 @@
+1
+<work>/source.lisp:1:0: error: Avoid using cl:eval at runtime for safety [no-eval]

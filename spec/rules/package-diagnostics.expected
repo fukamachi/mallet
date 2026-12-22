@@ -1,0 +1,105 @@
+("spec/rules/package/defpackage.lisp.source"
+ (:NO-PACKAGE-USE :MISSING-PACKAGE-DOCSTRING :ONE-PACKAGE-PER-FILE)
+ ("2:2 one-package-per-file info"
+  . "File uses in-package without a defpackage in the same file; each file should define its own package")
+ ("4:2 missing-package-docstring info"
+  . "DEFPACKAGE example is missing a docstring")
+ ("9:20 no-package-use warning"
+  . "Avoid :use of alexandria, cl-ppcre; prefer :import-from or :local-nicknames"))
+("spec/rules/package/define-package.lisp.source"
+ (:NO-PACKAGE-USE :MISSING-PACKAGE-DOCSTRING :ONE-PACKAGE-PER-FILE)
+ ("1:2 one-package-per-file info"
+  . "File uses in-package without a defpackage in the same file; each file should define its own package")
+ ("3:2 missing-package-docstring info"
+  . "DEFINE-PACKAGE example is missing a docstring")
+ ("9:13 no-package-use warning"
+  . "Avoid :use of alexandria; prefer :import-from or :local-nicknames")
+ ("11:8 no-package-use warning"
+  . "Avoid :use of other; prefer :import-from or :local-nicknames"))
+("spec/rules/reader-gaps/skipped-token-1.lisp.source"
+ (:NO-PACKAGE-USE :MISSING-PACKAGE-DOCSTRING :ONE-PACKAGE-PER-FILE
+  :UNUSED-LOCAL-NICKNAMES :UNUSED-IMPORTED-SYMBOLS :NO-EVAL)
+ ("3:13 no-package-use warning"
+  . "Avoid :use of extra; prefer :import-from or :local-nicknames")
+ ("1:1 missing-package-docstring info"
+  . "DEFPACKAGE skipped-token-1 is missing a docstring")
+ ("9:1 no-eval warning" . "Avoid using cl:eval at runtime for safety"))
+("spec/rules/reader-gaps/skipped-token-2.lisp.source"
+ (:NO-PACKAGE-USE :MISSING-PACKAGE-DOCSTRING :ONE-PACKAGE-PER-FILE
+  :UNUSED-LOCAL-NICKNAMES :UNUSED-IMPORTED-SYMBOLS :NO-EVAL)
+ ("3:13 no-package-use warning"
+  . "Avoid :use of extra; prefer :import-from or :local-nicknames")
+ ("1:1 missing-package-docstring info"
+  . "DEFPACKAGE skipped-token-2 is missing a docstring")
+ ("9:1 no-eval warning" . "Avoid using cl:eval at runtime for safety"))
+("spec/rules/reader-gaps/skipped-token-3.lisp.source"
+ (:NO-PACKAGE-USE :MISSING-PACKAGE-DOCSTRING :ONE-PACKAGE-PER-FILE
+  :UNUSED-LOCAL-NICKNAMES :UNUSED-IMPORTED-SYMBOLS :NO-EVAL)
+ ("3:13 no-package-use warning"
+  . "Avoid :use of extra; prefer :import-from or :local-nicknames")
+ ("1:1 missing-package-docstring info"
+  . "DEFPACKAGE skipped-token-3 is missing a docstring")
+ ("9:1 no-eval warning" . "Avoid using cl:eval at runtime for safety"))
+("spec/rules/reader-gaps/skipped-list-1.lisp.source"
+ (:NO-PACKAGE-USE :MISSING-PACKAGE-DOCSTRING :ONE-PACKAGE-PER-FILE
+  :UNUSED-LOCAL-NICKNAMES :UNUSED-IMPORTED-SYMBOLS :NO-EVAL)
+ ("3:13 no-package-use warning"
+  . "Avoid :use of extra; prefer :import-from or :local-nicknames")
+ ("1:1 missing-package-docstring info"
+  . "DEFPACKAGE skipped-list-1 is missing a docstring")
+ ("9:1 no-eval warning" . "Avoid using cl:eval at runtime for safety"))
+("spec/rules/reader-gaps/skipped-list-2.lisp.source"
+ (:NO-PACKAGE-USE :MISSING-PACKAGE-DOCSTRING :ONE-PACKAGE-PER-FILE
+  :UNUSED-LOCAL-NICKNAMES :UNUSED-IMPORTED-SYMBOLS :NO-EVAL)
+ ("3:13 no-package-use warning"
+  . "Avoid :use of extra; prefer :import-from or :local-nicknames")
+ ("1:1 missing-package-docstring info"
+  . "DEFPACKAGE skipped-list-2 is missing a docstring")
+ ("9:1 no-eval warning" . "Avoid using cl:eval at runtime for safety"))
+("spec/rules/reader-gaps/skipped-list-3.lisp.source"
+ (:NO-PACKAGE-USE :MISSING-PACKAGE-DOCSTRING :ONE-PACKAGE-PER-FILE
+  :UNUSED-LOCAL-NICKNAMES :UNUSED-IMPORTED-SYMBOLS :NO-EVAL)
+ ("3:13 no-package-use warning"
+  . "Avoid :use of extra; prefer :import-from or :local-nicknames")
+ ("1:1 missing-package-docstring info"
+  . "DEFPACKAGE skipped-list-3 is missing a docstring")
+ ("9:1 no-eval warning" . "Avoid using cl:eval at runtime for safety"))
+("spec/rules/text/unreadable.lisp.source"
+ (:TRAILING-WHITESPACE :NO-TABS :MISSING-FINAL-NEWLINE :LINE-LENGTH
+  :CONSECUTIVE-BLANK-LINES)
+ ("2:7 trailing-whitespace warning" . "Line has trailing whitespace")
+ ("2:0 no-tabs warning" . "Tab character found (use spaces instead)")
+ ("6:0 line-length info"
+  . "Line exceeds maximum length of 100 (106 characters)")
+ ("5:0 consecutive-blank-lines info" . "More than 2 consecutive blank lines"))
+("spec/rules/unused-imports/defpackage.lisp.source"
+ (:UNUSED-LOCAL-NICKNAMES :UNUSED-IMPORTED-SYMBOLS :UNUSED-LOCAL-FUNCTIONS)
+ ("3:20 unused-local-nicknames warning"
+  . "Local nickname 'unused' (for missing) is unused")
+ ("6:16 unused-imported-symbols warning"
+  . "Imported symbol 'unused' from library is unused"))
+("spec/rules/unused-imports/define-package.lisp.source"
+ (:UNUSED-LOCAL-NICKNAMES :UNUSED-IMPORTED-SYMBOLS :UNUSED-LOCAL-FUNCTIONS)
+ ("3:20 unused-local-nicknames warning"
+  . "Local nickname 'unused' (for missing) is unused")
+ ("6:16 unused-imported-symbols warning"
+  . "Imported symbol 'unused' from library is unused"))
+("spec/rules/unused-imports/interpolation.lisp.source"
+ (:UNUSED-LOCAL-NICKNAMES :UNUSED-IMPORTED-SYMBOLS :UNUSED-LOCAL-FUNCTIONS)
+ ("2:20 unused-local-nicknames warning"
+  . "Local nickname 'literal-nick' (for library) is unused")
+ ("4:52 unused-imported-symbols warning"
+  . "Imported symbol 'literal' from library is unused")
+ ("4:62 unused-imported-symbols warning"
+  . "Imported symbol 'nested' from library is unused"))
+("spec/rules/unused-imports/interpolation-delimiters.lisp.source"
+ (:UNUSED-LOCAL-NICKNAMES :UNUSED-IMPORTED-SYMBOLS :UNUSED-LOCAL-FUNCTIONS)
+ ("4:33 unused-imported-symbols warning"
+  . "Imported symbol 'nested-only' from library is unused")
+ ("10:8 unused-local-functions warning" . "Local function 'unused' is unused")
+ ("13:8 unused-local-functions warning" . "Local function 'unused' is unused")
+ ("21:8 unused-local-functions warning" . "Local function 'unused' is unused"))
+("spec/rules/unused-imports/reader-labels.lisp.source"
+ (:UNUSED-LOCAL-NICKNAMES :UNUSED-IMPORTED-SYMBOLS :UNUSED-LOCAL-FUNCTIONS)
+ ("3:34 unused-imported-symbols warning"
+  . "Imported symbol 'unreached' from library is unused"))

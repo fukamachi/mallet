@@ -42,12 +42,11 @@
 
 (deftest load-config-returns-config
   (testing "mallet:load-config actually returns a non-nil config object from a valid config file"
-    (mallet/tests/config:with-fixture-file (:stream out
-                                            :pathname path
-                                            :direction :output
-                                            :prefix "mallet-pubapi-test"
-                                            :type "lisp")
-      (write-string "(:mallet-config (:enable :closing-paren-on-own-line))" out)
-      (force-output out)
-      (ok (not (null (mallet:load-config path)))
-          "mallet:load-config must return a non-nil config object"))))
+    (let ((directory (mallet/tests/docstring-test-utils:make-temp-dir "pubapi")))
+      (unwind-protect
+           (let ((path (mallet/tests/docstring-test-utils:write-temp-file
+                        directory "config.lisp"
+                        "(:mallet-config (:enable :closing-paren-on-own-line))")))
+             (ok (not (null (mallet:load-config path)))
+                 "mallet:load-config must return a non-nil config object"))
+        (mallet/tests/docstring-test-utils:cleanup-temp-dir directory)))))

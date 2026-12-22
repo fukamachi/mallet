@@ -96,7 +96,6 @@ sbcl --noinform --no-sysinit --no-userinit --non-interactive --load .qlot/setup.
 grep -Eq "^Mallet version [0-9]+\." "$work/version.out"
 
 sh tests/core-lint-test.sh
-sh tests/core-corpus-diff-test.sh
 sh tests/core-cli-test.sh
 sh tests/core-bench-test.sh
 
