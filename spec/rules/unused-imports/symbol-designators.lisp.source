@@ -1,9 +1,6 @@
 (defpackage #:example
   (:local-nicknames (lib #:library))
-;                   ^^^^^^^^^^^^^^^ unused-local-nicknames warning
   (:import-from #:library used #:exported)
-;                         ^^^^ unused-imported-symbols warning
-;                              ^^^^^^^^^^ unused-imported-symbols warning
   (:export exported))
 (in-package #:example)
 (list used lib:used)

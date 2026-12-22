@@ -8,7 +8,8 @@
            #:package-entry-documented-p
            #:package-entry-preceded-by-definition-p #:package-clauses #:package-operand-name
            #:package-operand-location #:package-entry-code-start #:package-entry-designator
-           #:designator-spelling #:designator-name #:designator-prefix #:package-operand-children
+           #:designator-spelling #:designator-name #:designator-plain-name
+           #:designator-written-name #:designator-prefix #:package-operand-children
            #:definition-name))
 (in-package #:mallet/core/analysis/package-table)
 
@@ -22,13 +23,7 @@
   code-start)
 
 (defun preserved-symbol-name (node)
-  (trivia:preserved-token-name (node:node-text node)
-                              (case (node:node-marker node)
-                                (:external (1+ (length (node:node-prefix node))))
-                                (:internal (+ 2 (length (node:node-prefix node))))
-                                (:keyword 1)
-                                (:uninterned 2)
-                                (otherwise 0))))
+  (trivia:preserved-token-name (node:node-text node) (marker-length node)))
 
 (defun designator-prefix (node)
   (let ((prefix (node:node-prefix node)))
@@ -44,6 +39,27 @@
          ((:external :internal)
           (concatenate 'string (designator-prefix node) ":" name))
          (otherwise name))))))
+
+(defun marker-length (node)
+  (case (node:node-marker node)
+    (:external (1+ (length (node:node-prefix node))))
+    (:internal (+ 2 (length (node:node-prefix node))))
+    (:keyword 1)
+    (:uninterned 2)
+    (otherwise 0)))
+
+(defun designator-plain-name (node)
+  "The name a designator stands for, whether written as a symbol of any kind or as a string."
+  (case (and node (node:node-kind node))
+    (:string (node:node-value node))
+    (:symbol (preserved-symbol-name node))))
+
+(defun designator-written-name (node)
+  "The name as the source spells it, escapes included."
+  (case (and node (node:node-kind node))
+    (:string (let ((text (node:node-text node)))
+               (subseq text 1 (1- (length text)))))
+    (:symbol (subseq (node:node-text node) (marker-length node)))))
 
 (defun designator-name (node)
   (case (and node (node:node-kind node))

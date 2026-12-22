@@ -4,7 +4,7 @@
 (defpackage #:test1/config
   (:use #:cl)
   (:local-nicknames
-   (#:a #:alexandria)  ; Unused
+   ; Unused
    (#:glob #:trivial-glob))
   (:export #:load-config))
 (in-package #:test1/config)
@@ -17,7 +17,7 @@
 (defpackage #:test2/config
   (:use #:cl)
   (:local-nicknames
-   (#:a #:alexandria)  ; Unused
+   ; Unused
    (#:glob #:trivial-glob)
    )  ; Unused
   (:export #:load-config))

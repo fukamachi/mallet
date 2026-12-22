@@ -75,15 +75,15 @@
 ("spec/rules/unused-imports/defpackage.lisp.source"
  (:UNUSED-LOCAL-NICKNAMES :UNUSED-IMPORTED-SYMBOLS :UNUSED-LOCAL-FUNCTIONS)
  ("3:20 unused-local-nicknames warning"
-  . "Local nickname 'unused' (for missing) is unused")
+  . "Local nickname 'spare-nick' (for missing) is unused")
  ("6:16 unused-imported-symbols warning"
-  . "Imported symbol 'unused' from library is unused"))
+  . "Imported symbol 'spare-symbol' from library is unused"))
 ("spec/rules/unused-imports/define-package.lisp.source"
  (:UNUSED-LOCAL-NICKNAMES :UNUSED-IMPORTED-SYMBOLS :UNUSED-LOCAL-FUNCTIONS)
  ("3:20 unused-local-nicknames warning"
-  . "Local nickname 'unused' (for missing) is unused")
+  . "Local nickname 'spare-nick' (for missing) is unused")
  ("6:16 unused-imported-symbols warning"
-  . "Imported symbol 'unused' from library is unused"))
+  . "Imported symbol 'spare-symbol' from library is unused"))
 ("spec/rules/unused-imports/interpolation.lisp.source"
  (:UNUSED-LOCAL-NICKNAMES :UNUSED-IMPORTED-SYMBOLS :UNUSED-LOCAL-FUNCTIONS)
  ("2:20 unused-local-nicknames warning"
@@ -102,4 +102,4 @@
 ("spec/rules/unused-imports/reader-labels.lisp.source"
  (:UNUSED-LOCAL-NICKNAMES :UNUSED-IMPORTED-SYMBOLS :UNUSED-LOCAL-FUNCTIONS)
  ("3:34 unused-imported-symbols warning"
-  . "Imported symbol 'unreached' from library is unused"))
+  . "Imported symbol 'absent' from library is unused"))

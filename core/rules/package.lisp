@@ -57,7 +57,7 @@
         while parent
         finally (return current)))
 
-(defun remove-package-operand (operand clause-header-size name)
+(defun remove-package-operand (operand clause-header-size name &rest own-nodes)
   (let* ((clause (rule:node-parent operand))
          (target (if (and clause
                           (= (length (rule:node-children clause)) (1+ clause-header-size)))
@@ -91,10 +91,17 @@
                      suffix))
             (t (values start (or suffix line-end))))
         (list (rule:make-edit :start from :end to
-                              :package-entry (list (or (rule:node-name name)
-                                                       (rule:designator-spelling name))
-                                                   (rule:node-start operand)
-                                                   (rule:node-end operand))))))))
+                              :package-entry
+                              (cons (rule:designator-plain-name name)
+                                    (loop for node in (cons operand own-nodes)
+                                          collect (cons (rule:node-start node)
+                                                        (rule:node-end node))))))))))
+
+(defun occurs-elsewhere-p (uses designator own-nodes)
+  (rule:package-name-in-code-p uses
+                               (list (rule:designator-plain-name designator)
+                                     (rule:designator-written-name designator))
+                               own-nodes))
 
 (defun unused-local-nicknames (rule entry uses)
   (loop for arguments in (rule:package-clauses entry "LOCAL-NICKNAMES")
@@ -102,14 +109,15 @@
                      for operands = (rule:package-operand-children pair)
                      when (= 2 (length operands))
                        append (destructuring-bind (name package) operands
-                                (let ((nickname (rule:designator-spelling name)))
-                                  (unless (rule:package-nickname-used-p
-                                           entry uses
-                                           (unless (eq :none (rule:node-marker name)) nickname)
-                                           (if (eq :uninterned (rule:node-marker name))
-                                               nickname
-                                               (rule:designator-name name))
-                                           (eq :symbol (rule:node-kind name)))
+                                (let ((nickname (rule:designator-spelling name))
+                                      (plain (rule:designator-plain-name name)))
+                                  (unless (or (rule:package-nickname-used-p
+                                               entry uses plain
+                                               (if (eq :uninterned (rule:node-marker name))
+                                                   nickname
+                                                   (rule:designator-name name))
+                                               (eq :symbol (rule:node-kind name)))
+                                              (occurs-elsewhere-p uses name (list pair)))
                                     (list (finding rule (rule:package-operand-location pair)
                                                    (format nil "Local nickname '~A' (for ~A) is unused"
                                                            nickname (rule:designator-spelling package))
@@ -117,33 +125,34 @@
                                                    (remove-package-operand
                                                     pair 1 name)))))))))
 
-(defun same-designator-p (left right)
-  (and (eq (eq :none (rule:node-marker left)) (eq :none (rule:node-marker right)))
-       (string-equal (rule:designator-spelling left) (rule:designator-spelling right))))
+(defun same-name-p (left right)
+  (string-equal (rule:designator-plain-name left) (rule:designator-plain-name right)))
 
-(defun import-used-p (entry uses symbol)
-  (let ((name (rule:designator-name symbol))
-        (spelling (rule:designator-spelling symbol)))
-    (rule:package-import-used-p
-     entry uses
-     (when (or (eq :string (rule:node-kind symbol))
-               (and (eq :uninterned (rule:node-marker symbol)) (string-equal name spelling)))
-       spelling)
-     (if (eq :uninterned (rule:node-marker symbol)) spelling name))))
+(defun import-used-p (entry uses package symbol)
+  (or (rule:package-import-used-p
+       entry uses
+       (rule:designator-plain-name symbol)
+       (if (eq :uninterned (rule:node-marker symbol))
+           (rule:designator-spelling symbol)
+           (rule:designator-name symbol)))
+      (occurs-elsewhere-p uses symbol (list package symbol))))
 
 (defun unused-imported-symbols (rule entry uses)
-  (let ((exports (apply #'append (rule:package-clauses entry "EXPORT"))))
+  (let ((exports (apply #'append (rule:package-clauses entry "EXPORT")))
+        (reexports (loop for kind in '("REEXPORT" "USE-REEXPORT" "MIX-REEXPORT")
+                         append (apply #'append (rule:package-clauses entry kind)))))
     (loop for (package . symbols) in (rule:package-clauses entry "IMPORT-FROM")
           for source = (rule:designator-spelling package)
-          append (loop for symbol in symbols
-                       unless (or (member symbol exports :test #'same-designator-p)
-                                  (import-used-p entry uses symbol))
-                         collect (finding rule (rule:package-operand-location symbol)
-                                          (format nil "Imported symbol '~A' from ~A is unused"
-                                                  (rule:designator-name symbol) source)
-                                          (rule:node-end symbol)
-                                          (remove-package-operand
-                                           symbol 2 symbol))))))
+          unless (member package reexports :test #'same-name-p)
+            append (loop for symbol in symbols
+                         unless (or (member symbol exports :test #'same-name-p)
+                                    (import-used-p entry uses package symbol))
+                           collect (finding rule (rule:package-operand-location symbol)
+                                            (format nil "Imported symbol '~A' from ~A is unused"
+                                                    (rule:designator-name symbol) source)
+                                            (rule:node-end symbol)
+                                            (remove-package-operand
+                                             symbol 2 symbol package))))))
 
 (defparameter *package-rules*
   (list (rule:make-package-rule "no-package-use" :warning :practice #'no-package-use

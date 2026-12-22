@@ -2,8 +2,8 @@
   (:local-nicknames (#:hidden #:other) (#:broken #:other)
                     ("unused:whole" "other:whole"))
 ;                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unused-local-nicknames warning
-  (:import-from #:other #:plain #:qualified #:commented #:string-only #:l))
-;                                                                     ^^^ unused-imported-symbols warning
+  (:import-from #:other #:plain #:qualified #:commented #:string-only #:lone))
+;                                                                     ^^^^^^ unused-imported-symbols warning
 (in-package #:example)
 (list #L("hidden:value plain" ; qualified:qualified
           nil))

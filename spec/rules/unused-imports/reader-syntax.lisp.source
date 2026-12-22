@@ -1,0 +1,6 @@
+(defpackage #:reader-syntax
+  (:use #:cl)
+  (:local-nicknames (#:br #:library))
+  (:import-from #:library #:foo #:bar))
+(in-package #:reader-syntax)
+(list [#'identity foo] {bar 1} <br x>)

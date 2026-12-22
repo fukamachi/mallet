@@ -5,11 +5,13 @@
                     (#:packages #:mallet/core/analysis/package-table)
                     (#:project #:mallet/core/analysis/project)
                     (#:resolve #:mallet/core/analysis/symbol-resolve))
-  (:export #:walk-nodes #:name-used-p #:nickname-used-p))
+  (:export #:walk-nodes #:name-used-p #:nickname-used-p #:name-in-code-p))
 (in-package #:mallet/core/analysis/symbol-use)
 
 (defstruct table
   resolver
+  tree
+  code
   package
   (names (make-hash-table :test #'equalp))
   (nicknames (make-hash-table :test #'equal))
@@ -203,8 +205,58 @@
                (map-interpolated-nodes #'scan node)))
       (scan form))))
 
+(defun interpolation-node-p (node)
+  (and (eq :opaque (node:node-kind node))
+       (let ((text (node:node-text node)))
+         (and (< 1 (length text)) (string= "#?" text :end2 2)))))
+
+(defun code-text (tree)
+  "Return the source of TREE with strings and comments blanked.
+Keep them when the reader left out part of the file or may have misread a string."
+  (let ((text (node:node-text tree))
+        (strings nil)
+        (holes nil))
+    (labels ((visit (node)
+               (when (node:node-recovery-text node)
+                 (return-from code-text text))
+               (when (or (eq :string (node:node-kind node)) (interpolation-node-p node))
+                 (push (cons (node:node-start node) (node:node-end node)) strings))
+               (node:map-interpolation-forms
+                (lambda (delimiter start end forms)
+                  (declare (ignore delimiter))
+                  (push (cons start end) holes)
+                  (mapc #'visit forms))
+                node)
+               (mapc #'visit (node:node-children node))))
+      (when (search "\"\"\"" text)
+        (return-from code-text text))
+      (visit tree))
+    (let ((code (trivia:blank-ranges text strings)))
+      (loop for (start . end) in holes
+            do (replace code text :start1 start :end1 end :start2 start))
+      ;; Holes bring back their own strings and comments.
+      (trivia:blank-ranges
+       code
+       (append (remove-if-not (lambda (string)
+                                (some (lambda (hole)
+                                        (<= (car hole) (car string) (cdr string) (cdr hole)))
+                                      holes))
+                              strings)
+               (mapcar (lambda (comment)
+                         (cons (node:node-start comment) (node:node-end comment)))
+                       (node:tree-comments tree)))))))
+
+(defun name-in-code-p (table names own-nodes)
+  "True when one of NAMES occurs in code outside OWN-NODES."
+  (let ((code (trivia:blank-ranges
+               (or (table-code table)
+                   (setf (table-code table) (code-text (table-tree table))))
+               (mapcar (lambda (node) (cons (node:node-start node) (node:node-end node)))
+                       own-nodes))))
+    (some (lambda (name) (trivia:name-bounded-p name code)) names)))
+
 (defun walk-nodes (tree visit &key collect-symbol-uses visit-interpolation resolver)
-  (let ((table (when collect-symbol-uses (make-table :resolver resolver))))
+  (let ((table (when collect-symbol-uses (make-table :resolver resolver :tree tree))))
     (labels ((record-recovered-uses (node)
                (when table
                  (let ((raw (node:node-recovery-text node)))

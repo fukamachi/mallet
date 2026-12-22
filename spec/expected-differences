@@ -46,6 +46,9 @@ unused-local-nicknames.lisp fix old-fixer-damages-source
 # engine reported them as warnings with :exported-only t. :exported-only is also
 # on by default, so the fixture comparison sets it to nil, the old default.
 
+# Bindings: a parameter or supplied-p variable that the init form of a later &aux
+# variable reads is used. The old engine reported it.
+
 # Configuration and file arguments.
 # A :mallet-config without :extends starts from :default; the old engine started
 # from no rules. (:extends :none) keeps that start.

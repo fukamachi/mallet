@@ -1,0 +1,11 @@
+(uiop:define-package #:reexporter
+  (:import-from #:first-library #:one)
+  (:import-from "SECOND-LIBRARY" #:two)
+  (:import-from #:third-library #:three)
+;                               ^^^^^^^ unused-imported-symbols warning
+  (:import-from #:fourth-library #:four)
+  (:reexport :first-library)
+  (:mix-reexport "FOURTH-LIBRARY")
+  (:use-reexport #:second-library))
+(in-package #:reexporter)
+(list)
