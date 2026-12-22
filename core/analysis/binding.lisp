@@ -771,7 +771,7 @@
                           (walk-forms body
                                       (walk-lambda-list params
                                                         (if labels-p inner env)
-                                                        macro-p nil)))
+                                                        macro-p (and body (not macro-p)))))
                  (walk-forms (rest args) inner)))
              (walk-loop (form args env)
                (multiple-value-bind (groups body) (loop-parts args)

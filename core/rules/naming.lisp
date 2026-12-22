@@ -22,6 +22,7 @@
     (walk:walk-forms
      root
      (lambda (form parts)
+       (declare (ignore form))
        (when (some (lambda (name) (walk:operator-p (first parts) name)) operators)
          (let* ((operand (second parts))
                 (name (definition-name operand)))
@@ -30,7 +31,7 @@
                       (not (and (char= marker #\*) (marked-name-p name #\*))))
              (push (walk:finding
                     rule
-                    (if (eq form root) (walk:form-location operand) (walk:form-location root))
+                    (walk:form-location operand)
                     (format nil "~A '~A' should be named ~C~A~C"
                             label name marker (string-trim (string marker) name) marker))
                    findings)))))

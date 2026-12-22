@@ -27,6 +27,8 @@
   (labels ((f (&key x &allow-other-keys))) (f))
 ;             ^^^^^^^^^^^^^^^^^^^^^^^^^^ no-allow-other-keys warning
 (defgeneric f (&optional x &key y &allow-other-keys)
+;             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ mixed-optional-and-key error
+;             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no-allow-other-keys warning
   (:method (&optional x &key y &allow-other-keys) nil))
 (macrolet ((f (&optional x &key y &allow-other-keys))) (f))
 '(defun f (&optional x &key y &allow-other-keys))

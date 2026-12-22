@@ -29,3 +29,12 @@ unused-local-nicknames.lisp fix old-fixer-damages-source
 # top-level form, so more is reported than before.
 # A comment, declaim or declare directive that names no loaded rule is reported
 # by stale-suppression. The old engine ignored the name.
+
+# Sibling rules have the same scope and exemptions, unlike the old engine:
+# no-eval, runtime-intern, runtime-unintern and no-ignore-errors skip defmacro
+# bodies and eval-when forms without :execute or eval. mixed-optional-and-key and
+# no-allow-other-keys check defgeneric lambda lists. wrong-otherwise checks ccase
+# and ctypecase. unused-variables checks flet and labels parameters. No rule but
+# the text and token rules reports under a feature expression that is never true.
+# bare-float-literal skips Coalton code. Naming rules report a nested definition
+# at its name.

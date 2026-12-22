@@ -8,7 +8,8 @@
 (defun active-operand (node)
   (if (eq :feature (rule:node-kind node))
       (let ((operand (second (rule:node-children node))))
-        (when (and operand (char= #\+ (char (rule:node-text node) 1)))
+        (when (and operand (char= #\+ (char (rule:node-text node) 1))
+                   (not (rule:disabled-conditional-p node)))
           (active-operand operand)))
       node))
 

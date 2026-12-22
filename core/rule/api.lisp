@@ -2,7 +2,7 @@
   (:use #:cl)
   (:local-nicknames (#:rule #:mallet/core/rule/rule))
   (:import-from #:mallet/core/rule/rule
-                #:package-nickname-used-p #:package-import-used-p
+                #:package-nickname-used-p #:package-import-used-p #:disabled-conditional-p
                 #:make-rule #:make-text-rule #:make-package-rule #:make-definition-rule #:make-tree-rule
                 #:rule-name #:rule-category #:rule-severity #:rule-option #:with-rule-options
                 #:function-reference #:lambda-list #:binding-match #:any-of #:read-rules #:run-rule #:rule-error
@@ -46,7 +46,7 @@
            #:node-children #:node-parent #:node-marker #:node-prefix-end
            #:keyword-named-p #:dotted-list-dot #:tree-comment-ends #:tree-comments
            #:node-close-start #:node-feature-condition #:node-recovery-text #:node-label-number
-           #:map-interpolation-forms
+           #:map-interpolation-forms #:disabled-conditional-p
            #:diagnostic #:make-diagnostic #:diagnostic-rule-name #:diagnostic-severity
            #:diagnostic-message #:diagnostic-help #:diagnostic-start #:diagnostic-end
            #:diagnostic-edits #:edit #:make-edit #:edit-start #:edit-end #:edit-replacement

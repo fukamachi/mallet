@@ -4,4 +4,4 @@
   (:category :suspicious)
   (:severity :warning)
   (:message "Avoid using ?listed?via at runtime")
-  (:not-inside (:or (cl:defmacro . _) (cl:eval-when ((:none :execute)) . _))))
+  (:not-inside (:or (cl:defmacro . _) (cl:eval-when ((:none (:or :execute cl:eval))) . _))))

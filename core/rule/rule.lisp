@@ -1,6 +1,7 @@
 (defpackage #:mallet/core/rule/rule
   (:use #:cl)
   (:local-nicknames (#:node #:mallet/core/syntax/node)
+                    (#:feature #:mallet/core/syntax/feature)
                     (#:source #:mallet/core/source/text)
                     (#:reader #:mallet/core/syntax/reader)
                     (#:pat #:mallet/core/rule/pattern)
@@ -18,7 +19,7 @@
   (:export #:make-rule #:rule #:rule-name #:rule-match #:rule-message #:rule-help
            #:rule-severity #:rule-dialect #:rule-files #:rule-inside #:rule-not-inside #:rule-at
            #:make-text-rule #:make-package-rule #:make-definition-rule #:make-tree-rule #:run-file-check
-           #:rule-name-loaded-p
+           #:rule-name-loaded-p #:disabled-conditional-p
            #:rule-text-check #:rule-token-check-p #:rule-code-p #:rule-category #:rule-option #:with-rule-options
            #:with-rule-severity #:with-rule-category #:rule-option-declared-p
            #:rule-project-index #:rule-needs-project-index-p #:exported-symbol-p #:test-package-p
@@ -328,6 +329,15 @@ OPTIONS declares the rule options and their defaults."
      (funcall (rule-tree-check rule) rule tree path project-index))
     ((rule-tree-check rule) (funcall (rule-tree-check rule) rule tree path))
     ((rule-text-check rule) (funcall (rule-text-check rule) rule source))))
+
+(defun disabled-conditional-p (node)
+  "Return true when NODE is a reader conditional that no set of features includes,
+such as #+nil, #+(or) and #-(and)."
+  (when (eq :feature (node:node-kind node))
+    (let* ((operand (second (node:node-children node)))
+           (condition (when operand (node:node-feature-condition operand)))
+           (guard (if (node:node-feature-condition node) (third condition) condition)))
+      (and (consp guard) (not (feature:condition-possible-p guard))))))
 
 (defun rule-code-p (rule)
   (not (null (or (rule-when rule)
