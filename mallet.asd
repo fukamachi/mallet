@@ -52,6 +52,7 @@
    (:file "core/analysis/project" :depends-on ("core/syntax/node"))
    (:file "core/analysis/package-table" :depends-on ("core/analysis/project"))
    (:file "core/analysis/definition" :depends-on ("core/analysis/package-table"))
+   (:file "core/analysis/package-reference" :depends-on ("core/analysis/package-table"))
    (:file "core/analysis/symbol-use" :depends-on ("core/analysis/package-table" "core/analysis/symbol-resolve"))
    (:file "core/analysis/shape" :depends-on ("core/syntax/node"))
    (:file "core/analysis/cl-shapes" :depends-on ("core/analysis/shape" "core/analysis/symbol-resolve"
@@ -70,7 +71,8 @@
                                       "core/source/text" "core/analysis/symbol-use"
                                       "core/analysis/definition"))
    (:file "core/analysis/metrics" :depends-on ("core/analysis/definition"))
-   (:file "core/rule/api" :depends-on ("core/rule/rule" "core/analysis/metrics"))
+   (:file "core/rule/api" :depends-on ("core/rule/rule" "core/analysis/metrics"
+                                      "core/analysis/package-reference"))
    (:file "core/engine/index" :depends-on ("core/rule/rule"))
    (:file "core/engine/traverse" :depends-on ("core/engine/index"))
    (:file "core/engine/suppression" :depends-on ("core/rule/api" "core/analysis/region"))
@@ -78,6 +80,7 @@
    (:file "core/rules/token" :depends-on ("core/rules/form-walk"))
    (:file "core/rules/text" :depends-on ("core/rule/api"))
    (:file "core/rules/package" :depends-on ("core/rule/api"))
+   (:file "core/rules/package-entry" :depends-on ("core/rule/api"))
    (:file "core/rules/asdf" :depends-on ("core/rule/api"))
    (:file "core/rules/form-walk" :depends-on ("core/rule/api"))
    (:file "core/rules/metrics" :depends-on ("core/rules/form-walk"))
@@ -87,6 +90,7 @@
    (:file "core/rules/error-usage" :depends-on ("core/rules/form-walk"))
    (:file "core/rules/interned-package-symbol" :depends-on ("core/rules/form-walk"))
    (:module "core/rules" :depends-on ("core/rules/text" "core/rules/token" "core/rules/package" "core/rules/asdf"
+                                    "core/rules/package-entry"
                                     "core/rules/docstring" "core/rules/metrics" "core/rules/naming" "core/rules/coalton"
                                     "core/rules/error-usage" "core/rules/interned-package-symbol")
     :components

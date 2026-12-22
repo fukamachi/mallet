@@ -551,3 +551,70 @@
                                      options))))
           (ok (every (lambda (result) (equal result (first results))) results)
               (list for-paths options)))))))
+
+(defun config-failure (text)
+  "The (reason message) of the config error TEXT causes, or NIL."
+  (let ((failure nil))
+    (call-with-config
+     text
+     (lambda (path)
+       (handler-case (config:load-config path)
+         (config:config-error (condition)
+           (setf failure (list (config:config-error-reason condition)
+                               (princ-to-string condition)))))))
+    failure))
+
+(deftest package-entry-config-mistakes
+  (flet ((enable (packages)
+           (format nil "(:mallet-config (:enable :package-entry :packages ~A))" packages)))
+    (dolist (case '(("17" "(\"a/b/*\" :private :entry \"a/b\")")
+                    ("(\"a/b/*\")" ":public :reason")
+                    ("((\"a/b/*\" :closed))" ":private :entry")
+                    ("((a/b :private :entry \"a/b\"))" ":private :entry")
+                    ("((\"a/b/*\" :private :entry))" ":private :entry")
+                    ("((\"a/b/*\" :private :entry \"a/b\" :other 1))" ":private :entry")
+                    ("((\"a/b/*\" :private :entry \"a/b\" :entry \"a/b\"))" ":private :entry")
+                    ("((\"a/b\" :private :entry \"a/b\"))" "/*")
+                    ("((\"/*\" :public :reason \"r\"))" "/*")
+                    ("((\"a/b/*\" :public :reason \"r\") (\"A/B/*\" :public :reason \"r\"))" "once")
+                    ("((\"a/b/*\" :private))" ":entry \"a/b\"")
+                    ("((\"a/b/*\" :public))" ":reason")
+                    ("((\"a/b/*\" :public :reason \"\"))" ":reason")
+                    ("((\"a/b/*\" :public :reason why))" ":reason")
+                    ("((\"a/b/*\" :public :reason \"r\" :entry \"a/b\"))" "Remove :entry")
+                    ("((\"a/b/*\" :private :entry \"a/b\" :reason \"r\"))" "Remove :reason")
+                    ("((\"a/b/*\" :private :entry \"a/c\"))" "a/b or a package below it")
+                    ("((\"a/b/*\" :private :entry \"a/b/*\"))" "a/b or a package below it")
+                    ("((\"a/b/*\" :private :entry \"a/bc\"))" "a/b or a package below it")
+                    ("((\"a/b/*\" :private :entry \"a/b/c/d\") (\"a/b/c/*\" :private :entry \"a/b/c\"))"
+                     "\"a/b/c\"")))
+      (destructuring-bind (packages expected) case
+        (let ((failure (config-failure (enable packages))))
+          (ok (and (eq :invalid-option-value (first failure)) (search expected (second failure)))
+              (format nil "~A: ~S" packages failure)))))
+    (dolist (packages '("()"
+                        "((\"a/*\" :private :entry \"A\"))"
+                        "((\"a/b/*\" :private :entry \"A/B/C\") (\"a/b/c/*\" :private :entry \"a/b/c\"))"
+                        "((\"a/b/*\" :private :entry \"a/b/c/d\") (\"a/b/c/*\" :public :reason \"r\"))"))
+      (ok (null (config-failure (enable packages))) packages))
+    (dolist (text '("(:mallet-config (:enable :package-entry) (:enable :package-entry))"
+                    "(:mallet-config (:for-paths (\"t\") (:enable :package-entry) (:enable :package-entry)))"
+                    "(:mallet-preset :p (:enable :package-entry) (:enable :package-entry))"))
+      (let ((failure (config-failure text)))
+        (ok (and (eq :duplicate-directive (first failure))
+                 (search "one (:enable :package-entry" (second failure)))
+            (format nil "~A: ~S" text failure))))
+    (ok (null (config-failure "(:mallet-preset :p (:enable :package-entry))
+                               (:mallet-config (:extends :p) (:enable :package-entry)
+                                (:for-paths (\"t\") (:enable :package-entry)))")))))
+
+(deftest package-entry-for-paths
+  (call-with-config
+   "(:mallet-config (:extends :none)
+     (:enable :package-entry :packages ((\"a/b/*\" :private :entry \"a/b\")))
+     (:for-paths (\"/tests/\") (:disable :package-entry)))"
+   (lambda (path)
+     (let ((config (config:load-config path)))
+       (ok (equal '(("package-entry" :error))
+                  (rule-settings config (merge-pathnames "src/a.lisp" path))))
+       (ok (null (rule-settings config (merge-pathnames "tests/a.lisp" path))))))))

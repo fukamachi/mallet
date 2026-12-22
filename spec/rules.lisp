@@ -1301,3 +1301,109 @@
                       "(coalton-toplevel (define v (let ((lisp 1.5)) lisp)))"
                       "(coalton-toplevel (define v (let ((lisp #+a 1.5 #-a 2.5)) lisp)))"))
       (ok (null (reported source rules)) source))))
+
+(defun package-entry-messages (source &optional packages)
+  "The (line . message) of each :package-entry diagnostic for SOURCE."
+  (let ((text (source:make-source source)))
+    (loop for diagnostic in (lint:lint source "example.lisp"
+                                       (mapcar (lambda (rule)
+                                                 (rule:with-rule-options rule :packages packages))
+                                               (preset:find-built-in-rules "package-entry")))
+          collect (cons (nth-value 0 (source:offset-line-column text (rule:diagnostic-start diagnostic)))
+                        (diagnostic-message diagnostic)))))
+
+(defun below-message (target group entry)
+  (format nil "~A is below the private ~A. Use ~A, and export from it what outside code needs."
+          target group entry))
+
+(defun undeclared-message (package group)
+  (format nil "Package ~A is below ~A, which :package-entry does not declare. Add one of these ~
+               lines to :packages: (\"~A/*\" :private :entry \"~A\") (change the entry if it is ~
+               another package) or (\"~A/*\" :public :reason \"...\")"
+          package group group group group))
+
+(deftest package-entry-references
+  (let ((lines '(("app/part/*" :private :entry "app/part"))))
+    (flet ((messages (source) (package-entry-messages source lines))
+           (below (line target)
+             (cons line (below-message target "app/part/*" "app/part"))))
+      (testing "each clause, at any depth and ignoring case"
+        (dolist (clause '("(:use #:app/part/x)" "(:import-from \"APP/PART/X\" #:a)"
+                          "(:shadowing-import-from :App/Part/x #:a)"
+                          "(:local-nicknames (#:n #:app/part/x))" "(:mix #:app/part/x)"
+                          "(:reexport #:app/part/x)" "(:use-reexport #:app/part/x)"
+                          "(:mix-reexport #:app/part/x)" "#+sbcl (:use #+sbcl #:app/part/x)"))
+          (dolist (operator '("defpackage" "uiop:define-package"))
+            (let ((found (messages (format nil "(~A #:other ~A)" operator clause))))
+              (ok (and (= 1 (length found))
+                       (search "is below the private app/part/*. Use app/part," (cdr (first found))))
+                  (format nil "~A ~A: ~S" operator clause found))))))
+      (testing "qualified symbols, one report for each pair at its first occurrence"
+        (ok (equal (list (below 1 "app/part/x/deep") (below 3 "App/Part/y")
+                         (below 6 "app/part/x/deep"))
+                   (messages "(app/part/x/deep:f)
+(APP/PART/X/DEEP::g)
+'App/Part/y::z
+(in-package #:other)
+\"app/part/z:s\" ; app/part/z:s
+(app/part/x/deep:f) (app/part/x/deep:g)"))))
+      (testing "inside is free"
+        (dolist (source '("(app/part:f) (app/other:f) (app/partial/x:f)"
+                          "(in-package #:app/part) (app/part/x:f)"
+                          "(in-package :APP/PART/Y/Z) (app/part/x:f)"
+                          "(defpackage #:app/part/y (:use #:app/part/x)) (in-package #:app/part/y)
+                           (app/part/x::f)"
+                          "(progn (in-package #:app/part) (app/part/x:f))"
+                          "(defpackage #:app/part/y (:nicknames #:y)) (in-package #:y) (app/part/x:f)"
+                          "#+(or) (app/part/x:f) '(defpackage #:o (:use #:app/part/x))"
+                          "(defpackage #:o (:export #:app/part/x) (:intern \"app/part/x\"))"))
+          (ok (null (remove-if-not (lambda (found) (search "private" (cdr found))) (messages source)))
+              source)))
+      (testing "a clause counts as its own package, not the current one"
+        (ok (equal (list (below 2 "app/part/x"))
+                   (messages "(in-package #:app/part)
+(defpackage #:o (:use #:app/part/x))"))))
+      (testing "a local nickname is read as its package"
+        (ok (null (messages "(defpackage #:o (:local-nicknames (#:app/part/x #:cl)))
+(in-package #:o) (app/part/x:car nil)")))))
+    (testing "the entry below the group"
+      (ok (equal (list (cons 1 (below-message "app/part/x" "App/Part/*" "app/part/api")))
+                 (package-entry-messages "(app/part/api:f) (app/part:f) (app/part/x:f)"
+                                         '(("App/Part/*" :private :entry "app/part/api"))))
+          "group spelled as configured")
+      (ok (null (package-entry-messages "(APP/PART/API:f)"
+                                        '(("app/part/*" :private :entry "app/part/api"))))))
+    (testing "a public line adds and lifts nothing"
+      (let ((lines '(("a/b/*" :private :entry "a/b") ("a/b/c/*" :public :reason "r"))))
+        (ok (equal (list (cons 1 (below-message "a/b/c/d" "a/b/*" "a/b")))
+                   (package-entry-messages "(a/b/c/d:f)" lines)))
+        (ok (null (package-entry-messages "(in-package #:a/b/e) (a/b/c/d:f)" lines))))
+      (ok (null (package-entry-messages "(a/b/c:f)" '(("a/b/*" :public :reason "r"))))))
+    (testing "several private lines"
+      (dolist (lines '((("a/b/*" :private :entry "a/b") ("a/b/c/*" :private :entry "a/b/c"))
+                       (("a/b/c/*" :private :entry "a/b/c") ("a/b/*" :private :entry "a/b"))))
+        (ok (equal (list (cons 1 (below-message "a/b/c/d" "a/b/*" "a/b")))
+                   (package-entry-messages "(a/b/c/d:f)" lines)))
+        (ok (equal (list (cons 1 (below-message "a/b/c/d" "a/b/c/*" "a/b/c")))
+                   (package-entry-messages "(in-package #:a/b/e) (a/b/c/d:f)" lines)))))))
+
+(deftest package-entry-undeclared-groups
+  (testing "one for each group, at its first definition"
+    (ok (equal (list (cons 1 (undeclared-message "App/b/C" "App/b"))
+                     (cons 3 (undeclared-message "app/b/e/f" "app/b/e")))
+               (package-entry-messages "(defpackage #:App/b/C)
+(uiop:define-package #:app/B/d)
+(define-package \"app/b/e/f\")
+(defpackage #:app/g) (defpackage #:h) (in-package #:app/x/y)"))))
+  (testing "a line for the group itself is needed, whatever covers it"
+    (ok (equal (list (cons 1 (undeclared-message "a/b/c/d" "a/b/c")))
+               (package-entry-messages "(defpackage #:a/b/c/d)"
+                                       '(("a/b/*" :private :entry "a/b")))))
+    (dolist (line '(("A/B/C/*" :private :entry "a/b/c") ("a/b/c/*" :public :reason "r")))
+      (ok (null (package-entry-messages "(defpackage #:a/b/c/d)" (list line)))))))
+
+(deftest package-entry-preset-membership
+  (ok (= 1 (length (preset:find-built-in-rules "package-entry"))))
+  (dolist (name '(:default :strict :all))
+    (ok (not (member "package-entry" (preset:preset-rules name) :key #'rule-name :test #'equal))
+        (string name))))

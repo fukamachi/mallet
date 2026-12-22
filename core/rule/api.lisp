@@ -17,6 +17,7 @@
                 #:package-entry-preceded-by-definition-p #:package-clauses #:package-operand-name
                 #:package-operand-location #:package-operand-children #:designator-spelling #:designator-name #:designator-plain-name
                 #:designator-written-name #:designator-prefix)
+  (:import-from #:mallet/core/analysis/package-reference #:package-references)
   (:import-from #:mallet/core/analysis/definition
                 #:definition-form #:definition-kind #:definition-name
                 #:definition-docstring-required-p #:definition-documented-p #:definition-exported-p)
@@ -50,6 +51,7 @@
            #:keyword-named-p #:dotted-list-dot #:tree-comment-ends #:tree-comments
            #:node-close-start #:node-feature-condition #:node-recovery-text #:node-label-number
            #:map-interpolation-forms #:disabled-conditional-p
+           #:package-references
            #:diagnostic #:make-diagnostic #:diagnostic-rule-name #:diagnostic-severity
            #:diagnostic-message #:diagnostic-help #:diagnostic-start #:diagnostic-end
            #:diagnostic-edits #:edit #:make-edit #:edit-start #:edit-end #:edit-replacement

@@ -42,6 +42,7 @@ missing-variable-docstring
 missing-struct-docstring
 coalton-missing-declare
 coalton-missing-to-boolean
+package-entry
 stale-suppression
 function-length
 cyclomatic-complexity

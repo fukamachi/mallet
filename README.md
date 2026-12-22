@@ -65,7 +65,7 @@ mallet src/*.lisp
 mallet src  # recursively lints .lisp and .asd files
 mallet 'src/**/*.lisp'  # a quoted glob, expanded by Mallet
 
-# Enable all rules
+# Enable every rule that needs no configuration
 mallet -a src
 mallet --all src
 ```
@@ -101,7 +101,7 @@ mallet --disable unused-variables tests/
 # Fail on warnings and above (the default)
 mallet --fail-on warning src/
 
-# Use every built-in rule and fail on any severity
+# Use the :all preset and fail on any severity
 mallet --all --fail-on info src/
 
 # Use the strict preset (adds opinionated best-practice rules)
@@ -142,7 +142,7 @@ Mallet can automatically fix many common violations:
 # Auto-fix violations
 mallet --fix src/                 # Fix and write changes
 mallet --fix-dry-run src/         # Preview fixes without changing files
-mallet -a --fix src/              # Fix with all rules enabled
+mallet -a --fix src/              # Fix with the :all preset
 ```
 
 **Fixable rules:**
@@ -261,7 +261,7 @@ A user-defined `:default` is picked automatically when no `--preset` flag is giv
 
 - `:default` - Only universally-accepted rules (catch mistakes, not enforce style)
 - `:strict` - `:default` plus opinionated best-practice rules
-- `:all` - All rules enabled (for exploration)
+- `:all` - Every built-in rule except `:package-entry`, which needs configuration (for exploration)
 - `:none` - No rules enabled (build up from scratch)
 
 **Path overrides:**
@@ -296,6 +296,27 @@ and disabling the same rule is an error (exit 3): remove one of the two.
 
 Example: `mallet --enable line-length:max=80 src/` overrides the `:max` that `.mallet.lisp` gives
 `:line-length` and keeps its severity.
+
+## Package entry rule
+
+`:package-entry` keeps code outside a group of packages on the group's entry package. It is off
+unless you enable it: `:default`, `:strict` and `:all` do not include it. Write one line in
+`:packages` for each group that has packages below it:
+
+```lisp
+(:mallet-config
+ (:enable :package-entry
+  :packages (("app/part/*" :private :entry "app/part")
+             ("app/lang/*" :public :reason "app/language names each language's entry")))
+ (:for-paths ("tests")
+   (:disable :package-entry)))
+```
+
+[RULES.md](RULES.md#package-entry) describes the lines and what the rule checks.
+
+`:for-paths` can disable the rule for a path, or give it another list. That list replaces the
+whole `:packages` list, so write every line again. Only the first `:for-paths` that matches a file
+applies: if you already have one for `tests`, write `(:disable :package-entry)` inside it.
 
 ## Suppressing Violations
 

@@ -288,6 +288,9 @@ Severity ordering: error > warning > info."
     :coalton-missing-declare
     :coalton-missing-to-boolean
 
+    ;; Package rules
+    :package-entry
+
     ;; Suppression rules
     :stale-suppression
 

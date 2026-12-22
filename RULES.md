@@ -7,7 +7,7 @@ Rules are organized by category. Each rule shows its severity and default preset
 **Presets**: Rules belong to one or more built-in presets.
 - `:default` — low-noise rules suitable for existing codebases
 - `:strict` — extends `:default` with opinionated best-practice rules; good for new projects and AI-assisted coding
-- `:all` — every rule, including metrics and style preferences
+- `:all` — every rule that needs no configuration (all but `:package-entry`), including metrics and style preferences
 
 The **Default** column below reflects `:default` preset membership. Rules marked as "strict" are off in `:default` but enabled in `:strict`.
 
@@ -52,6 +52,7 @@ specifications in `spec/rules/` exercise the reader and engine that the CLI uses
 | [`:asdf-reader-conditional`](#asdf-reader-conditional) | `#+`/`#-` reader conditionals in defsystem | info | strict | |
 | [`:bare-float-literal`](#bare-float-literal) | Float literals should have explicit type markers | info | strict | |
 | [`:coalton-missing-declare`](#coalton-missing-declare) | Coalton function `define` missing `declare` type signature | warning | off | |
+| [`:package-entry`](#package-entry) | Outside code naming a package below a private group | error | off | `:packages` (nil) |
 
 ### [Cleanliness](#cleanliness) — Dead code and unused definitions
 
@@ -477,6 +478,50 @@ Every function `define` inside `coalton-toplevel` should have a preceding `decla
 **Detection**: Each `coalton-toplevel` block is checked independently. A `declare` must appear before the corresponding `define` within the same block.
 
 **Severity**: warning | **Default**: disabled (available via `--all` or `--enable coalton-missing-declare`)
+
+### `:package-entry`
+
+A project says of each package group that has children whether code outside it may name them. The
+rule reads only the linted file and the configuration.
+
+```lisp
+(:enable :package-entry
+ :packages (("app/part/*" :private :entry "app/part")
+            ("app/lang/*" :public :reason "app/language names each language's entry")))
+```
+
+`:packages` takes two line forms:
+
+- `("a/b/*" :private :entry "a/b/api")`: code outside `a/b` names only the entry. The entry is
+  `a/b` or a package below it, and you write it even when it is `a/b`.
+- `("a/b/*" :public :reason "why")`: code outside may name the packages below. The line causes no
+  report of its own and lifts none: a private line above it still applies.
+
+`a/b/*` means every package below `a/b`, at any depth, and not `a/b` itself. Code in `a/b` or below
+it may name any of them. Package names are compared ignoring case.
+
+The rule reports two things, as errors:
+
+- A reference to a package below a private group, other than its entry, from outside the group.
+  References are the `:use`, `:import-from`, `:shadowing-import-from`, `:local-nicknames`, `:mix`,
+  `:reexport`, `:use-reexport` and `:mix-reexport` clauses of `defpackage` and
+  `uiop:define-package`, and qualified symbols (`pkg:sym`, `pkg::sym`). A clause counts as its own
+  package, a qualified symbol as the package of the `in-package` in effect, and code with no package
+  as outside. A file gets one report for each pair of referring and referenced package.
+- A file that defines `a/b/c` while `:packages` has no line `"a/b/*"`, even when a line higher up
+  covers it. A package with one slash or none needs no line. Without `:packages`, every group counts
+  as having no line.
+
+Not checked: package names written outside `defpackage` clauses and qualified symbols (strings,
+keywords and quoted names, such as the arguments of `uiop:symbol-call` or a `:depends-on` in an
+`.asd` file), global nicknames of packages defined elsewhere, and lines for groups with no packages
+below them, a misspelled group name among them.
+
+`:for-paths` can disable the rule or give it another whole `:packages` list. Only the first
+`:for-paths` that matches a file applies.
+
+**Severity**: error | **Default**: disabled (not in `:default`, `:strict` or `:all`; enable with
+`--enable package-entry` or in the config file, where `:packages` is set)
 
 ## Cleanliness
 
