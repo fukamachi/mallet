@@ -151,7 +151,9 @@
   :components
   ((:file "core/app/errors")
    (:file "core/app/violation")
+   (:file "core/app/glob")
    (:file "core/app/formatter" :depends-on ("core/app/violation"))
    (:file "core/app/init" :depends-on ("core/app/errors" "core/app/formatter"))
    (:file "src/main" :depends-on ("core/app/errors"))
-   (:file "core/app/cli" :depends-on ("core/app/formatter" "core/app/init" "src/main"))))
+   (:file "core/app/cli" :depends-on ("core/app/formatter" "core/app/glob" "core/app/init"
+                                      "src/main"))))

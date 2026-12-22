@@ -215,16 +215,33 @@
                             :rules (select-rules rules disabled severities
                                                  (explicit-severity-names specs)))))))
 
+(defun config-directives (form)
+  "The directives of the :mallet-config FORM, which starts from :default unless it says."
+  (let ((directives (rest form)))
+    (if (find :extends directives :key (lambda (directive) (when (consp directive) (first directive))))
+        directives
+        (cons '(:extends :default) directives))))
+
+(defun resolve-start (name presets implicit-p)
+  "Resolve the preset a :mallet-config starts from."
+  (handler-case (resolve-preset name presets)
+    (config-error (condition)
+      (if implicit-p
+          (invalid-config (config-error-reason condition) (config-error-item condition)
+                          "~A~%This :mallet-config has no :extends, so it starts from the project's ~
+                           :default preset. Fix that preset, or write (:extends :none)."
+                          (princ-to-string condition))
+          (error condition)))))
+
 (defun parse-config (form directory presets preset-override enable-rules disable-rules)
   (let ((severities (category-severities (rest form)))
         (specs nil)
         (disabled nil)
         (base-rules nil)
         (base-disabled nil)
-        (extends-seen nil)
         (ignore nil)
         (overrides nil))
-    (dolist (directive (rest form))
+    (dolist (directive (config-directives form))
       (when (consp directive)
         (case (first directive)
           (:enable
@@ -239,13 +256,11 @@
              (push (parse-path-override directive rules disabled severities) overrides)))
           (:set-severity nil)
           (:extends
-           (setf extends-seen t)
            (multiple-value-setq (base-rules base-disabled)
-             (resolve-preset (or preset-override (second directive)) presets)))
+             (resolve-start (or preset-override (second directive)) presets
+                            (and (not preset-override)
+                                 (not (member directive (rest form)))))))
           (otherwise (invalid-config :unknown-directive (first directive) "Unknown config directive: ~S" (first directive))))))
-    (when (and (not extends-seen) (or preset-override (null form)))
-      (multiple-value-setq (base-rules base-disabled)
-        (resolve-preset (or preset-override :default) presets)))
     (dolist (override overrides)
       (setf (path-override-rules override)
             (apply-cli-rules (path-override-rules override) nil severities enable-rules disable-rules)))
