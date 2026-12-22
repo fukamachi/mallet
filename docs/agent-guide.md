@@ -39,7 +39,9 @@ When the code is right as written, suppress that rule at that place and give the
 
 The comment covers the whole form below it. A suppression that matches nothing is itself
 reported, unless the rule it names is turned off. `mallet:disable` is different: it turns the
-rule off up to the matching `mallet:enable`, or to the end of the file. There is no next-line
+rule off up to the matching `mallet:enable`, or to the end of the file. The last
+`disable` or `enable` naming the rule or `all` decides, so `enable x` after `disable all` turns
+`x` back on. There is no next-line
 directive: `mallet:disable-next-line` does nothing.
 
 Do not turn a rule off in `.mallet.lisp` to get a clean run, and do not run `mallet --init`

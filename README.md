@@ -265,6 +265,8 @@ Use `#+mallet` with `declaim` or `declare` to suppress specific rules. The `#+ma
 (declaim (mallet:enable :line-length))
 ```
 
+Whether a rule is off at a place follows the last `disable` or `enable` before it that names the rule or `all`, in this form and in the comment form. After `disable all`, `enable line-length` turns only that rule back on; after `disable line-length`, `enable all` turns every rule back on. Repeated `disable`s do not add up: one `enable` ends them.
+
 **Suppress in scope:**
 ```lisp
 (defun foo ()

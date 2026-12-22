@@ -29,6 +29,11 @@ unused-local-nicknames.lisp fix old-fixer-damages-source
 # top-level form, so more is reported than before.
 # A comment, declaim or declare directive that names no loaded rule is reported
 # by stale-suppression. The old engine ignored the name.
+# A declaim disable also hides text and token rules, as a comment disable does.
+# The old engine did not hide them.
+# Whether a rule is off follows the last disable or enable that names it or all,
+# so disable all then enable x reports x, disable x then enable all reports
+# everything, and one enable ends repeated disables. The old engine differed.
 
 # Configuration and file arguments.
 # A :mallet-config without :extends starts from :default; the old engine started
