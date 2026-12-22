@@ -59,7 +59,7 @@
     (loop for diagnostic in (lint:lint text name rules)
           collect (multiple-value-bind (line column)
                       (rule:diagnostic-location diagnostic source)
-                    (list (format nil "~D:~D" line column)
+                    (list (format nil "~D:~D" line (1+ column))
                           (rule:diagnostic-rule-name diagnostic)
                           (string-downcase (rule:diagnostic-severity diagnostic)))))))
 

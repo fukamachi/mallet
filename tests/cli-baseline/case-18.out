@@ -7,7 +7,7 @@
         "rule": "no-eval",
         "severity": "error",
         "line": 1,
-        "column": 0,
+        "column": 1,
         "message": "Avoid using cl:eval at runtime for safety",
         "category": "style"
       }

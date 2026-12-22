@@ -134,7 +134,7 @@ for file in "$VIOLATIONS_DIR"/*.lisp "$VIOLATIONS_DIR"/*.asd; do
             EXPECTED_LINES=$(grep -v '^#' "$expected_file" | grep -v '^$')
             if [ "$filename" = runtime-unintern.lisp ]; then
                 EXPECTED_LINES=$(printf '%s\n' "$EXPECTED_LINES" |
-                    grep -vE '^(5|9):2 runtime-intern warning$')
+                    grep -vE '^(5|9):3 runtime-intern warning$')
             fi
             EXPECTED_COUNT=$(printf '%s\n' "$EXPECTED_LINES" | wc -l | tr -d ' ')
 
@@ -661,14 +661,14 @@ else
     test_fail "Expected --fix alone to work without fatal error; got exit $FIX_EXIT"
 fi
 
-# --all alone must still lint normally and detect violations (no regression).
-test_start "--all alone (single flag) detects violations as before"
+# --all alone detects violations and exits by the warning threshold, so info only exits 0.
+test_start "--all alone (single flag) reports info violations and exits 0"
 ALL_EXIT=0
-"$CLI" --all "$VIOLATIONS_DIR/line-length.lisp" > /dev/null 2>&1 || ALL_EXIT=$?
-if [ "$ALL_EXIT" -eq 1 ]; then
+ALL_OUTPUT=$("$CLI" --all "$VIOLATIONS_DIR/line-length.lisp" 2>&1) || ALL_EXIT=$?
+if [ "$ALL_EXIT" -eq 0 ] && echo "$ALL_OUTPUT" | grep -q "line-length"; then
     test_pass
 else
-    test_fail "Expected --all alone to detect violations and exit 1; got exit $ALL_EXIT"
+    test_fail "Expected --all alone to report line-length and exit 0; got exit $ALL_EXIT"
 fi
 
 # --fix <dir> must still fix files in the directory (no regression from exclusivity check).

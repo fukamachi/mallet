@@ -258,7 +258,7 @@
     (ok (null (text-findings "" rules)))
     (ok (equal '((1 "missing-final-newline")) (text-findings "x" rules)))
     (ok (equal '((1 "missing-final-newline")) (text-findings "x" rules "example.Lisp")))
-    (dolist (entry (list (cons "x" "  0:1 ") (cons (format nil "x~%y") "  1:1 ")))
+    (dolist (entry (list (cons "x" "  1:1 ") (cons (format nil "x~%y") "  2:1 ")))
       (let* ((source (car entry))
              (diagnostics (lint:lint source "example.lisp" rules)))
         (ok (search (cdr entry)
@@ -727,7 +727,7 @@
                 ())
                ("missing final newline on an uncovered line"
                 ("; mallet:suppress :all" "(eval x)" "(list" (:no-newline " 1)"))
-                ((3 0 "missing-final-newline")))
+                ((4 0 "missing-final-newline")))
                ("standalone comment covers a token after a form"
                 ("; mallet:suppress :bare-float-literal" "(list 1) 2.0")
                 ())

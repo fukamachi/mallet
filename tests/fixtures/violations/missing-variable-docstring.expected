@@ -1,6 +1,6 @@
 # Expected violations for missing-variable-docstring.lisp
 # Format: line:column rule-name severity
 
-4:0 missing-variable-docstring info
-13:0 missing-variable-docstring info
-19:0 missing-variable-docstring info
+4:1 missing-variable-docstring info
+13:1 missing-variable-docstring info
+19:1 missing-variable-docstring info

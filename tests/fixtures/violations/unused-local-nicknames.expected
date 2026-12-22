@@ -1,6 +1,6 @@
 # Expected violations for unused-local-nicknames.lisp
 # Format: line:column rule-name severity
 
-7:3 unused-local-nicknames warning
-20:3 unused-local-nicknames warning
-22:3 unused-local-nicknames warning
+7:4 unused-local-nicknames warning
+20:4 unused-local-nicknames warning
+22:4 unused-local-nicknames warning

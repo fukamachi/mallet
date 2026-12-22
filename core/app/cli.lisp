@@ -7,14 +7,13 @@
                     (#:formatter #:mallet/core/app/formatter)
                     (#:glob #:mallet/core/app/glob)
                     (#:fix-files #:mallet/core/app/fix-files)
-                    (#:node #:mallet/core/syntax/node)
                     (#:project #:mallet/core/app/project)
                     (#:registry #:mallet/core/rules/preset)
                     (#:reader #:mallet/core/syntax/reader)
                     (#:rule #:mallet/core/rule/rule)
                     (#:source #:mallet/core/source/text)
                     (#:violation #:mallet/core/app/violation))
-  (:import-from #:mallet/core/app/command-options #:parse-args #:print-help #:apply-all-preset-defaults)
+  (:import-from #:mallet/core/app/command-options #:parse-args #:print-help)
   (:import-from #:mallet/core/app/violation #:violation-severity)
   (:export #:main #:*debug-mode* #:resolve-configuration #:lint-file #:expand-file-args #:should-fail-p))
 (in-package #:mallet/core/app/cli)
@@ -176,7 +175,7 @@ Severity ordering: error > warning > info."
 
 (defun sort-violations-for-output (violations)
   "Return VIOLATIONS sorted by pathname, line, and column."
-  (sort (copy-list violations)
+  (stable-sort (copy-list violations)
         (lambda (left right)
           (let ((left-file (namestring (violation:violation-file left)))
                 (right-file (namestring (violation:violation-file right))))
@@ -198,7 +197,7 @@ Severity ordering: error > warning > info."
                  :rule :file-read-error
                  :file file
                  :line 1
-                 :column 0
+                 :column 1
                  :severity :error
                  :message (format nil "Unable to read or decode file: ~A"
                                   (namestring file))
@@ -340,7 +339,7 @@ Severity ordering: error > warning > info."
         (rule:diagnostic-location diagnostic text)
       (make-instance 'violation:violation
                      :rule (rule-keyword name)
-                     :file file :line line :column column
+                     :file file :line line :column (1+ column)
                      :severity (if (and attributes (not (typep (car attributes) 'rule:rule-severity)))
                                    (car attributes)
                                    (rule:diagnostic-severity diagnostic))
@@ -354,43 +353,8 @@ Severity ordering: error > warning > info."
           collect (multiple-value-bind (line column)
                       (source:offset-line-column text (reader:read-problem-start problem))
                     (make-instance 'violation:violation
-                                   :rule :parse-error :file file :line line :column column
+                                   :rule :parse-error :file file :line line :column (1+ column)
                                    :severity :error :message "Expression too deeply nested"))))
-
-(defun rule-output-group (name)
-  (cond
-    ((member name '("line-length" "trailing-whitespace" "no-tabs" "missing-final-newline"
-                    "consecutive-blank-lines" "closing-paren-on-own-line" "asdf-reader-conditional")
-             :test #'string=)
-     0)
-    ((member name '("bare-float-literal" "double-colon-access") :test #'string=)
-     1)
-    (t 2)))
-
-(defun order-diagnostics (diagnostics tree rules)
-  (let ((order (make-hash-table :test #'equal))
-         (stride (1+ (length rules))))
-    (loop for rule in rules
-          for rank from 0
-          for name = (rule:rule-name rule)
-          unless (gethash name order)
-            do (setf (gethash name order) (+ rank (* stride (rule-output-group name)))))
-    ;; Legacy form rules run in configuration order within each top-level form.
-    (let ((ranked
-            (loop with forms = (node:node-children tree)
-                  with form-order = 0
-                  for diagnostic in diagnostics
-                  for name = (rule:diagnostic-rule-name diagnostic)
-                  for offset = (rule:diagnostic-start diagnostic)
-                  for rank = (gethash name order (1- (* 3 stride)))
-                  when (<= (* 2 stride) rank)
-                    do (loop while (and (rest forms)
-                                        (<= (node:node-start (second forms)) offset))
-                             do (pop forms)
-                                (incf form-order stride))
-                       (incf rank form-order)
-                  collect (cons rank diagnostic))))
-      (mapcar #'cdr (stable-sort ranked #'< :key #'car)))))
 
 (defun lint-file (file config indexes)
   (multiple-value-bind (contents failure) (read-lisp-file-string file)
@@ -400,12 +364,14 @@ Severity ordering: error > warning > info."
           (multiple-value-bind (rules metadata) (file-lint-rules source-file config)
             (let ((path (uiop:native-namestring source-file))
                   (text (source:make-source contents)))
-              (multiple-value-bind (diagnostics count suppressions problems tree)
+              (multiple-value-bind (diagnostics count suppressions problems)
                   (dev-lint:lint-project-source contents path source-file rules indexes)
                 (declare (ignore count suppressions))
-                (nconc (depth-diagnostics problems file text)
-                       (mapcar (lambda (diagnostic) (convert-diagnostic diagnostic file text metadata))
-                               (order-diagnostics diagnostics tree rules))))))))))
+                (sort-violations-for-output
+                 (nconc (depth-diagnostics problems file text)
+                        (mapcar (lambda (diagnostic)
+                                  (convert-diagnostic diagnostic file text metadata))
+                                diagnostics))))))))))
 
 (defun run-lint-files (paths format config threshold)
   (let ((indexes (make-hash-table :test #'equal))
@@ -750,7 +716,7 @@ Severity ordering: error > warning > info."
 
 (defun run-command (arguments)
   (multiple-value-bind (format config-path preset debug no-color fix-mode cli-rules fail-on init-p
-                        force-p files list-p explicit-threshold)
+                        force-p files list-p)
       (parse-args arguments)
     (setf *debug-mode* (or debug *debug-mode*)
           formatter:*no-color* no-color)
@@ -763,14 +729,11 @@ Severity ordering: error > warning > info."
                              :collect-violations #'collect-init-violations))
       ((null files) (print-help) 0)
       (t
-       (let ((paths (if fix-mode (expand-fix-paths files) (expand-file-args files)))
-             (threshold (if (eq preset :all)
-                            (apply-all-preset-defaults fail-on explicit-threshold)
-                            fail-on)))
+       (let ((paths (if fix-mode (expand-fix-paths files) (expand-file-args files))))
          (let ((config (resolve-configuration config-path preset cli-rules (first paths))))
            (if fix-mode
-               (run-fix-files paths config threshold (eq fix-mode :fix-dry-run))
-               (run-lint-files paths format config threshold))))))))
+               (run-fix-files paths config fail-on (eq fix-mode :fix-dry-run))
+               (run-lint-files paths format config fail-on))))))))
 
 (defun main ()
   "Lint the command-line arguments and exit with the resulting status."

@@ -343,7 +343,7 @@ NESTING_OUTPUT=$("$CLI" --format line "$NESTING_FILE" 2>&1) || EXIT_CODE=$?
 rm -rf "$NESTING_DIR"
 if [ "$EXIT_CODE" -ne 1 ]; then
     fail "over-deep input exits $EXIT_CODE; expected 1" "$NESTING_OUTPUT"
-elif ! printf '%s\n' "$NESTING_OUTPUT" | grep -Fq "$NESTING_FILE:1:0: error: Expression too deeply nested"; then
+elif ! printf '%s\n' "$NESTING_OUTPUT" | grep -Fq "$NESTING_FILE:1:1: error: Expression too deeply nested"; then
     fail "over-deep input has no matching parse diagnostic" "$NESTING_OUTPUT"
 elif printf '%s\n' "$NESTING_OUTPUT" | grep -Eiq 'backtrace|control stack'; then
     fail "over-deep input prints stack diagnostics" "$NESTING_OUTPUT"

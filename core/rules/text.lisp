@@ -43,7 +43,7 @@
   (let ((end (length source)))
     (when (and (plusp end) (char/= #\Newline (char source (1- end))))
       (list (finding rule end "File must end with a newline"
-                     :reported-line (count #\Newline source)
+                     :reported-line (1+ (count #\Newline source))
                      :edits (list (rule:make-edit :start end :end end
                                                  :replacement (string #\Newline))))))))
 

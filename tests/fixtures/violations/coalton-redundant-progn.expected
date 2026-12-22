@@ -1,5 +1,5 @@
 # Expected violations for coalton-redundant-progn.lisp
 # Rule detects (progn single-form) inside coalton-toplevel
 
-11:4 redundant-progn warning
-15:4 redundant-progn warning
+11:5 redundant-progn warning
+15:5 redundant-progn warning
