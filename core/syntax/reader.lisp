@@ -6,11 +6,14 @@
                     (#:trivia #:mallet/core/syntax/trivia)
                     (#:reader #:eclector.reader)
                     (#:readtable #:eclector.readtable))
-  (:export #:read-source #:read-problem-start #:read-problem-kind))
+  (:export #:read-source #:read-problem-start #:read-problem-kind
+           #:read-problem-effect))
 (in-package #:mallet/core/syntax/reader)
 
 (defstruct client source (comments nil :type list))
-(defstruct read-problem start kind)
+;; AT is where the reader noticed the problem.  EFFECT is :ERROR for a file that is
+;; broken for certain, :UNREAD for code that was not checked, or NIL.
+(defstruct read-problem start kind at effect)
 (defstruct dispatch-token kind interpolation recovery-start)
 
 (defvar *depth*)
@@ -117,10 +120,17 @@
             (push node *children*))))
       (values value status))))
 
+(defun shebang-p (client start)
+  (and (zerop start)
+       (uiop:string-prefix-p "#!" (text:source-text (client-source client)))))
+
 (defmethod reader:call-reader-macro :around ((client client) stream char readtable)
   (declare (ignore char readtable))
   (handler-case (call-next-method)
     (readtable:unknown-macro-sub-character ()
+      ;; Recorded before the operand is read, which can fail.
+      (unless (shebang-p client *node-start*)
+        (record-problem *node-start* :dropped-code))
       (let ((operand-start (file-position stream))
             (*children* nil)
             (*problems* nil))
@@ -160,8 +170,8 @@
                                :comment-start start))
     (values)))
 
-(defun record-problem (start kind)
-  (push (make-read-problem :start start :kind kind) *problems*))
+(defun record-problem (start kind &optional (at start))
+  (push (make-read-problem :start start :kind kind :at at) *problems*))
 
 (defun read-feature (stream char parameter)
   (declare (ignore parameter))
@@ -437,7 +447,7 @@
     (flet ((problem (kind &optional comment-start form-ended-p)
              (when (= *form-start* (file-position stream))
                (read-char stream nil))
-             (record-problem (or comment-start *form-start*) kind)
+             (record-problem (or comment-start *form-start*) kind (file-position stream))
              (let ((source (client-source client)))
                (multiple-value-bind (end heads)
                    (if form-ended-p
@@ -456,9 +466,36 @@
                    (syntax-read-error-form-ended-p condition)))
         ;; mallet:suppress double-colon-access -- Eclector signals this private delimiter condition
         (eclector.reader::end-of-list () (problem :unmatched-close))
+        ;; Before READER-ERROR: Eclector's end-of-input errors are both.
+        (end-of-file () (problem :incomplete))
         (reader-error (condition) (problem (type-of condition)))
-        (end-of-file () (problem :end-of-file))
         (arithmetic-error () (problem :arithmetic-error))))))
+
+(defun sign-position (problems text)
+  "The first offset in TEXT showing syntax Mallet does not know, or NIL."
+  (let ((positions (loop for problem in problems
+                         unless (member (read-problem-kind problem)
+                                        '(:incomplete :unterminated-block-comment :unmatched-close
+                                          :missing-feature-operand :invalid-feature-expression
+                                          :depth-limit))
+                           collect (read-problem-at problem)))
+        (quotes (trivia:triple-quote-position text)))
+    (when quotes (push quotes positions))
+    (when positions (reduce #'min positions))))
+
+(defun classify-problems (problems text)
+  "Set the effect of each of PROBLEMS.  A form or parenthesis left open or unmatched
+after unknown syntax may only look broken, so it is code that was not read."
+  (let ((sign (sign-position problems text)))
+    (dolist (problem problems problems)
+      (setf (read-problem-effect problem)
+            (case (read-problem-kind problem)
+              (:invalid-feature-expression nil)
+              (:depth-limit :error)
+              ((:incomplete :unterminated-block-comment) (if sign :unread :error))
+              ((:unmatched-close :missing-feature-operand)
+               (if (and sign (< sign (read-problem-start problem))) :unread :error))
+              (t :unread))))))
 
 (defun read-source (text)
   (check-type text string)
@@ -480,4 +517,5 @@
             do (dolist (node (read-next stream client))
                  (push node nodes))))
     (values (node:make-tree source (nreverse nodes) (nreverse (client-comments client)))
-            (stable-sort (nreverse *problems*) #'< :key #'read-problem-start))))
+            (classify-problems (stable-sort (nreverse *problems*) #'< :key #'read-problem-start)
+                               text))))

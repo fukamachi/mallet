@@ -6,6 +6,5 @@
   "a ) string" #| extra ) #| nested ) |# |# #\) ; ignored )
   '(eval :quoted) (eval :unquoted))
  )
-;^ parse-error error
   (eval :after)
 ; ^^^^^^^^^^^^^ no-eval warning

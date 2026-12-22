@@ -173,3 +173,14 @@
                 (:severity :info))")
             nil)
         (rule:rule-error () t))))
+
+(deftest enable-inside-a-form-reaches-form-and-text-rules
+  (let* ((source (format nil "; mallet:disable unused-variables trailing-whitespace~%~
+                              (defun f (x)~%  ~
+                              ; mallet:enable unused-variables trailing-whitespace~%  ~
+                              1)~%(defun g (y)   ~%  2)~%"))
+         (rules (mapcan #'mallet/core/rules/preset:find-built-in-rules
+                        '("unused-variables" "trailing-whitespace")))
+         (names (mapcar #'rule:diagnostic-rule-name (lint:lint source "enable.lisp" rules))))
+    (ok (find "unused-variables" names :test #'string=))
+    (ok (find "trailing-whitespace" names :test #'string=))))

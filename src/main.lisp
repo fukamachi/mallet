@@ -199,7 +199,7 @@ Returns (rule-name . options-plist)."
 
 (defun parse-args (args)
   "Parse command-line ARGS into options and files.
-Returns (values format config-path preset debug no-color fix-mode cli-rules fail-on init-mode force files list-rules-mode).
+Returns (values format config-path preset debug no-color fix-mode cli-rules fail-on init-mode force files list-rules-mode verbose).
 Signals specific error conditions for invalid input."
   (let ((format :text)
         (config-path nil)
@@ -211,6 +211,7 @@ Signals specific error conditions for invalid input."
         (init-mode nil)
         (force nil)
         (list-rules-mode nil)
+        (verbose nil)
         (preset-option nil)
         (fix-option nil)
         (fix-option-key nil)
@@ -242,6 +243,8 @@ Signals specific error conditions for invalid input."
            (choose-preset arg :none))
           ((string= arg "--debug")
            (setf debug t))
+          ((string= arg "--verbose")
+           (setf verbose t))
           ((string= arg "--no-color")
            (setf no-color t))
           ((string= arg "--fix")
@@ -296,7 +299,7 @@ Signals specific error conditions for invalid input."
       (signal-rule-conflict-if-needed (getf cli-rules :enable-rules)
                                       (getf cli-rules :disable-rules))
       (values format config-path preset debug no-color fix-mode cli-rules fail-on
-              init-mode force (nreverse files) list-rules-mode))))
+              init-mode force (nreverse files) list-rules-mode verbose))))
 
 
 (defun print-help ()
@@ -325,6 +328,7 @@ Options:
   --fix               Auto-fix violations and write files
   --fix-dry-run       Show what would be fixed without writing files
   --no-color          Disable ANSI color codes in output
+  --verbose           List on stderr the code Mallet could not read and so did not check
   --debug             Enable debug mode with detailed diagnostics
   --list-rules        List all available rule names, one per line
   --help              Show this help message

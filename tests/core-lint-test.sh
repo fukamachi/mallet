@@ -140,7 +140,8 @@ run_core "$scratch/unclosed.lisp"
 expect_status 1
 expect_no_stderr
 expect_rule missing-else
-expect_summary '✗ 1 problem (1 warning)'
+expect_rule parse-error
+expect_summary '✗ 2 problems (1 error, 1 warning)'
 
 printf '(progn (f x))\n' >"$scratch/single.ct"
 run_core "$scratch/single.ct"

@@ -713,3 +713,21 @@
                                (list (mallet/core/app/violation:violation-rule violation)
                                      (mallet/core/app/violation:violation-line violation)))
                              unfixed))))))))
+
+(deftest file-fix-shared-import-line
+  (with-fix-directory (directory)
+    (let ((file (merge-pathnames "import-line/imports.lisp" directory))
+          (rules (mallet/core/rules/preset:find-built-in-rules "unused-imported-symbols")))
+      (ensure-directories-exist file)
+      (write-source (merge-pathnames "qlfile" (uiop:pathname-directory-pathname file)) "")
+      (dolist (imports '("#:aa #:cc" "#:aa #:bb #:cc"))
+        (testing imports
+          (write-source file (format nil "(defpackage #:foo~%  (:use #:cl)~%  ~
+                                          (:import-from #:bar ~A))~%(in-package #:foo)~%~
+                                          (defun f () (cc))~%"
+                                     imports))
+          (files:fix-files (list file) rules)
+          (let ((fixed (uiop:read-file-string file :external-format :utf-8)))
+            (ok (null (nth-value 1 (reader:read-source fixed))))
+            (ok (search "(:import-from #:bar #:cc))" fixed))
+            (ok (search "(in-package #:foo)" fixed))))))))

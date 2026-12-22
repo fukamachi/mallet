@@ -350,16 +350,19 @@ Severity ordering: error > warning > info."
                      :message (rule:diagnostic-message diagnostic)
                      :fix (first (rule:diagnostic-edits diagnostic))))))
 
-(defun depth-diagnostics (problems file text)
-  (loop for problem in problems
-        when (eq (reader:read-problem-kind problem) :depth-limit)
-          collect (multiple-value-bind (line column)
-                      (source:offset-line-column text (reader:read-problem-start problem))
-                    (make-instance 'violation:violation
-                                   :rule :parse-error :file file :line line :column (1+ column)
-                                   :severity :error :message "Expression too deeply nested"))))
+(defun report-unread-code (file problems text)
+  "Write to stderr each place in TEXT that the reader left unchecked."
+  (let ((source (source:make-source text)))
+    (dolist (start (remove-duplicates
+                    (loop for problem in problems
+                          when (eq :unread (reader:read-problem-effect problem))
+                            collect (reader:read-problem-start problem))))
+      (multiple-value-bind (line column) (source:offset-line-column source start)
+        (format *error-output* "~&~A:~D:~D: Mallet did not check this code~%"
+                (namestring file) line (1+ column))))))
 
 (defun lint-file (file config indexes)
+  "Return FILE's violations, its reader problems and its contents."
   (multiple-value-bind (contents failure) (read-lisp-file-string file)
     (if failure
         (list (make-file-read-error-violation file failure))
@@ -370,13 +373,14 @@ Severity ordering: error > warning > info."
               (multiple-value-bind (diagnostics count suppressions problems)
                   (dev-lint:lint-project-source contents path source-file rules indexes)
                 (declare (ignore count suppressions))
-                (sort-violations-for-output
-                 (nconc (depth-diagnostics problems file text)
-                        (mapcar (lambda (diagnostic)
-                                  (convert-diagnostic diagnostic file text metadata))
-                                diagnostics))))))))))
+                (values (sort-violations-for-output
+                         (mapcar (lambda (diagnostic)
+                                   (convert-diagnostic diagnostic file text metadata))
+                                 diagnostics))
+                        problems
+                        contents))))))))
 
-(defun run-lint-files (paths format config threshold)
+(defun run-lint-files (paths format config threshold verbose)
   (let ((indexes (make-hash-table :test #'equal))
         (counts nil)
         (first-file t))
@@ -384,9 +388,11 @@ Severity ordering: error > warning > info."
       (formatter:format-json-start))
     (dolist (file paths)
       (unless (config:file-ignored-p config file)
-        (multiple-value-setq (counts first-file)
-          (format-normal-file format file (lint-file file config indexes)
-                              counts first-file))))
+        (multiple-value-bind (violations problems text) (lint-file file config indexes)
+          (multiple-value-setq (counts first-file)
+            (format-normal-file format file violations counts first-file))
+          (when (and verbose text)
+            (report-unread-code file problems text)))))
     (print-normal-summary format counts)
     (if (should-fail-p threshold (getf counts :error) (getf counts :warning) counts)
         1
@@ -422,7 +428,7 @@ Severity ordering: error > warning > info."
           collect argument))
 
 (defstruct fix-input
-  path text failure rules writer-rules metadata diagnostics)
+  path text failure rules writer-rules metadata diagnostics problems)
 
 (defun read-fix-text (path)
   (handler-case
@@ -439,11 +445,13 @@ Severity ordering: error > warning > info."
 (defun prepare-fix-input (path config indexes)
   (multiple-value-bind (rules metadata) (file-lint-rules path config)
     (multiple-value-bind (text failure) (read-fix-text path)
-      (make-fix-input :path path :text text :failure failure
-                      :rules rules :writer-rules rules :metadata metadata
-                      :diagnostics (when text
-                                     (dev-lint:lint-project-source text (uiop:native-namestring path)
-                                                                   path rules indexes))))))
+      (multiple-value-bind (diagnostics count suppressions problems)
+          (when text
+            (dev-lint:lint-project-source text (uiop:native-namestring path) path rules indexes))
+        (declare (ignore count suppressions))
+        (make-fix-input :path path :text text :failure failure
+                        :rules rules :writer-rules rules :metadata metadata
+                        :diagnostics diagnostics :problems problems)))))
 
 (defun fix-project-root (path)
   (project:project-root path '("qlfile" ".git" ".mallet.lisp")))
@@ -632,15 +640,26 @@ Severity ordering: error > warning > info."
           (push (convert-diagnostic diagnostic path updated metadata) unfixed))))
     (values (nreverse fixed) (nreverse unfixed))))
 
+(defun unread-only-p (status detail)
+  "True when a file was left unfixed only because some of its code was not read."
+  (and (eq status :read-error)
+       (consp detail)
+       (every (lambda (problem) (eq :unread (reader:read-problem-effect problem))) detail)))
+
 (defun report-fix-result (input status remaining detail text edit-rounds)
   (let ((path (fix-input-path input))
         (metadata (fix-input-metadata input))
         (original (fix-input-text input)))
-    (when (member status '(:read-error :write-error :unstable))
+    (when (and (member status '(:read-error :write-error :unstable))
+               (not (unread-only-p status detail)))
       (format *error-output* "Error: Could not ~A ~A: ~A.~%"
               (case status (:read-error "read") (:write-error "write") (otherwise "fix"))
               (namestring path)
               (if (consp detail) "Source has reader problems" detail)))
+    (when (and (unread-only-p status detail) (some #'rule:diagnostic-edits remaining))
+      (format *error-output* "~&~A: not fixed, because Mallet could not read all of it ~
+                              (--verbose shows where).~%"
+              (namestring path)))
     (when (and (eq status :read-error) (not (consp detail)))
       (let ((violation (make-file-read-error-violation path detail)))
         (formatter:format-text-file path (list violation))
@@ -682,7 +701,7 @@ Severity ordering: error > warning > info."
     (values status diagnostics (fix-files:fix-result-detail result) text
             (fix-files:fix-result-edit-rounds result))))
 
-(defun run-fix-files (paths config threshold dry-run)
+(defun run-fix-files (paths config threshold dry-run verbose)
   (let* ((indexes (make-hash-table :test #'equal))
          (inputs (loop for path in paths
                        unless (config:file-ignored-p config path)
@@ -703,7 +722,10 @@ Severity ordering: error > warning > info."
           (multiple-value-bind (count findings)
               (report-fix-result input status diagnostics detail text edit-rounds)
             (incf fixed count)
-            (setf unfixed (nconc unfixed findings))))))
+            (setf unfixed (nconc unfixed findings))))
+        (when (and verbose (fix-input-text input))
+          (report-unread-code (fix-input-path input) (fix-input-problems input)
+                              (fix-input-text input)))))
     (print-fix-summary fixed unfixed dry-run)
     (multiple-value-bind (errors warnings any) (track-violation-severity unfixed)
       (cond
@@ -719,7 +741,7 @@ Severity ordering: error > warning > info."
 
 (defun run-command (arguments)
   (multiple-value-bind (format config-path preset debug no-color fix-mode cli-rules fail-on init-p
-                        force-p files list-p)
+                        force-p files list-p verbose)
       (parse-args arguments)
     (setf *debug-mode* (or debug *debug-mode*)
           formatter:*no-color* no-color)
@@ -735,8 +757,8 @@ Severity ordering: error > warning > info."
        (let ((paths (if fix-mode (expand-fix-paths files) (expand-file-args files))))
          (let ((config (resolve-configuration config-path preset cli-rules (first paths))))
            (if fix-mode
-               (run-fix-files paths config fail-on (eq fix-mode :fix-dry-run))
-               (run-lint-files paths format config fail-on))))))))
+               (run-fix-files paths config fail-on (eq fix-mode :fix-dry-run) verbose)
+               (run-lint-files paths format config fail-on verbose))))))))
 
 (defun main ()
   "Lint the command-line arguments and exit with the resulting status."

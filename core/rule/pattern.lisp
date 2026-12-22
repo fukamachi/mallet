@@ -110,7 +110,10 @@
 (defun normalize-text (input)
   (multiple-value-bind (tree problems) (reader:read-source input)
     (let ((forms (node:node-children tree)))
-      (unless (and (null problems) forms (null (rest forms)))
+      (unless (and (every (lambda (problem)
+                            (eq :dropped-code (reader:read-problem-kind problem)))
+                          problems)
+                   forms (null (rest forms)))
         (invalid-pattern input))
       (normalize-node (first forms) (tree-comment-ends tree)))))
 
