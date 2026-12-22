@@ -139,9 +139,9 @@ status=0
 perl -e 'alarm shift; exec @ARGV or die "exec: $!"' 30 "$new" --no-color --format line --none --enable missing-else "$work/unreadable" \
     >"$work/new.out" 2>"$work/new.err" || status=$?
 test "$status" -eq 1
-grep -F 'a-fifo.lisp:1:0: error:' "$work/new.out" | grep -F '[file-read-error]'
-grep -F 'b-invalid.lisp:1:0: error:' "$work/new.out" | grep -F '[file-read-error]'
-grep -F 'c-valid.lisp:1:0: warning:' "$work/new.out" | grep -F '[missing-else]'
+grep -F 'a-fifo.lisp:1:1: error:' "$work/new.out" | grep -F '[file-read-error]'
+grep -F 'b-invalid.lisp:1:1: error:' "$work/new.out" | grep -F '[file-read-error]'
+grep -F 'c-valid.lisp:1:1: warning:' "$work/new.out" | grep -F '[missing-else]'
 if grep -E '#P"|#<SB-|Backtrace' "$work/new.out" "$work/new.err"; then
     exit 1
 fi
@@ -304,7 +304,7 @@ for mode in --fix-dry-run --fix; do
     "$new" --no-color --none --enable trailing-whitespace "$mode" "$work/fix/source.lisp" \
         >"$work/new.out" || status=$?
     test "$status" -eq 1
-    test "$(awk '/\[FIXED\]/ {print $1}' "$work/new.out")" = '1:8'
+    test "$(awk '/\[FIXED\]/ {print $1}' "$work/new.out")" = '1:9'
     if [ "$mode" = --fix-dry-run ]; then
         cmp "$work/fix/source.lisp" "$work/original.lisp"
     fi

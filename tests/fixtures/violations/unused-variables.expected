@@ -1,6 +1,6 @@
 # Expected violations for unused-variables.lisp
 # Format: line:column rule-name severity
 
-4:14 unused-variables warning
-8:13 unused-variables warning
-13:10 unused-loop-variables info
+4:15 unused-variables warning
+8:14 unused-variables warning
+13:11 unused-loop-variables info

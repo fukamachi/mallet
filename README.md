@@ -98,15 +98,18 @@ mallet --enable line-length:max=80 --enable cyclomatic-complexity:max=10 src/
 # Disable specific rules (override config/preset)
 mallet --disable unused-variables tests/
 
-# Fail on warnings and above (the default, except --all)
+# Fail on warnings and above (the default)
 mallet --fail-on warning src/
 
-# Use every built-in rule and fail on any severity unless --fail-on is set
-mallet --all src/
+# Use every built-in rule and fail on any severity
+mallet --all --fail-on info src/
 
 # Use the strict preset (adds opinionated best-practice rules)
 mallet --strict src/
 ```
+
+Only `--fail-on` sets the exit threshold. It is `warning` without the option, whatever the
+preset, `--all` included.
 
 Choose at most one preset: two different choices among `--preset <name>`, `--all`, `--strict`
 and `--none` are an error.
@@ -121,6 +124,9 @@ command line states them. Presets the config extends give nothing.
 - `error` - Objectively wrong code
 - `warning` - Likely bugs or dangerous patterns (exit 1 by default)
 - `info` - Style preferences, metrics, and formatting suggestions
+
+**Output:** lines and columns start at 1. The violations of a file are listed in line order,
+then column order.
 
 **Exit codes:**
 - `0` - No violations at or above the `--fail-on` threshold

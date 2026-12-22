@@ -52,7 +52,7 @@ Module names must be unique. When a file and directory share a name, use `:pathn
 2. Cover the rule with a source case in `spec/rules/`, including an example that
    should produce a diagnostic and one that should stay quiet.
 3. Add a CLI fixture under `tests/fixtures/violations/` with a matching
-   `.expected` file. The format is `line:column rule-name severity`.
+   `.expected` file. The format is `line:column rule-name severity`, both counted from 1.
 
 ### CLI Option Precedence (highest to lowest)
 1. `--enable RULE:option=value`

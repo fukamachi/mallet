@@ -25,9 +25,9 @@
 
 ;;; Path utilities
 
-(defun make-relative-path (file)
-  "Convert FILE pathname to a relative path from current working directory.
-If FILE cannot be made relative, returns the namestring as-is."
+(defun relative-pathname (file)
+  "FILE as a pathname relative to the current working directory, or absolute when
+it is not under it."
   (let* ((file-path (uiop:ensure-absolute-pathname file))
          (cwd (uiop:getcwd))
          (file-dir (pathname-directory file-path))
@@ -37,14 +37,17 @@ If FILE cannot be made relative, returns the namestring as-is."
                     cwd-dir))
         ;; File is under CWD, make it relative
         (let ((relative-dir (subseq file-dir (length cwd-dir))))
-          (namestring
-           (make-pathname :directory (if relative-dir
-                                          (cons :relative relative-dir)
-                                          '(:relative))
-                          :name (pathname-name file-path)
-                          :type (pathname-type file-path))))
+          (make-pathname :directory (if relative-dir
+                                        (cons :relative relative-dir)
+                                        '(:relative))
+                         :name (pathname-name file-path)
+                         :type (pathname-type file-path)))
         ;; File is outside CWD, use absolute path
-        (namestring file-path))))
+        file-path)))
+
+(defun make-relative-path (file)
+  "The namestring of FILE relative to the current working directory."
+  (namestring (relative-pathname file)))
 
 (defun use-colors-p (stream)
   "Check if we should use colors for STREAM (only if it's a TTY and *no-color* is nil)."
@@ -199,6 +202,20 @@ Returns a plist of severity counts (:error N :warning M ...)."
   "Print JSON array closing bracket."
   (format stream "~%]~%"))
 
+(defun write-json-string (string stream)
+  "Write STRING to STREAM as a JSON string literal."
+  (write-char #\" stream)
+  (loop for char across string
+        do (case char
+             ((#\" #\\) (write-char #\\ stream) (write-char char stream))
+             (#\Newline (write-string "\\n" stream))
+             (#\Return (write-string "\\r" stream))
+             (#\Tab (write-string "\\t" stream))
+             (t (if (< (char-code char) 32)
+                    (format stream "\\u~4,'0X" (char-code char))
+                    (write-char char stream)))))
+  (write-char #\" stream))
+
 (defun format-json-file (file violations first-file-p &key (stream *standard-output*))
   "Format VIOLATIONS for a single FILE as JSON to STREAM.
 FIRST-FILE-P should be T for the first file, NIL otherwise (controls comma placement).
@@ -209,7 +226,10 @@ Returns T if this file had violations, NIL otherwise."
   (when violations
     (unless first-file-p (format stream ",~%"))
     (format stream "  {~%")
-    (format stream "    \"file\": ~S,~%" (make-relative-path file))
+    (format stream "    \"file\": ")
+    ;; The native namestring has no Lisp escapes, so it is the name of the file.
+    (write-json-string (uiop:native-namestring (relative-pathname file)) stream)
+    (format stream ",~%")
     (format stream "    \"violations\": [~%")
     (loop for v in violations
           for first-v = t then nil
@@ -223,8 +243,9 @@ Returns T if this file had violations, NIL otherwise."
                      (violation:violation-line v))
              (format stream "        \"column\": ~A,~%"
                      (violation:violation-column v))
-             (format stream "        \"message\": ~S,~%"
-                     (violation:violation-message v))
+             (format stream "        \"message\": ")
+             (write-json-string (violation:violation-message v) stream)
+             (format stream ",~%")
              (let ((cat (violation:violation-category v)))
                (if cat
                    (format stream "        \"category\": ~S~%"

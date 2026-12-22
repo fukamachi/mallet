@@ -362,6 +362,16 @@ code, otherwise the next element."
       (setf (target-used-p target) t
             (suppression-used-p entry) t))))
 
+(defun suppression-offsets (diagnostic source text-p)
+  "The offsets at which a directive can hide DIAGNOSTIC. One with a reported line is
+also hidden from the line before it."
+  (let ((line (and text-p (rule:diagnostic-reported-line diagnostic))))
+    (if line
+        (loop for candidate in (list line (1- line))
+              for offset = (source:line-offset source candidate)
+              when offset collect offset)
+        (list (rule:diagnostic-start diagnostic)))))
+
 (defun stale-rule-names (entry rules text-or-token-rules)
   (case (suppression-kind entry)
     (:comment-disable
@@ -428,16 +438,14 @@ code, otherwise the next element."
               (remove-if (lambda (diagnostic)
                            (let* ((name (rule:diagnostic-rule-name diagnostic))
                                   (text-p (find name text-rules :key #'rule:rule-name :test #'string=))
-                                  (line (when text-p (rule:diagnostic-reported-line diagnostic)))
-                                  (start (if line (source:line-offset source line)
-                                             (rule:diagnostic-start diagnostic)))
                                   (token-p (find name text-or-token-rules
                                                  :key #'rule:rule-name :test #'string=)))
-                             (and start
-                                  (or (some (lambda (entry) (suppresses-p entry name start text-p token-p))
-                                            regions)
-                                      (some (lambda (entry) (suppresses-p entry name start text-p token-p))
-                                            local)))))
+                             (some (lambda (start)
+                                     (flet ((hides-p (entry)
+                                              (suppresses-p entry name start text-p token-p)))
+                                       (or (some #'hides-p regions)
+                                           (some #'hides-p local))))
+                                   (suppression-offsets diagnostic source text-p))))
                          diagnostics))
         (when stale-rule
           (setf diagnostics (nconc (stale-diagnostics local source rules text-or-token-rules stale-rule)

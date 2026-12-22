@@ -1,5 +1,5 @@
-runtime-unintern.lisp 5:2 runtime-intern warning old runtime-intern-unintern
-runtime-unintern.lisp 9:2 runtime-intern warning old runtime-intern-unintern
+runtime-unintern.lisp 5:3 runtime-intern warning old runtime-intern-unintern
+runtime-unintern.lisp 9:3 runtime-intern warning old runtime-intern-unintern
 
 # Fix differences use the fixture filename, fix, and the difference class.
 unused-imported-symbols.lisp fix old-fixer-damages-source
@@ -60,3 +60,9 @@ unused-local-nicknames.lisp fix old-fixer-damages-source
 # layout, reports under a feature expression that is never true.
 # bare-float-literal skips Coalton code. Naming rules report a nested definition
 # at its name.
+
+# Output, unlike the old engine: columns start at 1 (the .expected files and the
+# entries here count them that way), missing-final-newline is on the last line, not
+# the line before it (line 0 for a one-line file), the violations of a file are in
+# line, then column order, JSON strings are escaped as JSON requires, and --all
+# exits by the --fail-on threshold, warning by default.

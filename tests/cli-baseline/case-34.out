@@ -1,2 +1,2 @@
 1
-<work>/asdf-file-types/example.asd:1:39: info: Reader conditional #+ found in defsystem; use :if-feature or (:feature ...) instead [asdf-reader-conditional]
+<work>/asdf-file-types/example.asd:1:40: info: Reader conditional #+ found in defsystem; use :if-feature or (:feature ...) instead [asdf-reader-conditional]

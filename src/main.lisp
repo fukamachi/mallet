@@ -3,7 +3,7 @@
   (:local-nicknames (#:config #:mallet/core/app/config)
                     (#:errors #:mallet/core/app/errors)
                     (#:rule #:mallet/core/rule/rule))
-  (:export #:parse-args #:print-help #:apply-all-preset-defaults))
+  (:export #:parse-args #:print-help))
 (in-package #:mallet/core/app/command-options)
 
 (defparameter *version*
@@ -177,12 +177,6 @@ Returns (rule-name . options-plist)."
              (member key exclusive-keys))
     (signal-mutually-exclusive-options seen-option option)))
 
-(defun apply-all-preset-defaults (fail-on fail-on-option-seen)
-  "Return FAIL-ON adjusted for --all unless --fail-on was explicit."
-  (if fail-on-option-seen
-      fail-on
-      :info))
-
 (defun signal-fix-format-conflict-if-needed (fix-option format)
   "Signal when FIX-OPTION is combined with a non-text output FORMAT."
   (when (and fix-option (not (eq format :text)))
@@ -195,7 +189,7 @@ Returns (rule-name . options-plist)."
 
 (defun parse-args (args)
   "Parse command-line ARGS into options and files.
-Returns (values format config-path preset debug no-color fix-mode cli-rules fail-on init-mode force files list-rules-mode fail-on-option-seen).
+Returns (values format config-path preset debug no-color fix-mode cli-rules fail-on init-mode force files list-rules-mode).
 Signals specific error conditions for invalid input."
   (let ((format :text)
         (config-path nil)
@@ -208,7 +202,6 @@ Signals specific error conditions for invalid input."
         (force nil)
         (list-rules-mode nil)
         (preset-option nil)
-        (fail-on-option-seen nil)
         (fix-option nil)
         (fix-option-key nil)
         (enable-rules '())
@@ -255,8 +248,7 @@ Signals specific error conditions for invalid input."
            (setf fix-mode :fix-dry-run))
           ((string= arg "--fail-on")
            (multiple-value-setq (fail-on args)
-             (handle-fail-on-option args))
-           (setf fail-on-option-seen t))
+             (handle-fail-on-option args)))
           ((string= arg "--strict")
            (choose-preset arg :strict))
           ((string= arg "--init")
@@ -292,7 +284,7 @@ Signals specific error conditions for invalid input."
                            :disable-rules (nreverse disable-rules))))
       (signal-fix-format-conflict-if-needed fix-option format)
       (values format config-path preset debug no-color fix-mode cli-rules fail-on
-              init-mode force (nreverse files) list-rules-mode fail-on-option-seen))))
+              init-mode force (nreverse files) list-rules-mode))))
 
 
 (defun print-help ()
@@ -306,7 +298,7 @@ Options:
   --format <format>   Output format (text, line, or json; default: text)
   --config <path>     Path to config file (default: auto-discover .mallet.lisp)
   --preset <name>     Use preset: built-in (default, strict, all, none) or user-defined from .mallet.lisp
-  --all, -a           Alias for --preset all; fails on info unless --fail-on is set
+  --all, -a           Alias for --preset all
   --none              Alias for --preset none: run only the rules --enable names
                       Only one of --preset, --all, --strict and --none may be chosen
 
@@ -315,6 +307,7 @@ Options:
   --disable <rule>    Disable specific rule (e.g., --disable trailing-whitespace)
 
   --fail-on <level>   Exit 1 if any violation meets or exceeds level (error, warning, info; default: warning)
+                      Only --fail-on sets this threshold; no preset changes it
   --strict            Alias for --preset strict
 
   --fix               Auto-fix violations and write files

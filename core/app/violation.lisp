@@ -25,7 +25,7 @@
     :initarg :column
     :reader violation-column
     :type (integer 0)
-    :documentation "Column number (0-based)")
+    :documentation "Column number (1-based)")
    (end-line
     :initarg :end-line
     :initform nil

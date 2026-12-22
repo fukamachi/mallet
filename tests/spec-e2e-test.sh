@@ -81,7 +81,7 @@ sbcl --noinform --no-sysinit --no-userinit --non-interactive --load .qlot/setup.
                     (assert (eq :trailing-whitespace (mallet:violation-rule violation)))
                     (assert (equal file (mallet:violation-file violation)))
                     (assert (= 1 (mallet:violation-line violation)))
-                    (assert (typep (mallet:violation-column violation) (quote (integer 0))))
+                    (assert (= 9 (mallet:violation-column violation)))
                     (assert (mallet:violation-severity violation))
                     (assert (mallet:violation-category violation))
                     (assert (plusp (length (mallet:violation-message violation))))

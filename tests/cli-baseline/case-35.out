@@ -1,4 +1,4 @@
 1
-<work>/metric-options/source.lisp:1:0: info: Function 'measured' has comment ratio of 0.33 (max: 0.00, 1 comment lines out of 3 non-blank lines) [comment-ratio]
-<work>/metric-options/source.lisp:1:0: info: Function 'measured' has cyclomatic complexity of 1 (max: 0) [cyclomatic-complexity]
-<work>/metric-options/source.lisp:1:0: info: Function 'measured' is 2 lines (max: 0) [function-length]
+<work>/metric-options/source.lisp:1:1: info: Function 'measured' has comment ratio of 0.33 (max: 0.00, 1 comment lines out of 3 non-blank lines) [comment-ratio]
+<work>/metric-options/source.lisp:1:1: info: Function 'measured' has cyclomatic complexity of 1 (max: 0) [cyclomatic-complexity]
+<work>/metric-options/source.lisp:1:1: info: Function 'measured' is 2 lines (max: 0) [function-length]

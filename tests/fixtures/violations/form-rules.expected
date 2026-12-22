@@ -1,12 +1,12 @@
 # Expected violations for form-rules.lisp
 # Format: line:column rule-name severity
 
-11:2 missing-else warning
-18:2 progn-in-conditional info
-28:2 progn-in-conditional info
-35:2 progn-in-conditional info
-44:2 missing-otherwise warning
-51:2 missing-otherwise warning
-57:2 missing-otherwise warning
-66:2 wrong-otherwise error
-73:2 wrong-otherwise error
+11:3 missing-else warning
+18:3 progn-in-conditional info
+28:3 progn-in-conditional info
+35:3 progn-in-conditional info
+44:3 missing-otherwise warning
+51:3 missing-otherwise warning
+57:3 missing-otherwise warning
+66:3 wrong-otherwise error
+73:3 wrong-otherwise error

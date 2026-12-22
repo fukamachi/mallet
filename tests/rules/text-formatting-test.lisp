@@ -77,8 +77,8 @@
            (violations (check-text rule text #p"test.lisp")))
       (ok (= 1 (length violations)))
       (ok (= 2 (violation:violation-line (first violations))))
-      ;; Tab is at position 0 (start of line)
-      (ok (= 0 (violation:violation-column (first violations))))
+      ;; Tab is at column 1 (start of line)
+      (ok (= 1 (violation:violation-column (first violations))))
       (ok (search "tab character"
                   (violation:violation-message (first violations))
                   :test #'char-equal))))
@@ -89,8 +89,8 @@
            (violations (check-text rule text #p"test.lisp")))
       (ok (= 1 (length violations)))
       (ok (= 1 (violation:violation-line (first violations))))
-      ;; Tab is at position 10 (after "(defun foo")
-      (ok (= 10 (violation:violation-column (first violations))))))
+      ;; Tab is at column 11 (after "(defun foo")
+      (ok (= 11 (violation:violation-column (first violations))))))
 
   (testing "Invalid: multiple tabs"
     (let* ((text (format nil "(defun foo ()~%~C(+ 1 2)~%~C(+ 3 4))" #\Tab #\Tab))
