@@ -27,6 +27,13 @@
 (defun tree-size (tree)
   (1+ (reduce #'+ (node:node-children tree) :key #'tree-size)))
 
+(deftest unmatched-close-diagnostic
+  (let* ((source (format nil "(list 1)~%  )~%(list 2)"))
+         (diagnostics (lint:lint source "extra-close.lisp" nil)))
+    (ok (equal (mapcar #'rule:diagnostic-rule-name diagnostics) '("parse-error")))
+    (ok (equal (mapcar #'rule:diagnostic-severity diagnostics) '(:error)))
+    (ok (equal (mapcar #'rule:diagnostic-start diagnostics) '(11)))))
+
 (defun check-engine-source (source path rules &key check-marks)
   (let* ((tree (reader:read-source source))
          (resolver (resolve:make-resolver tree (if (uiop:string-suffix-p path ".asd")

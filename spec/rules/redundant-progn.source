@@ -15,3 +15,8 @@
 ; ^^^^^^^^^^^^^^^^^^^^^^ missing-otherwise warning: 'case' should have 'otherwise' clause
 '(progn a)
 (foo:progn a)
+(coalton-toplevel
+  (cl:define-function f (x)
+    (cl:case x
+      (progn 1)
+      (cl:otherwise 2))))

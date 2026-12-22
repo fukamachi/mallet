@@ -3,30 +3,54 @@
   (:local-nicknames (#:node #:mallet/core/syntax/node)
                     (#:trivia #:mallet/core/syntax/trivia)
                     (#:packages #:mallet/core/analysis/package-table)
-                    (#:project #:mallet/core/analysis/project))
+                    (#:project #:mallet/core/analysis/project)
+                    (#:resolve #:mallet/core/analysis/symbol-resolve))
   (:export #:walk-nodes #:name-used-p #:nickname-used-p))
 (in-package #:mallet/core/analysis/symbol-use)
 
 (defstruct table
+  resolver
+  package
   (names (make-hash-table :test #'equalp))
-  (nicknames (make-hash-table :test #'equalp))
-  (symbol-nicknames (make-hash-table :test #'equalp))
+  (nicknames (make-hash-table :test #'equal))
+  (symbol-nicknames (make-hash-table :test #'equal))
   (raw-names (make-hash-table :test #'equalp))
-  (raw-nicknames (make-hash-table :test #'equalp)))
+  (raw-nicknames (make-hash-table :test #'equal)))
 
 (defun name-used-p (table name start raw-name)
   (or (<= start (gethash name (table-names table) -1))
       (<= start (gethash raw-name (table-raw-names table) -1))))
 
-(defun nickname-used-p (table nickname start raw-name &optional symbol-designator-p)
-  (or (<= start (gethash nickname (if symbol-designator-p
-                                     (table-symbol-nicknames table)
-                                     (table-nicknames table))
-                        -1))
-      (<= start (gethash raw-name (table-raw-nicknames table) -1))))
+(defun package-at (table start)
+  (let ((resolver (table-resolver table)))
+    (when resolver
+      (let ((name (resolve:current-package resolver start)))
+        (when name (resolve:source-package-name resolver name))))))
+
+(defun nickname-key (name package)
+  (cons package (when name (string-upcase name))))
+
+(defun nickname-position (positions name package)
+  (max (gethash (nickname-key name package) positions -1)
+       (gethash (nickname-key name nil) positions -1)))
+
+(defun nickname-used-p (table entry nickname raw-name symbol-designator-p)
+  (let* ((designator (packages:package-entry-designator entry))
+         (package (case (and designator (node:node-kind designator))
+                    (:symbol (node:node-name designator))
+                    (:string (node:node-value designator))))
+         (start (packages:package-entry-code-start entry)))
+    (or (<= start (nickname-position (if symbol-designator-p
+                                        (table-symbol-nicknames table)
+                                        (table-nicknames table))
+                                     nickname package))
+        (<= start (nickname-position (table-raw-nicknames table) raw-name package)))))
 
 (defun record-position (positions name start)
   (setf (gethash name positions) (max start (gethash name positions -1))))
+
+(defun record-nickname-position (table positions name start)
+  (record-position positions (nickname-key name (table-package table)) start))
 
 (defun record-nickname-use (table node prefix start)
   (let* ((marker (node:node-marker node))
@@ -36,9 +60,9 @@
                      (otherwise prefix)))
          (colon (when spelling (position #\: spelling))))
     (when prefix
-      (record-position (table-nicknames table) prefix start))
+      (record-nickname-position table (table-nicknames table) prefix start))
     (when (or prefix colon)
-      (record-position (table-symbol-nicknames table) (subseq spelling 0 colon) start))))
+      (record-nickname-position table (table-symbol-nicknames table) (subseq spelling 0 colon) start))))
 
 (defun record-use (table node)
   (when (eq :symbol (node:node-kind node))
@@ -106,8 +130,8 @@
     (when colon
       (record-position (table-raw-names table) (trivia:preserved-token-name text start end) offset))
     (when (and colon (< start colon))
-      (record-position (table-raw-nicknames table)
-                       (trivia:preserved-token-name text start colon) offset))))
+      (record-nickname-position table (table-raw-nicknames table)
+                                (trivia:preserved-token-name text start colon) offset))))
 
 (defun record-raw-uses (table node text)
   (loop with limit = (length text)
@@ -179,8 +203,8 @@
                (map-interpolated-nodes #'scan node)))
       (scan form))))
 
-(defun walk-nodes (tree visit &key collect-symbol-uses visit-interpolation)
-  (let ((table (when collect-symbol-uses (make-table))))
+(defun walk-nodes (tree visit &key collect-symbol-uses visit-interpolation resolver)
+  (let ((table (when collect-symbol-uses (make-table :resolver resolver))))
     (labels ((record-recovered-uses (node)
                (when table
                  (let ((raw (node:node-recovery-text node)))
@@ -196,8 +220,12 @@
                (when (or table visit-interpolation)
                  (map-interpolated-nodes #'walk-interpolated node))
                (mapc #'walk (node:node-children node))))
-      (walk tree))
+      (funcall visit tree)
+      (dolist (form (node:node-children tree))
+        (when table (setf (table-package table) (package-at table (node:node-start form))))
+        (walk form)))
     (when table
       (dolist (form (node:node-children tree))
+        (setf (table-package table) (package-at table (node:node-start form)))
         (collect-form-uses table form)))
     table))

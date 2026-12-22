@@ -1,11 +1,15 @@
 (defpackage #:mallet/tests/init
   (:use #:cl #:rove)
   (:local-nicknames
-   (#:violation #:mallet/violation)
-   (#:init #:mallet/init)))
+   (#:violation #:mallet/core/app/violation)
+   (#:init #:mallet/core/app/init)))
 (in-package #:mallet/tests/init)
 
 ;;; Helpers
+
+(defun run-init (file-args files &rest options)
+  (apply #'init:run-init file-args files
+         :collect-violations #'mallet/core/app/cli::collect-init-violations options))
 
 (defun make-test-dir ()
   (uiop:symbol-call :mallet/tests/docstring-test-utils :make-temp-dir "init"))
@@ -171,7 +175,7 @@
 (defun foo () t)
 ")
              (let ((files (expand-dir dir)))
-               (init:run-init (list (namestring dir)) files
+               (run-init (list (namestring dir)) files
                               :preset :default :force nil))
              (ok (probe-file config-path) ".mallet.lisp was created")
              (let ((content (uiop:read-file-string config-path)))
@@ -192,7 +196,7 @@
 (in-package #:test)
 (defun foo () t)")  ; intentionally no trailing newline
              (let ((files (expand-dir dir)))
-               (init:run-init (list (namestring dir)) files
+               (run-init (list (namestring dir)) files
                               :preset :default :force nil))
              (ok (probe-file config-path) ".mallet.lisp was created")
              (let ((content (uiop:read-file-string config-path)))
@@ -215,7 +219,7 @@
   (ignore-errors (do-something)))
 ")
              (let ((files (expand-dir dir)))
-               (init:run-init (list (namestring dir)) files
+               (run-init (list (namestring dir)) files
                               :preset :default :force nil))
              (ok (probe-file config-path) ".mallet.lisp was created")
              (let ((content (uiop:read-file-string config-path)))
@@ -241,7 +245,7 @@
   t)
 ")
              (let ((files (expand-dir dir)))
-               (init:run-init (list (namestring dir)) files
+               (run-init (list (namestring dir)) files
                               :preset :default :force nil))
              (ok (probe-file config-path) ".mallet.lisp was created")
              (let ((content (uiop:read-file-string config-path)))
@@ -268,13 +272,13 @@
              (write-lisp-file dir "code.lisp" code)
              (let ((files (expand-dir dir)))
                ;; Run with :default — :redundant-progn is NOT in :default, should not appear
-               (init:run-init (list (namestring dir)) files
+               (run-init (list (namestring dir)) files
                               :preset :default :force nil)
                (let ((content (uiop:read-file-string config-strict)))
                  (ok (not (search "(:disable :redundant-progn)" content))
                      ":redundant-progn must NOT appear when using :default preset"))
                ;; Now re-run with :strict — :redundant-progn IS in :strict, must appear
-               (init:run-init (list (namestring dir)) files
+               (run-init (list (namestring dir)) files
                               :preset :strict :force t)
                (let ((content (uiop:read-file-string config-strict)))
                  (ok (search "(:extends :strict)" content) "Has extends :strict")
@@ -290,7 +294,7 @@
            (let ((f (write-lisp-file dir "test.lisp" "(defun foo () t)")))
              (with-open-file (out config-path :direction :output :if-exists :supersede)
                (write-string "(:mallet-config (:extends :default))" out))
-             (ok (signals (init:run-init (list (namestring dir)) (list f)
+             (ok (signals (run-init (list (namestring dir)) (list f)
                                :preset :default :force nil)
                      'error)
                  "Signals error when config already exists"))
@@ -307,7 +311,7 @@
 ")))
              (with-open-file (out config-path :direction :output :if-exists :supersede)
                (write-string "old content" out))
-             (init:run-init (list (namestring dir)) (list f)
+             (run-init (list (namestring dir)) (list f)
                             :preset :default :force t)
              (let ((content (uiop:read-file-string config-path)))
                (ok (search "(:extends :default)" content)

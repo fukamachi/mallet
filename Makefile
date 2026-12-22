@@ -42,13 +42,13 @@ test-unit:
 test-cli:
 	@echo ""
 	@echo "Running CLI integration tests..."
-	@sh tests/run-cli-tests.sh
+	@sh tests/in-fresh-project-tmpdir.sh sh tests/run-cli-tests.sh
 
 test-spec:
-	@sh tests/spec-test.sh
+	@sh tests/in-fresh-project-tmpdir.sh sh tests/spec-test.sh
 
 test-spec-e2e:
-	@sh tests/spec-e2e-test.sh
+	@sh tests/in-fresh-project-tmpdir.sh sh tests/spec-e2e-test.sh
 
 bundle:
 	@qlot bundle --exclude mallet/tests

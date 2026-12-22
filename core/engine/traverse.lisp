@@ -32,6 +32,7 @@
                                     :visit-interpolation
                                     (lambda (node)
                                       (check-node node (index:interpolation-candidates index node)))
+                                    :resolver resolver
                                     :collect-symbol-uses deferred)))
         (mapc #'check-node (node:tree-comments tree))
         (dolist (candidate deferred)

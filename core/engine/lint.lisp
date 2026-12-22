@@ -9,6 +9,14 @@
   (:export #:lint))
 (in-package #:mallet/core/engine/lint)
 
+(defun unmatched-close-diagnostics (problems)
+  (loop for problem in problems
+        when (eq :unmatched-close (reader:read-problem-kind problem))
+          collect (let ((start (reader:read-problem-start problem)))
+                    (rule:make-diagnostic :rule-name "parse-error" :severity :error
+                                          :message "Unmatched closing parenthesis"
+                                          :start start :end (1+ start)))))
+
 (defun lint (source path rules &key project-index)
   "Return sorted diagnostics for SOURCE, the number of non-comment nodes visited,
 the suppression records collected during linting, reader problems, and the source tree.
@@ -30,5 +38,6 @@ PROJECT-INDEX supplies the cross-file facts available to opted-in rules."
                  (when project-index (list project-index)))
         (multiple-value-bind (filtered suppressions)
             (suppression:apply-suppressions tree analysis diagnostics enabled)
-          (values (stable-sort filtered #'rule:diagnostic-before-p)
+          (values (stable-sort (nconc (unmatched-close-diagnostics problems) filtered)
+                               #'rule:diagnostic-before-p)
                   count suppressions problems tree))))))

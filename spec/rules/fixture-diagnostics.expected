@@ -1,0 +1,179 @@
+(
+
+("function-length" "tests/fixtures/violations/function-length.lisp" NIL
+ (("9:0 function-length info"
+   . "Function 'very-long-function' is 59 lines (max: 50)"))
+ NIL)
+
+("function-length" "tests/fixtures/violations/function-length-coalton.lisp" NIL
+ (("14:2 function-length info"
+   . "Function 'VERY-LONG-FN' is 53 lines (max: 50)"))
+ NIL)
+
+("cyclomatic-complexity" "tests/fixtures/violations/cyclomatic-complexity.lisp"
+ NIL
+ (("42:0 cyclomatic-complexity info"
+   . "Function 'high-complexity-19' has cyclomatic complexity of 19 (max: 15)")
+  ("65:0 cyclomatic-complexity info"
+   . "Function 'very-high-complexity' has cyclomatic complexity of 21 (max: 15)"))
+ NIL)
+
+("cyclomatic-complexity"
+ "tests/fixtures/violations/coalton-cyclomatic-complexity.lisp" NIL
+ (("35:2 cyclomatic-complexity info"
+   . "Function 'HANDLE-COMMAND' has cyclomatic complexity of 16 (max: 15)"))
+ NIL)
+
+("comment-ratio" "tests/fixtures/violations/comment-ratio.lisp" NIL
+ (("13:0 comment-ratio info"
+   . "Function 'over-commented' has comment ratio of 0.67 (max: 0.50, 6 comment lines out of 9 non-blank lines)"))
+ NIL)
+
+("function-length" "spec/rules/metrics/options.source" (:MAX 3)
+ (("1:0 function-length info"
+   . "Function 'length-boundary' is 5 lines (max: 3)")
+  ("12:0 function-length info"
+   . "Function 'complexity-variant' is 5 lines (max: 3)")
+  ("30:2 function-length info" . "Function 'COMMENTED' is 5 lines (max: 3)")
+  ("44:2 function-length info" . "Function 'OUTER' is 4 lines (max: 3)"))
+ NIL)
+
+("function-length" "spec/rules/metrics/options.source" (:MAX 4)
+ (("1:0 function-length info"
+   . "Function 'length-boundary' is 5 lines (max: 4)")
+  ("12:0 function-length info"
+   . "Function 'complexity-variant' is 5 lines (max: 4)")
+  ("30:2 function-length info" . "Function 'COMMENTED' is 5 lines (max: 4)"))
+ NIL)
+
+("cyclomatic-complexity" "spec/rules/metrics/options.source" (:MAX 1)
+ (("12:0 cyclomatic-complexity info"
+   . "Function 'complexity-variant' has cyclomatic complexity of 2 (max: 1)")
+  ("30:2 cyclomatic-complexity info"
+   . "Function 'COMMENTED' has cyclomatic complexity of 2 (max: 1)")
+  ("45:4 cyclomatic-complexity info"
+   . "Function 'INNER' has cyclomatic complexity of 2 (max: 1)")
+  ("44:2 cyclomatic-complexity info"
+   . "Function 'OUTER' has cyclomatic complexity of 2 (max: 1)"))
+ NIL)
+
+("cyclomatic-complexity" "spec/rules/metrics/options.source"
+ (:MAX 1 :VARIANT :STANDARD)
+ (("12:0 cyclomatic-complexity info"
+   . "Function 'complexity-variant' has cyclomatic complexity of 3 (max: 1)")
+  ("30:2 cyclomatic-complexity info"
+   . "Function 'COMMENTED' has cyclomatic complexity of 3 (max: 1)")
+  ("45:4 cyclomatic-complexity info"
+   . "Function 'INNER' has cyclomatic complexity of 2 (max: 1)")
+  ("44:2 cyclomatic-complexity info"
+   . "Function 'OUTER' has cyclomatic complexity of 2 (max: 1)"))
+ NIL)
+
+("comment-ratio" "spec/rules/metrics/options.source" NIL
+ (("30:2 comment-ratio info"
+   . "Function 'COMMENTED' has comment ratio of 0.55 (max: 0.50, 6 comment lines out of 11 non-blank lines)"))
+ NIL)
+
+("comment-ratio" "spec/rules/metrics/options.source" (:MAX 0.2d0)
+ (("30:2 comment-ratio info"
+   . "Function 'COMMENTED' has comment ratio of 0.55 (max: 0.20, 6 comment lines out of 11 non-blank lines)"))
+ NIL)
+
+("comment-ratio" "spec/rules/metrics/options.source" (:MAX 0.3d0 :MIN-LINES 4)
+ (("24:0 comment-ratio info"
+   . "Function 'short-ratio' has comment ratio of 0.50 (max: 0.30, 2 comment lines out of 4 non-blank lines)")
+  ("30:2 comment-ratio info"
+   . "Function 'COMMENTED' has comment ratio of 0.55 (max: 0.30, 6 comment lines out of 11 non-blank lines)"))
+ NIL)
+
+("comment-ratio" "spec/rules/metrics/options.source"
+ (:MAX 0.3d0 :INCLUDE-DOCSTRINGS T)
+ (("18:0 comment-ratio info"
+   . "Function 'ratio-docstring' has comment ratio of 0.40 (max: 0.30, 2 comment lines out of 5 non-blank lines)")
+  ("30:2 comment-ratio info"
+   . "Function 'COMMENTED' has comment ratio of 0.55 (max: 0.30, 6 comment lines out of 11 non-blank lines)"))
+ NIL)
+
+("comment-ratio" "spec/rules/metrics/options.source" (:MAX 0.3d0)
+ (("30:2 comment-ratio info"
+   . "Function 'COMMENTED' has comment ratio of 0.55 (max: 0.30, 6 comment lines out of 11 non-blank lines)"))
+ NIL)
+
+("function-length" "spec/rules/metrics/local-function-position.source" (:MAX 2)
+ (("4:9 function-length info" . "Function 'other-option' is 4 lines (max: 2)")
+  ("2:9 function-length info"
+   . "Function 'process-option' is 6 lines (max: 2)")
+  ("1:0 function-length info" . "Function 'with-options' is 7 lines (max: 2)")
+  ("10:11 function-length info" . "Function 'run-case' is 4 lines (max: 2)"))
+ NIL)
+
+("function-length" "spec/rules/metrics/reader-conditional.source" NIL
+ (("2:0 function-length info"
+   . "Function 'active-helper' is 51 lines (max: 50)"))
+ NIL)
+
+("comment-ratio" "spec/rules/metrics/reader-conditional.source" NIL
+ (("55:0 comment-ratio info"
+   . "Function 'active-commented-helper' has comment ratio of 0.67 (max: 0.50, 6 comment lines out of 9 non-blank lines)"))
+ NIL)
+
+("comment-ratio" "spec/rules/metrics/flat-block-comment.source" NIL
+ (("1:0 comment-ratio info"
+   . "Function 'flat-block' has comment ratio of 0.75 (max: 0.50, 6 comment lines out of 8 non-blank lines)"))
+ NIL)
+
+("comment-ratio" "spec/rules/metrics/flat-block-comment.source" NIL NIL T)
+
+("function-length" "spec/rules/metrics/flat-block-comment.source" (:MAX 3)
+ (("1:0 function-length info" . "Function 'flat-block' is 8 lines (max: 3)")) T)
+
+("double-colon-access" "tests/fixtures/violations/double-colon-access.lisp" NIL
+ (("5:3 double-colon-access warning"
+   . "Avoid internal symbol access via '::': some-package::internal-function")
+  ("8:12 double-colon-access warning"
+   . "Avoid internal symbol access via '::': other-pkg::private-value")
+  ("13:3 double-colon-access warning"
+   . "Avoid internal symbol access via '::': third-lib::internal-helper"))
+ NIL)
+
+("bare-float-literal" "tests/fixtures/violations/bare-float-literal.lisp" NIL
+ (("4:31 bare-float-literal info"
+   . "Use explicit float precision (e.g., 1.0f0 or 1.0d0)")
+  ("5:31 bare-float-literal info"
+   . "Use explicit float precision (e.g., 1.0f0 or 1.0d0)")
+  ("6:31 bare-float-literal info"
+   . "Use explicit float precision (e.g., 1.0f0 or 1.0d0)")
+  ("9:27 bare-float-literal info"
+   . "Use explicit float precision (e.g., 1.0f0 or 1.0d0)")
+  ("10:27 bare-float-literal info"
+   . "Use explicit float precision (e.g., 1.0f0 or 1.0d0)")
+  ("11:27 bare-float-literal info"
+   . "Use explicit float precision (e.g., 1.0f0 or 1.0d0)")
+  ("26:11 bare-float-literal info"
+   . "Use explicit float precision (e.g., 1.0f0 or 1.0d0)")
+  ("27:11 bare-float-literal info"
+   . "Use explicit float precision (e.g., 1.0f0 or 1.0d0)")
+  ("29:13 bare-float-literal info"
+   . "Use explicit float precision (e.g., 1.0f0 or 1.0d0)"))
+ NIL)
+
+("asdf-redundant-package-prefix"
+ "tests/fixtures/violations/asdf-redundant-package-prefix.asd" NIL
+ (("5:1 asdf-redundant-package-prefix info"
+   . "Redundant package prefix asdf: is unnecessary in .asd files")
+  ("11:16 asdf-redundant-package-prefix info"
+   . "Redundant package prefix cl: is unnecessary in .asd files")
+  ("16:16 asdf-redundant-package-prefix info"
+   . "Redundant package prefix uiop: is unnecessary in .asd files"))
+ NIL)
+
+("closing-paren-on-own-line"
+ "tests/fixtures/violations/closing-paren-on-own-line.lisp" NIL
+ (("7:4 closing-paren-on-own-line warning"
+   . "Closing parenthesis on its own line; move to end of previous expression")
+  ("8:2 closing-paren-on-own-line warning"
+   . "Closing parenthesis on its own line; move to end of previous expression")
+  ("13:8 closing-paren-on-own-line warning"
+   . "Closing parenthesis on its own line; move to end of previous expression"))
+ NIL)
+)

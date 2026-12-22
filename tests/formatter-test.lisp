@@ -1,8 +1,8 @@
 (defpackage #:mallet/tests/formatter
   (:use #:cl #:rove)
   (:local-nicknames
-   (#:formatter #:mallet/formatter)
-   (#:violation #:mallet/violation)))
+   (#:formatter #:mallet/core/app/formatter)
+   (#:violation #:mallet/core/app/violation)))
 (in-package #:mallet/tests/formatter)
 
 (deftest format-line-file-test

@@ -4,3 +4,16 @@ runtime-unintern.lisp 9:2 runtime-intern warning old runtime-intern-unintern
 # Fix differences use the fixture filename, fix, and the difference class.
 unused-imported-symbols.lisp fix old-fixer-damages-source
 unused-local-nicknames.lisp fix old-fixer-damages-source
+
+# Approved differences from the retired unit suite.
+# no-eval-test.lisp: bare EVAL in a FUNCALL argument is a variable, not a
+# function reference (eval-variable-designator).
+# closing-paren-on-own-line-test.lisp: a stray close parenthesis is a parse
+# error rather than a closing-paren-on-own-line diagnostic.
+# runtime-intern-test.lisp: the core reports an unqualified CL:INTERN call
+# (unqualified-intern) and reports CL:UNINTERN only through runtime-unintern.
+# unused-local-nicknames-test.lisp: the fixer preserves the trailing comment
+# after removing a nickname (old-fixer-damages-source).
+# Across files, --fix skips removing an unused nickname when another package
+# uses the same nickname for a different target. Follow-up: use the owning
+# package when checking whether a cross-file reference blocks removal.

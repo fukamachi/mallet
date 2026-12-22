@@ -13,6 +13,9 @@ The **Default** column below reflects `:default` preset membership. Rules marked
 
 **Suppressing violations**: Any rule can be suppressed using `#+mallet (declaim (mallet:suppress-next :rule-name))`. See the README for details.
 
+Built-in rule definitions and preset membership live in `core/rules/`. Rule
+specifications in `spec/rules/` exercise the reader and engine that the CLI uses.
+
 ## Rule List
 
 ### [Correctness](#correctness) — Objectively wrong code
@@ -910,7 +913,7 @@ Files must end with a newline.
 
 ### `:closing-paren-on-own-line`
 
-Closing parentheses should follow the last expression on the same line, not appear alone on their own line. This is the idiomatic Common Lisp style, unlike Algol-family languages.
+In balanced forms, closing parentheses should follow the last expression on the same line. An unmatched closing parenthesis is reported as a parse error.
 
 ```lisp
 ;; Bad
