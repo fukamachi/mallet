@@ -55,9 +55,11 @@ Module names must be unique. When a file and directory share a name, use `:pathn
    `.expected` file. The format is `line:column rule-name severity`, both counted from 1.
 
 ### CLI Option Precedence (highest to lowest)
-1. `--enable RULE:option=value`
-2. `--disable RULE`
-3. `--preset` / `--all` / `--none` (CLI)
+1. `--enable RULE:option=value` / `--disable RULE` (both for one rule is an error)
+2. `--preset` / `--all` / `--none` (CLI)
+3. Config file `:for-paths`
 4. Config file `:enable` / `:disable`
 5. Config file `:extends`
 6. Default preset
+
+A rule enabled again keeps the options and severity it had unless the later level states them.

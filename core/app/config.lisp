@@ -116,27 +116,50 @@
         unless variants do (unknown-rule (fourth spec))
         append (mapcar (lambda (rule) (configure-rule rule options)) variants)))
 
-(defun select-rules (rules disabled severities explicit-names)
-  (loop for rule in rules
-        for name = (rule:rule-name rule)
-        for category = (assoc (rule:rule-category rule) severities)
-        unless (member name disabled :test #'equal)
-          collect (if (and category (not (member name explicit-names :test #'equal)))
-                      (rule:with-rule-severity rule (cdr category))
-                      rule)))
+(defun category-severity (rule severities)
+  "RULE with the severity SEVERITIES gives its category, if any."
+  (let ((category (assoc (rule:rule-category rule) severities)))
+    (if category
+        (rule:with-rule-severity rule (cdr category))
+        rule)))
+
+(defun apply-severities (rules severities explicit-names)
+  "Apply the :set-severity SEVERITIES of a level to RULES, except to EXPLICIT-NAMES."
+  (mapcar (lambda (rule)
+            (if (member (rule:rule-name rule) explicit-names :test #'equal)
+                rule
+                (category-severity rule severities)))
+          rules))
 
 (defun explicit-severity-names (specs)
   (loop for spec in specs
         when (getf (third spec) :severity) collect (first spec)))
 
-(defun overlay-rules (base-rules base-disabled specs disabled &key append-explicit)
-  (let* ((names (mapcar #'first specs))
-         (explicit (instantiate-rules specs))
-         (inherited (remove-if (lambda (rule) (member (rule:rule-name rule) names :test #'equal))
-                               base-rules)))
-    (values (if append-explicit
-                (append inherited explicit)
-                (append explicit inherited))
+(defun rules-named (name rules)
+  (remove-if-not (lambda (rule) (equal name (rule:rule-name rule))) rules))
+
+(defun enabled-rules (spec previous severities)
+  "The rules that SPEC enables over PREVIOUS, the rules of its name from earlier levels.
+A previous rule keeps each option and the severity that SPEC does not state.
+SEVERITIES applies to a rule that no earlier level configured."
+  (cond
+    (previous (mapcar (lambda (rule) (configure-rule rule (third spec))) previous))
+    ((getf (third spec) :severity) (instantiate-rules (list spec)))
+    (t (mapcar (lambda (rule) (category-severity rule severities))
+               (instantiate-rules (list spec))))))
+
+(defun overlay-rules (base-rules base-disabled specs disabled &optional severities)
+  "Apply the enables SPECS and disables DISABLED of one level over earlier levels.
+A disabled rule stays among the rules, so that a later level keeps its settings."
+  (let ((names (mapcar #'first specs))
+        (explicit (loop for spec in specs
+                        for previous = (rules-named (first spec) base-rules)
+                        for rules = (enabled-rules spec previous severities)
+                        ;; Earlier rules that now agree would report everything twice.
+                        append (if previous (remove-duplicates rules :test #'equalp) rules))))
+    (values (append (remove-if (lambda (rule) (member (rule:rule-name rule) names :test #'equal))
+                               base-rules)
+                    explicit)
             (union disabled (set-difference base-disabled names :test #'equal) :test #'equal))))
 
 (defun rule-directives (forms)
@@ -202,18 +225,33 @@
       (:for-paths (dolist (nested (cddr directive))
                     (check-directive nested :for-paths))))))
 
+(defun check-conflicts (directives)
+  "Signal when the DIRECTIVES of one level both enable and disable a rule."
+  (flet ((names (head)
+           (loop for directive in directives
+                 when (and (consp directive) (eq (first directive) head))
+                   collect (let ((rules (find-rule-variants (second directive))))
+                             (when rules (rule:rule-name (first rules)))))))
+    (let ((name (find-if #'identity (intersection (names :enable) (names :disable) :test #'equal))))
+      (when name
+        (invalid-config :conflicting-directives name
+                        "Rule ~A is both enabled and disabled at the same level; remove one of the two."
+                        name)))))
+
 (defun check-preset (definition)
   "Check every directive of a preset, whether or not the run uses it."
   (flet ((fail (reason item condition)
            (invalid-config reason item "~A~%Correct or remove that directive in (:mallet-preset ~S ...)."
                            (princ-to-string condition) (car definition))))
     (handler-case
-        (dolist (directive (cdr definition))
-          (check-directive directive :preset)
-          (when (eq (first directive) :enable)
-            (dolist (rule (or (find-rule-variants (second directive))
-                              (unknown-rule (second directive))))
-              (configure-rule rule (cddr directive)))))
+        (progn
+          (dolist (directive (cdr definition))
+            (check-directive directive :preset)
+            (when (eq (first directive) :enable)
+              (dolist (rule (or (find-rule-variants (second directive))
+                                (unknown-rule (second directive))))
+                (configure-rule rule (cddr directive)))))
+          (check-conflicts (cdr definition)))
       (config-error (condition)
         (fail (config-error-reason condition) (config-error-item condition) condition))
       (rule:rule-option-error (condition)
@@ -242,7 +280,7 @@
                 (registry:preset-rules name))
                (t (resolve-preset parent presets (cons name chain))))
            (multiple-value-bind (specs local-disabled) (rule-directives (cdr definition))
-             (overlay-rules base disabled specs local-disabled :append-explicit t)))))
+             (overlay-rules base disabled specs local-disabled)))))
       ((registry:built-in-preset-p name) (registry:preset-rules name))
       (t (invalid-config :unknown-preset name "Unknown preset: ~A~%Available presets: ~{~A~^, ~}"
                          (string-downcase name)
@@ -250,25 +288,12 @@
                                  (append (reverse (mapcar #'car presets))
                                          (registry:built-in-preset-names))))))))
 
-(defun cli-rule-variants (spec previous severities keep-options)
-  "The rules that the command-line SPEC enables over the PREVIOUS ones of its name.
-With KEEP-OPTIONS, the options of PREVIOUS apply unless SPEC states them."
-  (loop for rule in (instantiate-rules (list spec))
-        for category = (assoc (rule:rule-category rule) severities)
-        for matching = (remove-if-not
-                        (lambda (configured)
-                          (and (eq (rule:rule-match configured) (rule:rule-match rule))
-                               (eq (rule:rule-text-check configured) (rule:rule-text-check rule))))
-                        previous)
-        append (cond
-                 ((and keep-options matching)
-                  (list (configure-rule (first matching) (third spec))))
-                 ((getf (third spec) :severity) (list rule))
-                 (matching
-                  (loop for severity in (remove-duplicates (mapcar #'rule:rule-severity matching))
-                        collect (rule:with-rule-severity rule severity)))
-                 (category (list (rule:with-rule-severity rule (cdr category))))
-                 (t (list rule)))))
+(defun merged-spec (name specs)
+  "One spec that states every option of the SPECS of NAME, the first of each counting."
+  (let ((own (remove name specs :key #'first :test-not #'equal)))
+    (destructuring-bind (name variants options written) (first own)
+      (declare (ignore options))
+      (list name variants (loop for spec in own append (third spec)) written))))
 
 (defun apply-cli-rules (rules disabled severities enable-rules disable-rules &key only-enabled)
   "Apply the command-line rules to RULES. With ONLY-ENABLED, no other rule remains."
@@ -285,35 +310,32 @@ With KEEP-OPTIONS, the options of PREVIOUS apply unless SPEC states them."
            for spec = (assoc name specs :test #'equal)
            if spec
              unless (member name replaced :test #'equal)
-               append (prog1
-                          (cli-rule-variants
-                           spec
-                           (remove-if-not (lambda (candidate) (equal name (rule:rule-name candidate)))
-                                          rules)
-                           severities
-                           only-enabled)
+               append (prog1 (remove-duplicates
+                              (enabled-rules (merged-spec name specs) (rules-named name rules)
+                                             severities)
+                              :test #'equalp)
                         (push name replaced))
              end
            else unless (member name disabled :test #'equal) collect rule)
      (loop for spec in specs
            unless (member (first spec) replaced :test #'equal)
-             append (cli-rule-variants spec nil severities nil)))))
+             append (enabled-rules spec nil severities)))))
 
 (defun parse-path-override (directive rules disabled severities none-p)
+  "The override DIRECTIVE, one level over RULES and DISABLED from :mallet-config."
   (let ((patterns (validate-patterns (second directive) :for-paths))
         (local-severities (category-severities (cddr directive))))
     (multiple-value-bind (specs local-disabled) (rule-directives (cddr directive))
       (when none-p
         (setf specs (remove-duplicates specs :key #'first :test #'equal)))
-      (multiple-value-bind (rules disabled)
-          (overlay-rules rules disabled specs local-disabled :append-explicit t)
-        (let ((explicit (explicit-severity-names specs)))
-          (make-path-override
-           :patterns patterns
-           ;; Under --none a disabled rule still gives the command line its options.
-           :rules (select-rules (select-rules rules (unless none-p disabled) severities explicit)
-                                nil local-severities explicit)
-           :severities (append local-severities severities)))))))
+      (let ((all-severities (append local-severities severities)))
+        (multiple-value-bind (rules disabled)
+            (overlay-rules rules disabled specs local-disabled all-severities)
+          (values (make-path-override
+                   :patterns patterns
+                   :rules (apply-severities rules local-severities (explicit-severity-names specs))
+                   :severities all-severities)
+                  disabled))))))
 
 (defun config-directives (form)
   "The directives of the :mallet-config FORM, which starts from :default unless it says."
@@ -337,6 +359,10 @@ With KEEP-OPTIONS, the options of PREVIOUS apply unless SPEC states them."
   (dolist (directive (rest form))
     (check-directive directive :config))
   (mapc #'check-preset (reverse presets))
+  (check-conflicts (rest form))
+  (dolist (directive (rest form))
+    (when (eq (first directive) :for-paths)
+      (check-conflicts (cddr directive))))
   (let ((severities (category-severities (rest form)))
         ;; Under --none only the command line enables rules; the config gives them settings.
         (none-p (eq preset-override :none))
@@ -345,7 +371,7 @@ With KEEP-OPTIONS, the options of PREVIOUS apply unless SPEC states them."
         (base-rules nil)
         (base-disabled nil)
         (ignore nil)
-        (overrides nil))
+        (path-directives nil))
     (dolist (directive (config-directives form))
       (case (first directive)
         (:enable
@@ -356,27 +382,33 @@ With KEEP-OPTIONS, the options of PREVIOUS apply unless SPEC states them."
            (push spec specs)))
         (:disable (push (resolve-rule (second directive)) disabled))
         (:ignore (setf ignore (validate-patterns (rest directive) :ignore)))
-        (:for-paths
-         (multiple-value-bind (rules disabled)
-             (overlay-rules base-rules base-disabled (reverse specs) disabled)
-           (push (parse-path-override directive rules disabled severities none-p) overrides)))
+        (:for-paths (push directive path-directives))
         (:extends
          (unless none-p
            (multiple-value-setq (base-rules base-disabled)
              (resolve-start (or preset-override (second directive)) presets
                             (and (not preset-override)
                                  (not (member directive (rest form))))))))))
-    (dolist (override overrides)
-      (setf (path-override-rules override)
-            (apply-cli-rules (path-override-rules override) nil (path-override-severities override)
-                             enable-rules disable-rules :only-enabled none-p)))
     (multiple-value-bind (rules disabled)
-        (overlay-rules base-rules base-disabled specs disabled :append-explicit t)
-      (make-config :directory directory :ignore ignore :overrides (nreverse overrides)
-                   :rules (apply-cli-rules
-                           (select-rules rules nil severities (explicit-severity-names specs))
-                           (unless none-p disabled) severities enable-rules disable-rules
-                           :only-enabled none-p)))))
+        (overlay-rules base-rules base-disabled specs disabled)
+      (let ((rules (apply-severities rules severities (explicit-severity-names specs))))
+        (flet ((command-line (rules disabled severities)
+                 (apply-cli-rules rules disabled severities enable-rules disable-rules
+                                  :only-enabled none-p)))
+          ;; A :for-paths applies over all of :mallet-config, wherever it is written.
+          (make-config
+           :directory directory
+           :ignore ignore
+           :overrides (loop for directive in (reverse path-directives)
+                            collect (multiple-value-bind (override path-disabled)
+                                        (parse-path-override directive rules disabled severities
+                                                             none-p)
+                                      (setf (path-override-rules override)
+                                            (command-line (path-override-rules override)
+                                                          path-disabled
+                                                          (path-override-severities override)))
+                                      override))
+           :rules (command-line rules disabled severities)))))))
 
 (defun resolve-config (&key (directory (uiop:getcwd)) preset-override enable-rules disable-rules)
   "Resolve built-in and command-line settings without a config file."

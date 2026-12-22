@@ -177,6 +177,16 @@ Returns (rule-name . options-plist)."
              (member key exclusive-keys))
     (signal-mutually-exclusive-options seen-option option)))
 
+(defun signal-rule-conflict-if-needed (enable-rules disable-rules)
+  "Signal when the command line both enables and disables a rule."
+  (let ((name (find-if (lambda (name) (assoc name enable-rules)) disable-rules)))
+    (when name
+      (error 'errors:invalid-option-value
+             :option "--disable"
+             :value (string-downcase name)
+             :expected (format nil "--enable and --disable both name ~(~A~); remove one of the two."
+                               name)))))
+
 (defun signal-fix-format-conflict-if-needed (fix-option format)
   "Signal when FIX-OPTION is combined with a non-text output FORMAT."
   (when (and fix-option (not (eq format :text)))
@@ -283,6 +293,8 @@ Signals specific error conditions for invalid input."
     (let ((cli-rules (list :enable-rules (nreverse enable-rules)
                            :disable-rules (nreverse disable-rules))))
       (signal-fix-format-conflict-if-needed fix-option format)
+      (signal-rule-conflict-if-needed (getf cli-rules :enable-rules)
+                                      (getf cli-rules :disable-rules))
       (values format config-path preset debug no-color fix-mode cli-rules fail-on
               init-mode force (nreverse files) list-rules-mode))))
 

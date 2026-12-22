@@ -54,6 +54,10 @@ unused-local-nicknames.lisp fix old-fixer-damages-source
 # where it stands. The old engine ignored them. :set-severity works in :for-paths.
 # Different preset flags conflict, and --none runs only the rules the command line
 # enables, with the settings the config gives them.
+# A rule enabled again keeps the options and severity of earlier levels, a
+# :for-paths applies over the whole :mallet-config, and enabling and disabling one
+# rule at one level is an error. The old engine reset the settings, ignored what
+# followed a :for-paths and let one side win silently.
 # A quoted glob argument is expanded. The old engine read it as a literal path,
 # linted nothing and succeeded; a glob that matches nothing is now an error.
 #

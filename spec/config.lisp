@@ -43,7 +43,6 @@
      (:disable :no-eval)
      (:for-paths (\"/src/special.lisp\") (:enable :no-eval :severity :info))
      (:for-paths (\"/src/\") (:enable :progn-in-conditional))
-     (:enable :no-eval)
      (:set-severity :style :warning)
      (:set-severity :style :info)
      (:set-severity :suspicious :error)
@@ -54,12 +53,12 @@
        (flet ((settings (file) (rule-settings config (merge-pathnames file path))))
          (ok (equal '(("missing-else" :error) ("missing-else" :warning))
                     (settings "other.lisp")))
-         (ok (equal '(("missing-else" :info) ("missing-else" :info) ("no-eval" :info))
+         (ok (equal '(("missing-else" :error) ("missing-else" :warning) ("no-eval" :info))
                     (settings "src/special.lisp")))
          (let ((other (settings "src/other.lisp"))
                (progn-setting '("progn-in-conditional" :info)))
            (ok (member progn-setting other :test #'equal))
-           (ok (equal '(("missing-else" :info) ("missing-else" :info))
+           (ok (equal '(("missing-else" :error) ("missing-else" :warning))
                       (remove progn-setting other :test #'equal)))))
        (ok (config:file-ignored-p config (merge-pathnames "vendor/nested/a.lisp" path)))
        (ok (not (config:file-ignored-p config (merge-pathnames "src/a-generated.lisp" path))))))))
@@ -136,7 +135,7 @@
        (ok (equal '(7) (mapcar (lambda (rule) (rule:rule-option rule :max)) rules)))
        (ok (equal '(50) (mapcar (lambda (rule) (rule:rule-option rule :max)) path-rules)))
        (ok (equal '(:warning) (mapcar #'rule:rule-severity rules)))
-       (ok (equal '(:info) (mapcar #'rule:rule-severity path-rules)))))))
+       (ok (equal '(:warning) (mapcar #'rule:rule-severity path-rules)))))))
 
 (deftest configured-docstring-severity
   (call-with-config
@@ -455,3 +454,100 @@
                  (settings "(:enable :no-eval)
                             (:for-paths (\"/check.lisp\") (:set-severity :suspicious :error))"
                            :disable-rules '(:no-eval)))))))
+
+(defun line-length-settings (text &rest options)
+  "The (max severity) of each line-length rule for other.lisp and for check.lisp."
+  (let ((result nil))
+    (call-with-config
+     text
+     (lambda (path)
+       (let ((config (apply #'config:load-config path options)))
+         (setf result
+               (loop for file in '("other.lisp" "check.lisp")
+                     collect (loop for rule in (config:get-rules-for-file
+                                                config (merge-pathnames file path))
+                                   when (equal "line-length" (rule:rule-name rule))
+                                     collect (list (rule:rule-option rule :max)
+                                                   (rule:rule-severity rule))))))))
+    result))
+
+(deftest re-enabled-rule-keeps-settings
+  (let ((presets "(:mallet-preset :a (:enable :line-length :max 5 :severity :error))
+                  (:mallet-preset :off (:extends :a) (:disable :line-length))
+                  (:mallet-preset :again (:extends :off) (:enable :line-length))"))
+    (flet ((settings (directives &rest options)
+             (apply #'line-length-settings
+                    (format nil "~A (:mallet-config ~A)" presets directives)
+                    options)))
+      (testing "along the :extends chain and in :mallet-config"
+        (dolist (directives '("(:extends :again)"
+                              "(:extends :off) (:enable :line-length)"
+                              "(:extends :a) (:enable :line-length)"))
+          (ok (equal '(((5 :error)) ((5 :error))) (settings directives)) directives)))
+      (testing "in :for-paths, after :mallet-config disabled it"
+        (ok (equal '(() ((5 :error)))
+                   (settings "(:extends :a) (:disable :line-length)
+                              (:for-paths (\"/check.lisp\") (:enable :line-length))"))))
+      (testing "in :for-paths, after a preset disabled it and :mallet-config did not name it"
+        (ok (equal '(() ((5 :error)))
+                   (settings "(:extends :off)
+                              (:for-paths (\"/check.lisp\") (:enable :line-length))"))))
+      (testing "what a later level states replaces that setting only"
+        (ok (equal '(((5 :error)) ((9 :error)))
+                   (settings "(:extends :a)
+                              (:for-paths (\"/check.lisp\") (:enable :line-length :max 9))")))
+        (ok (equal '(((5 :error)) ((5 :info)))
+                   (settings "(:extends :a)
+                              (:for-paths (\"/check.lisp\")
+                                (:enable :line-length :severity :info))")))
+        (ok (equal '(((5 :info)) ((5 :info)))
+                   (settings "(:extends :a) (:set-severity :format :info)
+                              (:for-paths (\"/check.lisp\") (:enable :line-length))")))
+        (ok (equal '(((5 :error)) ((5 :warning)))
+                   (settings "(:extends :a)
+                              (:for-paths (\"/check.lisp\") (:set-severity :format :warning))"))))
+      (testing ":set-severity of :mallet-config does not undo its :severity in :for-paths"
+        (ok (equal '(((7 :error)) ((7 :error)))
+                   (settings "(:enable :line-length :max 7 :severity :error)
+                              (:set-severity :format :info)
+                              (:for-paths (\"/check.lisp\"))"))))
+      (testing "on the command line, after the config disabled it"
+        (let ((directives "(:extends :a) (:disable :line-length)
+                           (:for-paths (\"/check.lisp\") (:enable :line-length :max 9)
+                             (:set-severity :format :warning))"))
+          (ok (equal '(((5 :error)) ((9 :warning)))
+                     (settings directives :enable-rules '((:line-length)))))
+          (ok (equal '(((5 :info)) ((9 :info)))
+                     (settings directives :enable-rules '((:line-length :severity :info)))))
+          (ok (equal '(((3 :error)) ((3 :warning)))
+                     (settings directives :enable-rules '((:line-length :max 3)))))))
+      (testing "every setting the command line states, in one --enable or several"
+        (ok (equal '(((9 :info)) ((9 :info)))
+                   (settings "(:extends :a)"
+                             :enable-rules '((:line-length :max 9)
+                                             (:line-length :severity :info))))))
+      (testing "on the command line, after :for-paths disabled it"
+        (ok (equal '(((5 :error)) ((5 :error)))
+                   (settings "(:extends :a)
+                              (:for-paths (\"/check.lisp\") (:disable :line-length))"
+                             :enable-rules '((:line-length)))))))))
+
+(deftest for-paths-position
+  (let ((others '("(:extends :a)" "(:enable :line-length :max 7)" "(:disable :no-eval)"
+                  "(:set-severity :format :warning)" "(:ignore \"skipped.lisp\")")))
+    (dolist (for-paths '("(:for-paths (\"/check.lisp\"))"
+                         "(:for-paths (\"/check.lisp\") (:enable :line-length))"
+                         "(:for-paths (\"/check.lisp\") (:enable :no-eval))"
+                         "(:for-paths (\"/check.lisp\") (:disable :line-length))"))
+      (dolist (options '(() (:enable-rules ((:line-length)))
+                         (:preset-override :none :enable-rules ((:line-length) (:no-eval)))))
+        (let ((results
+                (loop for position from 0 to (length others)
+                      collect (apply #'load-text
+                                     (format nil "(:mallet-preset :a (:enable :no-eval))
+                                                  (:mallet-config ~{~A ~}~A ~{~A ~})"
+                                             (subseq others 0 position) for-paths
+                                             (subseq others position))
+                                     options))))
+          (ok (every (lambda (result) (equal result (first results))) results)
+              (list for-paths options)))))))
