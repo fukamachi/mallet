@@ -98,6 +98,13 @@
               compared omitted)
       differences)))
 
+(defun old-default-rules (rules)
+  "Report every definition from the docstring rules, as the old engine did by default."
+  (loop for rule in rules
+        collect (if (rule:rule-option-declared-p rule :exported-only)
+                    (rule:with-rule-options rule :exported-only nil)
+                    rule)))
+
 (defun check-fixture-differences (differences kind)
   (let* ((root (asdf:system-source-directory "mallet/spec"))
          (entries (data-lines (merge-pathnames "spec/expected-differences" root)))
@@ -119,7 +126,8 @@
   (uiop:symbol-call :mallet/spec/file-cases :call-timed "expected-fixture-differences"
     (lambda ()
       (let* ((directory (asdf:system-relative-pathname "mallet/spec" "tests/fixtures/violations/"))
-             (differences (fixture-differences directory (preset:built-in-rules) *standard-output*)))
+             (differences (fixture-differences directory (old-default-rules (preset:built-in-rules))
+                                               *standard-output*)))
         (ok (check-fixture-differences differences :diagnostic))))))
 
 (deftest rejected-differences

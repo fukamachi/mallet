@@ -185,14 +185,12 @@ to include DESTRUCTURING-BIND lambda lists."
   (loop with seen = nil
         for declaration in options
         collect
-        (destructuring-bind (name type default &key severity) declaration
-          (unless (and (keywordp name) (option-type-p type) (not (member name seen))
-                       (or (null severity)
-                           (and (eq type 'boolean) (typep severity 'rule-severity))))
+        (destructuring-bind (name type default) declaration
+          (unless (and (keywordp name) (option-type-p type) (not (member name seen)))
             (invalid-rule "Invalid declaration for rule ~A option ~S" rule-name name))
           (push name seen)
           (list name (if (consp type) (copy-list type) type)
-                (checked-option-value rule-name name type default) severity))))
+                (checked-option-value rule-name name type default)))))
 
 (defun option-declaration (rule name &optional (errorp t))
   (or (assoc name (rule-options rule))
@@ -213,28 +211,17 @@ to include DESTRUCTURING-BIND lambda lists."
   (check-type rule rule)
   (copy-option-value (option-value rule (option-declaration rule name))))
 
-(defun option-adjusted-severity (rule severity)
-  (if (eq severity :info)
-      (or (loop for declaration in (rule-options rule)
-                for adjustment = (fourth declaration)
-                when (and adjustment (option-value rule declaration))
-                  return adjustment)
-          severity)
-      severity))
-
 (defun rule-severity (rule)
   (let ((override (rule-severity-override rule)))
     (if override
         (first override)
-        (option-adjusted-severity rule (rule-base-severity rule)))))
+        (rule-base-severity rule))))
 
-(defun with-rule-severity (rule severity &key adjust-for-options)
-  "Return a copy with the explicit severity, including legacy nonstandard values.
-Use ADJUST-FOR-OPTIONS for the severity supplied when configuring the rule."
+(defun with-rule-severity (rule severity)
+  "Return a copy with the explicit severity, including legacy nonstandard values."
   (check-type rule rule)
   (let ((copy (%copy-rule rule)))
-    (setf (rule-severity-override copy)
-          (list (if adjust-for-options (option-adjusted-severity rule severity) severity)))
+    (setf (rule-severity-override copy) (list severity))
     copy))
 
 (defun with-rule-category (rule category)

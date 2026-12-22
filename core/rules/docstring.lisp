@@ -27,5 +27,5 @@
                    name :info :style
                    (lambda (rule definition project-index)
                      (missing-docstring-finding rule definition project-index kinds))
-                   :options '((:exported-only boolean nil :severity :warning))
+                   :options '((:exported-only boolean t))
                    :project-index-option :exported-only))))

@@ -140,9 +140,22 @@
      (:enable :missing-struct-docstring :exported-only t)
      (:set-severity :style :info))"
    (lambda (path)
-     (ok (equal '(("missing-docstring" :warning)
+     (ok (equal '(("missing-docstring" :info)
                   ("missing-struct-docstring" :info)
                   ("missing-variable-docstring" :error))
+                (rule-settings (config:load-config path) path))))))
+
+(deftest configured-docstring-warning
+  (call-with-config
+   "(:mallet-config
+     (:extends :none)
+     (:enable :missing-docstring :severity :warning)
+     (:enable :missing-variable-docstring :severity :warning :exported-only t)
+     (:enable :missing-struct-docstring :severity :warning :exported-only nil))"
+   (lambda (path)
+     (ok (equal '(("missing-docstring" :warning)
+                  ("missing-struct-docstring" :warning)
+                  ("missing-variable-docstring" :warning))
                 (rule-settings (config:load-config path) path))))))
 
 (deftest config-disable-rule-names

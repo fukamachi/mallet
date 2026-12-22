@@ -134,6 +134,16 @@ mallet -a --fix src/              # Fix with all rules enabled
 - `:unused-local-nicknames` - Remove unused package nicknames from `defpackage`
 - `:unused-imported-symbols` - Remove unused imports from `defpackage`
 
+### Docstring rules
+
+`:missing-docstring`, `:missing-variable-docstring` and `:missing-struct-docstring` are off in the default preset. `:exported-only` is on by default for all three, so they report only exported definitions, at `info`. To report every definition:
+
+```bash
+mallet --enable missing-docstring:exported-only=nil src/
+```
+
+[RULES.md](RULES.md#exported-definitions) describes which definitions count as exported.
+
 ## Adopting Mallet on an Existing Project
 
 For an existing project, start by generating a configuration file that captures the current violations as suppressions:

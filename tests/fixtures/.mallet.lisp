@@ -7,16 +7,16 @@
  ;; first-match-wins: specific-file overrides must come before the broad disable below.
  (:for-paths ("violations/missing-docstring.lisp"
               "clean/missing-docstring.lisp")
-  (:enable :missing-docstring))
+  (:enable :missing-docstring :exported-only nil))
  (:for-paths ("violations/missing-package-docstring.lisp"
               "clean/missing-package-docstring.lisp")
   (:enable :missing-package-docstring))
  (:for-paths ("violations/missing-variable-docstring.lisp"
               "clean/missing-variable-docstring.lisp")
-  (:enable :missing-variable-docstring))
+  (:enable :missing-variable-docstring :exported-only nil))
  (:for-paths ("violations/missing-struct-docstring.lisp"
               "clean/missing-struct-docstring.lisp")
-  (:enable :missing-struct-docstring))
+  (:enable :missing-struct-docstring :exported-only nil))
  ;; Disable all opt-in docstring rules for every other fixture.
  ;; All four disables are in one block so first-match-wins applies them together.
  (:for-paths ("violations/" "clean/")

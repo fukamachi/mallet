@@ -35,6 +35,11 @@ unused-local-nicknames.lisp fix old-fixer-damages-source
 # so disable all then enable x reports x, disable x then enable all reports
 # everything, and one enable ends repeated disables. The old engine differed.
 
+# Docstring rules: missing-docstring, missing-variable-docstring and
+# missing-struct-docstring are info however :exported-only is given. The old
+# engine reported them as warnings with :exported-only t. :exported-only is also
+# on by default, so the fixture comparison sets it to nil, the old default.
+
 # Configuration and file arguments.
 # A :mallet-config without :extends starts from :default; the old engine started
 # from no rules. (:extends :none) keeps that start.
