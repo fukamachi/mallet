@@ -1,0 +1,2 @@
+Error: Failed to parse config file: <work>/config.lisp
+Cause: Rule no-eval :severity expects :error, :warning or :info, but got: :LEGACY

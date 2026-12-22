@@ -86,8 +86,11 @@ Enable or disable rules from the command line without needing a config file:
 mallet --enable cyclomatic-complexity src/
 mallet --enable cyclomatic-complexity:max=15 src/
 
-# Enable only specific rules
+# Run only the rules named on the command line
 mallet --none --enable cyclomatic-complexity:max=15 src/
+
+# A number option takes a decimal, a boolean option true, false, t or nil
+mallet --enable comment-ratio:max=0.3 --enable double-colon-access:include-tests=true src/
 
 # Enable multiple rules with options
 mallet --enable line-length:max=80 --enable cyclomatic-complexity:max=10 src/
@@ -105,6 +108,15 @@ mallet --all src/
 mallet --strict src/
 ```
 
+Choose at most one preset: two different choices among `--preset <name>`, `--all`, `--strict`
+and `--none` are an error.
+
+With `--none` (or `--preset none`) the only rules that run are those `--enable` names, whether
+the config file was discovered or given with `--config`: rules the config enables or extends do
+not run. The config still gives its `:ignore` patterns and, for each rule you name, the options
+and severity of its `:enable`, `:set-severity` and matching `:for-paths` directives, unless the
+command line states them. Presets the config extends give nothing.
+
 **Severity levels** (for `--fail-on`):
 - `error` - Objectively wrong code
 - `warning` - Likely bugs or dangerous patterns (exit 1 by default)
@@ -114,7 +126,7 @@ mallet --strict src/
 - `0` - No violations at or above the `--fail-on` threshold
 - `1` - One or more violations at or above the threshold
 - `2` - Runtime failure (unhandled error or I/O failure, for example permission denied during `--fix`)
-- `3` - CLI usage error (unknown flag, missing argument, invalid file)
+- `3` - Usage error (unknown flag, missing argument, invalid file, any mistake in a config file)
 
 ### Auto-Fix
 
@@ -214,6 +226,15 @@ A `:mallet-config` without `:extends` starts from `:default` (your own `:default
 define one). Write `(:extends :none)` to start from no rules. A `:mallet-preset` without
 `:extends` starts empty.
 
+A severity is `:error`, `:warning` or `:info`. A config file with a mistake is rejected (exit
+3), presets that the run does not use included:
+
+- `:mallet-config` takes `:extends`, `:enable`, `:disable`, `:set-severity`, `:ignore` and
+  `:for-paths`
+- `:mallet-preset` takes `:extends`, `:enable` and `:disable`
+- `:for-paths` takes `:enable`, `:disable` and `:set-severity`
+- `:disable` takes exactly one rule name
+
 **User-defined presets:**
 
 Define named presets with `:mallet-preset` to create reusable rule sets. Presets compose via `:extends`:
@@ -240,6 +261,10 @@ A user-defined `:default` is picked automatically when no `--preset` flag is giv
 Use `:for-paths` to apply different rules to specific directories or files:
 - Directory names: `"tests"` → matches `tests/**/*.{lisp,asd}`
 - Glob patterns: `"src/**/*.lisp"` → matches pattern exactly
+
+`:set-severity` inside `:for-paths` applies to the files of those paths, over the severity they
+would have otherwise, except for a rule whose severity an `:enable` in the same `:for-paths` or
+the command line states.
 
 A run uses one config file. Mallet finds it by walking up from the first linted file in path
 order to that file's project root, and applies it to every linted file.

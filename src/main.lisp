@@ -10,13 +10,24 @@
   #.(asdf:component-version (asdf:find-system :mallet))
   "Mallet version string, embedded at compile time from mallet.asd.")
 
+(defun parse-decimal (string)
+  "STRING such as \"0.3\" or \".3\" as a double float, or NIL when it is not a decimal."
+  (let ((point (position #\. string)))
+    (when point
+      (let ((digits (remove #\. string :count 1)))
+        (when (and (< point (length digits)) (every #'digit-char-p digits))
+          (let ((value (/ (parse-integer digits) (expt 10 (- (length digits) point)))))
+            (when (<= value most-positive-double-float)
+              (coerce value 'double-float))))))))
+
 ;; mallet:suppress :runtime-intern -- Option and rule names from arguments are represented as keywords.
 (defun parse-option-value (val-str)
-  "Parse an option value as a Boolean, integer, keyword, or string."
+  "Parse an option value as a Boolean, integer, decimal, keyword, or string."
   (check-type val-str string)
   (cond
-    ((string-equal val-str "t") t)
-    ((string-equal val-str "nil") nil)
+    ((member val-str '("t" "true") :test #'string-equal) t)
+    ((member val-str '("nil" "false") :test #'string-equal) nil)
+    ((parse-decimal val-str))
     ;; Try parsing as integer
     ((and (plusp (length val-str))
           (every #'digit-char-p val-str))
@@ -197,14 +208,18 @@ Signals specific error conditions for invalid input."
         (force nil)
         (list-rules-mode nil)
         (preset-option nil)
-        (preset-option-key nil)
         (fail-on-option-seen nil)
         (fix-option nil)
         (fix-option-key nil)
         (enable-rules '())
         (disable-rules '())
         (files '()))
-    (loop while args do
+    (flet ((choose-preset (option choice)
+             (when (and preset-option (not (eq preset choice)))
+               (signal-mutually-exclusive-options preset-option option))
+             (setf preset-option option
+                   preset choice)))
+     (loop while args do
       (let ((arg (pop args)))
         (cond
           ((string= arg "--format")
@@ -214,25 +229,14 @@ Signals specific error conditions for invalid input."
            (multiple-value-setq (config-path args)
              (handle-config-option args)))
           ((string= arg "--preset")
-           (multiple-value-setq (preset args)
-             (handle-preset-option args))
-           (signal-option-conflict-if-needed preset-option preset-option-key
-                                            arg preset '(:all :none))
-           (when (member preset '(:all :none))
-             (setf preset-option-key preset)
-             (setf preset-option arg)))
+           (let (name)
+             (multiple-value-setq (name args)
+               (handle-preset-option args))
+             (choose-preset (format nil "--preset ~(~A~)" name) name)))
           ((or (string= arg "--all") (string= arg "-a"))
-           (signal-option-conflict-if-needed preset-option preset-option-key
-                                            arg :all '(:all :none))
-           (setf preset-option arg)
-           (setf preset-option-key :all)
-           (setf preset :all))
+           (choose-preset arg :all))
           ((string= arg "--none")
-           (signal-option-conflict-if-needed preset-option preset-option-key
-                                            arg :none '(:all :none))
-           (setf preset-option arg)
-           (setf preset-option-key :none)
-           (setf preset :none))
+           (choose-preset arg :none))
           ((string= arg "--debug")
            (setf debug t))
           ((string= arg "--no-color")
@@ -254,7 +258,7 @@ Signals specific error conditions for invalid input."
              (handle-fail-on-option args))
            (setf fail-on-option-seen t))
           ((string= arg "--strict")
-           (setf preset :strict))
+           (choose-preset arg :strict))
           ((string= arg "--init")
            (setf init-mode t))
           ((string= arg "--force")
@@ -283,7 +287,7 @@ Signals specific error conditions for invalid input."
           ((and (plusp (length arg)) (char= (char arg 0) #\-))
            (error 'errors:unknown-option :option arg))
           (t
-           (push arg files)))))
+           (push arg files))))))
     (let ((cli-rules (list :enable-rules (nreverse enable-rules)
                            :disable-rules (nreverse disable-rules))))
       (signal-fix-format-conflict-if-needed fix-option format)
@@ -303,7 +307,8 @@ Options:
   --config <path>     Path to config file (default: auto-discover .mallet.lisp)
   --preset <name>     Use preset: built-in (default, strict, all, none) or user-defined from .mallet.lisp
   --all, -a           Alias for --preset all; fails on info unless --fail-on is set
-  --none              Alias for --preset none
+  --none              Alias for --preset none: run only the rules --enable names
+                      Only one of --preset, --all, --strict and --none may be chosen
 
   --enable <rule>     Enable specific rule (e.g., --enable cyclomatic-complexity)
   --enable <rule:opts> Enable rule with options (e.g., --enable line-length:max=120)
