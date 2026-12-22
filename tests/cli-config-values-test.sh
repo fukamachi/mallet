@@ -139,9 +139,9 @@ for flags in "--none" "--preset none" "--config .mallet.lisp --none" "--config .
     # Options and severity from the config, per path.
     run 1 $flags --enable line-length --format line c.lisp ignored.lisp
     [ "$(reports)" = 'c.lisp:1:error c.lisp:3:error ' ] || fail "$flags line-length: $(reports)"
-    # The :for-paths enable states no severity, so the rule has its own there.
-    run 0 $flags --enable line-length --format line sub/c.lisp
-    [ "$(reports)" = 'sub/c.lisp:1:info sub/c.lisp:3:info ' ] || fail "$flags sub line-length: $(reports)"
+    # The :for-paths enable states no severity, so the rule keeps that of :mallet-config there.
+    run 1 $flags --enable line-length --format line sub/c.lisp
+    [ "$(reports)" = 'sub/c.lisp:1:error sub/c.lisp:3:error ' ] || fail "$flags sub line-length: $(reports)"
 done
 grep -q 'length of 7' out || fail "for-paths option lost"
 # The command line states its own options and severity.
@@ -152,6 +152,33 @@ run 1 --none --enable line-length:max=9 --format line c.lisp
 # A rule disabled for a path keeps the options the config enables it with.
 run 0 --none --enable consecutive-blank-lines --format line c.lisp sub/c.lisp
 [ "$(grep -c 'More than 0' out)" -eq 2 ] || fail "consecutive-blank-lines options: $(reports)"
+rm .mallet.lisp
+
+# Enabling and disabling one rule at one level is rejected.
+for body in '(:enable :no-eval) (:disable :no-eval)' '(:disable :no-eval) (:enable :no-eval :severity :info)' \
+            '(:disable :eval-usage) (:enable :no-eval)'; do
+    rejects "(:mallet-config $body)" 'no-eval' 'remove one of the two'
+    rejects "(:mallet-config (:for-paths (\"sub\") $body))" 'no-eval' 'remove one of the two'
+    rejects "(:mallet-preset :unused $body) (:mallet-config)" 'no-eval' 'remove one of the two'
+done
+for flags in '--enable no-eval --disable no-eval' '--disable eval-usage --enable no-eval:severity=info' \
+             '--none --enable no-eval --disable no-eval' \
+             '--enable no-eval --enable line-length --disable no-eval' \
+             '--enable no-eval --disable no-eval --disable line-length' \
+             '--enable line-length --enable no-eval --disable no-eval --disable trailing-whitespace'; do
+    run 3 $flags a.lisp
+    grep -Fq no-eval err && grep -Fq 'remove one of the two' err || fail "$flags: wrong message"
+    printf '(:mallet-config)\n' >.mallet.lisp
+    run 3 $flags a.lisp
+    grep -Fq no-eval err && grep -Fq 'remove one of the two' err || fail "$flags with a config: wrong message"
+    rm .mallet.lisp
+done
+# Different levels do not conflict.
+printf '(:mallet-preset :base (:enable :no-eval))\n(:mallet-config (:extends :base) (:disable :no-eval)\n (:for-paths ("sub") (:enable :no-eval)))\n' >.mallet.lisp
+run 0 a.lisp
+run 1 sub/b.lisp
+run 1 --enable no-eval a.lisp
+run 0 --disable no-eval sub/b.lisp
 rm .mallet.lisp
 
 # --init writes a config the next run accepts, with an unreadable file present.

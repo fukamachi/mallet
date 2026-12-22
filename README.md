@@ -240,6 +240,8 @@ A severity is `:error`, `:warning` or `:info`. A config file with a mistake is r
 - `:mallet-preset` takes `:extends`, `:enable` and `:disable`
 - `:for-paths` takes `:enable`, `:disable` and `:set-severity`
 - `:disable` takes exactly one rule name
+- one `:mallet-config`, `:mallet-preset` or `:for-paths` cannot both `:enable` and `:disable` a
+  rule
 
 **User-defined presets:**
 
@@ -268,6 +270,9 @@ Use `:for-paths` to apply different rules to specific directories or files:
 - Directory names: `"tests"` → matches `tests/**/*.{lisp,asd}`
 - Glob patterns: `"src/**/*.lisp"` → matches pattern exactly
 
+A `:for-paths` applies over the whole `:mallet-config`, so where you write it among the other
+directives does not matter. When a file matches several, the first one written applies.
+
 `:set-severity` inside `:for-paths` applies to the files of those paths, over the severity they
 would have otherwise, except for a rule whose severity an `:enable` in the same `:for-paths` or
 the command line states.
@@ -277,13 +282,20 @@ order to that file's project root, and applies it to every linted file.
 
 **Configuration precedence:**
 
-CLI options override config files, which override presets:
+Settings apply in levels, each over the ones before it:
 
-```
-CLI options (--enable, --disable) > .mallet.lisp > Presets (:default, :all)
-```
+1. the presets of the `:extends` chain, the extended one before the one extending it
+2. `:mallet-config`
+3. the matching `:for-paths`
+4. the command line (`--enable`, `--disable`)
 
-Example: `mallet --enable line-length:max=80 src/` overrides any `:line-length` settings in `.mallet.lisp`.
+The last level that enables or disables a rule decides whether it runs. A rule enabled again,
+also after being disabled in between, keeps each option and the severity it had, except those
+the later level states (for severity, by `:severity` or `:set-severity`). At one level, enabling
+and disabling the same rule is an error (exit 3): remove one of the two.
+
+Example: `mallet --enable line-length:max=80 src/` overrides the `:max` that `.mallet.lisp` gives
+`:line-length` and keeps its severity.
 
 ## Suppressing Violations
 
