@@ -7,7 +7,7 @@
                     (#:reader #:eclector.reader)
                     (#:readtable #:eclector.readtable))
   (:export #:read-source #:read-problem-start #:read-problem-kind
-           #:read-problem-effect))
+           #:read-problem-effect #:syntax-at))
 (in-package #:mallet/core/syntax/reader)
 
 (defstruct client source (comments nil :type list))
@@ -24,6 +24,14 @@
 (defvar *feature-condition*)
 (defvar *allow-skipped-token*)
 (defvar *conditional-tail*)
+;; The IDs of the bundled reader syntaxes in force, and where a pythonic string
+;; that is never closed opens.
+(defvar *syntaxes* nil)
+(defvar *unclosed* nil)
+
+(defparameter *bundled-syntaxes*
+  '((:pythonic-string . "pythonic-string-syntax"))
+  "The bundled reader syntaxes, each with the readtable name that turns it on.")
 
 (defconstant +max-depth+ 128)
 
@@ -310,10 +318,31 @@
         (error 'syntax-read-error :stream stream :kind :vector-length))
       vector)))
 
+(defun pythonic-strings-p ()
+  (member :pythonic-string *syntaxes*))
+
+(defun string-reader (standard)
+  (lambda (stream char)
+    (let ((text (text:source-text (client-source eclector.base:*client*)))
+          (start (1- (file-position stream))))
+      (multiple-value-bind (end count)
+          (when (pythonic-strings-p)
+            (trivia:pythonic-string-end text start))
+        (cond
+          (end
+           (file-position stream end)
+           (subseq text (+ start count) (- end count)))
+          (t
+           (when (and (pythonic-strings-p) (trivia:pythonic-string-opening-p text start))
+             (pushnew start *unclosed*))
+           (funcall standard stream char)))))))
+
 (defun make-readtable ()
   ;; mallet:suppress double-colon-access -- Eclector exposes no public pristine standard readtable
   (let ((table (readtable:copy-readtable eclector.reader::*standard-readtable*)))
     (readtable:set-macro-character table #\; #'read-line-comment)
+    (readtable:set-macro-character
+     table #\" (string-reader (readtable:get-macro-character table #\")))
     (dolist (char '(#\( #\*))
       (readtable:set-dispatch-macro-character
        table #\# char
@@ -377,7 +406,9 @@
     ((eql next #\\) (trivia:character-literal-end text (1+ dispatch) limit))
     ((eql next #\() (values (1+ dispatch) 1))
     (dispatch (1+ dispatch))
-    ((char= char #\") (values (trivia:escaped-text-end text index limit char)))
+    ((char= char #\") (values (or (and (pythonic-strings-p)
+                                      (trivia:pythonic-string-end text index limit))
+                                 (trivia:escaped-text-end text index limit char))))
     ((char= char #\() (values (1+ index) 1))
     ((char= char #\)) (values (1+ index) -1))
     ((recovery-token-delimiter-p char) (1+ index))
@@ -471,22 +502,23 @@
         (reader-error (condition) (problem (type-of condition)))
         (arithmetic-error () (problem :arithmetic-error))))))
 
-(defun sign-position (problems text)
-  "The first offset in TEXT showing syntax Mallet does not know, or NIL."
+(defun sign-position (problems text pythonic-p)
+  "The first offset in TEXT showing syntax Mallet does not know, or NIL.
+PYTHONIC-P says at which offsets pythonic strings are read."
   (let ((positions (loop for problem in problems
                          unless (member (read-problem-kind problem)
                                         '(:incomplete :unterminated-block-comment :unmatched-close
                                           :missing-feature-operand :invalid-feature-expression
                                           :depth-limit))
                            collect (read-problem-at problem)))
-        (quotes (trivia:triple-quote-position text)))
+        (quotes (trivia:triple-quote-position text pythonic-p)))
     (when quotes (push quotes positions))
     (when positions (reduce #'min positions))))
 
-(defun classify-problems (problems text)
+(defun classify-problems (problems text pythonic-p)
   "Set the effect of each of PROBLEMS.  A form or parenthesis left open or unmatched
 after unknown syntax may only look broken, so it is code that was not read."
-  (let ((sign (sign-position problems text)))
+  (let ((sign (sign-position problems text pythonic-p)))
     (dolist (problem problems problems)
       (setf (read-problem-effect problem)
             (case (read-problem-kind problem)
@@ -497,8 +529,30 @@ after unknown syntax may only look broken, so it is code that was not read."
                (if (and sign (< sign (read-problem-start problem))) :unread :error))
               (t :unread))))))
 
-(defun read-source (text)
+(defun readtable-name (node)
+  "The name of the readtable that NODE, a top-level form, switches to, or NIL."
+  (when (eq :list (node:node-kind node))
+    (destructuring-bind (&optional head name &rest more) (node:node-children node)
+      (when (and head name (null more)
+                 (eq :symbol (node:node-kind head))
+                 (string-equal "IN-READTABLE" (node:node-name head))
+                 (or (eq :none (node:node-marker head))
+                     (string-equal "NAMED-READTABLES" (node:node-prefix head))))
+        (case (node:node-kind name)
+          (:symbol (node:node-name name))
+          (:string (node:node-value name)))))))
+
+(defun syntax-at (changes offset)
+  "The IDs of the reader syntaxes in force at OFFSET, given the CHANGES that
+READ-SOURCE returns."
+  (cdr (find offset changes :key #'car :test #'>=)))
+
+(defun read-source (text &key syntax)
+  "Read TEXT and return its tree, its problems and where its reader syntax changes,
+as a list of (OFFSET . IDS), latest first.  SYNTAX is the list of IDs of the bundled
+reader syntaxes in force from the start of TEXT."
   (check-type text string)
+  (check-type syntax list)
   (let* ((source (text:make-source text))
          (client (make-client :source source))
          (eclector.base:*client* client)
@@ -510,12 +564,25 @@ after unknown syntax may only look broken, so it is code that was not read."
          (*read-suppress* nil)
          (*feature-condition* nil)
          (*allow-skipped-token* nil)
+         (*syntaxes* syntax)
+         (*unclosed* nil)
+         (changes (list (cons 0 syntax)))
          (nodes nil)
          (*problems* nil))
     (with-input-from-string (stream text)
       (loop while (< (file-position stream) (length text))
             do (dolist (node (read-next stream client))
-                 (push node nodes))))
+                 (push node nodes)
+                 (let ((name (readtable-name node)))
+                   (when name
+                     (let ((bundled (car (rassoc name *bundled-syntaxes* :test #'string-equal))))
+                       (setf *syntaxes* (if bundled (adjoin bundled syntax) syntax))
+                       (push (cons (node:node-end node) *syntaxes*) changes)))))))
+    (dolist (start *unclosed*)
+      (record-problem start :unterminated-pythonic-string))
     (values (node:make-tree source (nreverse nodes) (nreverse (client-comments client)))
             (classify-problems (stable-sort (nreverse *problems*) #'< :key #'read-problem-start)
-                               text))))
+                               text
+                               (lambda (offset)
+                                 (member :pythonic-string (syntax-at changes offset))))
+            changes)))

@@ -9,7 +9,7 @@
            #:package-entry-preceded-by-definition-p #:package-clauses #:package-operand-name
            #:package-operand-location #:package-entry-code-start #:package-entry-designator
            #:designator-spelling #:designator-name #:designator-plain-name
-           #:designator-written-name #:designator-prefix #:package-operand-children
+           #:designator-written-name #:pythonic-string-node-p #:designator-prefix #:package-operand-children
            #:definition-name))
 (in-package #:mallet/core/analysis/package-table)
 
@@ -54,11 +54,18 @@
     (:string (node:node-value node))
     (:symbol (preserved-symbol-name node))))
 
+(defun pythonic-string-node-p (node)
+  "True when NODE is a string written with three or four double quotes on each side."
+  (and (eq :string (node:node-kind node))
+       (uiop:string-prefix-p "\"\"\"" (node:node-text node))))
+
 (defun designator-written-name (node)
   "The name as the source spells it, escapes included."
   (case (and node (node:node-kind node))
-    (:string (let ((text (node:node-text node)))
-               (subseq text 1 (1- (length text)))))
+    (:string (if (pythonic-string-node-p node)
+                 (node:node-value node)
+                 (let ((text (node:node-text node)))
+                   (subseq text 1 (1- (length text))))))
     (:symbol (subseq (node:node-text node) (marker-length node)))))
 
 (defun designator-name (node)

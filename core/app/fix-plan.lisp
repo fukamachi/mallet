@@ -15,11 +15,11 @@
       (< (rule:edit-end right) (rule:edit-end left))
       (< (rule:edit-start left) (rule:edit-start right))))
 
-(defun layout-replacement (edit source tree length-limit lookup column line-break)
+(defun layout-replacement (edit source tree syntax length-limit lookup column line-break)
   (let ((replacement (rule:edit-replacement edit))
         (captures (rule:edit-template-captures edit)))
     (if captures
-        (multiple-value-bind (replacement-tree problems) (reader:read-source replacement)
+        (multiple-value-bind (replacement-tree problems) (reader:read-source replacement :syntax syntax)
           (unless problems
             (third (first (layout:layout-edits
                            source
@@ -107,12 +107,12 @@
            (= end (node:node-end node))
            (some (lambda (child) (symbol-ends-at-p child end)) (node:node-children node)))))
 
-(defun token-tail (text end &optional tree)
+(defun token-tail (text end &key tree syntax)
   (let ((last (char text (1- end))))
     (if (and (not (token-constituent-p last))
              (< 1 end)
              (char= #\\ (char text (- end 2)))
-             (symbol-ends-at-p (or tree (reader:read-source text)) end))
+             (symbol-ends-at-p (or tree (reader:read-source text :syntax syntax)) end))
         #\\
         last)))
 
@@ -121,26 +121,28 @@
       (and (eql left #\#) right (find right "(\"'"))
       (and (eql left #\,) (eql right #\@))))
 
-(defun separate-tokens (replacement left right)
+(defun separate-tokens (replacement left right syntax)
   (if (zerop (length replacement))
       (if (joins-token-p left right) " " "")
       (concatenate 'string
                    (when (joins-token-p left (char replacement 0)) " ")
                    replacement
-                   (when (joins-token-p (token-tail replacement (length replacement)) right)
+                   (when (joins-token-p (token-tail replacement (length replacement) :syntax syntax)
+                                    right)
                      " "))))
 
-(defun separate-edit-tokens (edit source replacement left right)
+(defun separate-edit-tokens (edit source replacement left right syntax)
   (let ((start (rule:edit-start edit))
         (end (rule:edit-end edit)))
     (if (or (rule:edit-template-captures edit) (zerop (length replacement)) (= start end))
-        (separate-tokens replacement left right)
+        (separate-tokens replacement left right syntax)
         (separate-tokens replacement
                          (unless (and (plusp start)
                                       (joins-token-p (char source (1- start)) (char source start)))
                            left)
                          (unless (joins-token-p (char source (1- end)) right)
-                           right)))))
+                           right)
+                         syntax))))
 
 (defun crlf-source-p (source)
   (let ((newline (position #\Newline source)))
@@ -176,8 +178,9 @@ Also return the applied ranges and replacement lengths in source order."
                                                 collect (preserve-crlf edit source)))
                             #'edit-before-p)))
     (unless edits (return-from apply-fixes source))
-    (let* ((tree (reader:read-source source))
-           (protected (protected-nodes source tree))
+    (multiple-value-bind (tree problems changes) (reader:read-source source)
+     (declare (ignore problems))
+     (let* ((protected (protected-nodes source tree))
            (lookup (when (some #'rule:edit-template-captures edits)
                      (make-shape-lookup tree run-trees original-tree shape-lookup)))
            (crlf (crlf-source-p source))
@@ -196,17 +199,19 @@ Also return the applied ranges and replacement lengths in source order."
                when (and (<= position start end (length source))
                          (not (eql start previous-start))
                          (every (lambda (node) (preserves-node-p edit node)) protected))
-                 do (let* ((left (if (< position start) (token-tail source start tree) previous-character))
+                 do (let* ((left (if (< position start) (token-tail source start :tree tree) previous-character))
+                           (syntax (reader:syntax-at changes start))
                            (right (when (< end (length source)) (char source end)))
                            (start-column (column-after source position start column))
-                           (replacement (layout-replacement edit source tree line-length lookup start-column line-break)))
+                           (replacement (layout-replacement edit source tree syntax line-length lookup
+                                                            start-column line-break)))
                       (when (and replacement
                                  (not (string= source replacement :start1 start :end1 end)))
                         (when (and crlf (= start end (length source))
                                    (string= replacement (string #\Newline))
                                    (not (eql left #\Return)))
                           (setf replacement line-break))
-                        (setf replacement (separate-edit-tokens edit source replacement left right))
+                        (setf replacement (separate-edit-tokens edit source replacement left right syntax))
                         (write-string source output :start position :end start)
                         (write-string replacement output)
                         (push (list start end (length replacement)) applied)
@@ -215,9 +220,10 @@ Also return the applied ranges and replacement lengths in source order."
                         (setf position end
                               previous-start start
                               previous-character (if (plusp (length replacement))
-                                                     (token-tail replacement (length replacement))
+                                                     (token-tail replacement (length replacement)
+                                                                 :syntax syntax)
                                                      left)
                               column (column-after replacement 0 (length replacement) start-column))))
                finally (write-string source output :start position)))
        (nreverse applied)
-       package-names))))
+       package-names)))))

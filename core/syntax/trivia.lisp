@@ -4,6 +4,7 @@
   (:export #:whitespace-p #:block-comment-end #:line-comment-end #:line-comment-marker
            #:comment-placement #:escaped-text-end #:raw-package-marker #:preserved-token-name
            #:character-literal-end #:triple-quote-position
+           #:pythonic-string-opening-p #:pythonic-string-end
            #:map-source-names #:source-name-occurs-p
            #:name-bounded-p #:map-bounded-words #:bounded-word-p #:blank-ranges))
 (in-package #:mallet/core/syntax/trivia)
@@ -82,8 +83,25 @@
   (check-type text string)
   (or (position-if #'token-delimiter-p text :start (min end (1+ start)) :end end) end))
 
-(defun triple-quote-position (text)
-  "The offset of the first three double quotes in a row outside a comment, or NIL."
+(defun pythonic-string-opening-p (text start &optional (end (length text)))
+  "True when three double quotes in a row start at START."
+  (and (<= (+ start 3) end)
+       (loop for index from start below (+ start 3)
+             always (char= #\" (char text index)))))
+
+(defun pythonic-string-end (text start &optional (end (length text)))
+  "The offset after the pythonic string opening at START and the number of quotes
+on each side of it, or NIL when no such string opens there or it is never closed."
+  (when (pythonic-string-opening-p text start end)
+    (let* ((count (if (and (< (+ start 3) end) (char= #\" (char text (+ start 3)))) 4 3))
+           (close (search "\"\"\"\"" text :end1 count :start2 (+ start count) :end2 end)))
+      (when close
+        (values (+ close count) count)))))
+
+(defun triple-quote-position (text &optional pythonic-p)
+  "The offset of the first three double quotes in a row outside a comment, or NIL.
+PYTHONIC-P, called with an offset, says whether pythonic strings are read there.
+Their quotes and contents are then passed over, unless one is never closed."
   (check-type text string)
   (let ((end (length text))
         (index 0)
@@ -93,12 +111,26 @@
                (cond
                  ((char= char #\\) (incf index 2))
                  ((char= char #\")
-                  (when (and (< (+ index 2) end)
-                             (char= (char text (1+ index)) #\")
-                             (char= (char text (+ index 2)) #\"))
-                    (return index))
-                  (setf in-string (not in-string))
-                  (incf index))
+                  (cond
+                    ((not (pythonic-string-opening-p text index end))
+                     (setf in-string (not in-string))
+                     (incf index))
+                    ((not (and pythonic-p (funcall pythonic-p index)))
+                     (return index))
+                    ;; The quote closes a string and the next one opens a pythonic string.
+                    (in-string
+                     (unless (pythonic-string-end text (1+ index) end)
+                       (return index))
+                     (setf in-string nil)
+                     (incf index))
+                    ;; #?" reads its own text.
+                    ((and (< 1 index) (string= "#?" text :start2 (- index 2) :end2 index))
+                     (return index))
+                    (t
+                     (let ((closed (pythonic-string-end text index end)))
+                       (unless closed
+                         (return (triple-quote-position text)))
+                       (setf index closed)))))
                  (in-string (incf index))
                  ((char= char #\;) (setf index (line-comment-end text index)))
                  ((char= char #\|) (setf index (escaped-text-end text index end char)))
