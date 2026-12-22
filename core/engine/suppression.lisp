@@ -13,7 +13,7 @@
 (in-package #:mallet/core/engine/suppression)
 
 (defstruct suppression
-  kind start end rules reason region-boundary targets used-p (check-stale-p t))
+  kind start end rules unknown-words reason region-boundary targets used-p (check-stale-p t))
 
 (defstruct target
   start end line-start line-end rules coverage used-p)
@@ -64,11 +64,22 @@
              (plain (string-downcase (subseq name (if colon (1+ colon) 0)))))
         (if scope-p plain (canonical-rule-name plain))))))
 
+(defun unknown-rule-name-p (name)
+  (let ((canonical (canonical-rule-name name)))
+    (not (or (string= canonical "all") (rule:rule-name-loaded-p canonical)))))
+
 (defun directive-rules (directive kind)
+  "Return the rule names DIRECTIVE reads, and the words among them that name no rule."
   (let ((operands (active-forms (rest (node:node-children directive)))))
     (when (eq kind :function)
       (setf operands (when operands (list (first operands)))))
-    (remove nil (mapcar (lambda (operand) (legacy-rule-name operand (eq kind :scope))) operands))))
+    (loop for operand in operands
+          for name = (legacy-rule-name operand (eq kind :scope))
+          when name
+            collect name into names
+          when (and name (unknown-rule-name-p name))
+            collect (node:node-text operand) into unknown-words
+          finally (return (values names unknown-words)))))
 
 (defun declaration-body (operator children)
   (cond
@@ -150,11 +161,12 @@
   (let ((suppressions nil)
         (functions (make-hash-table :test #'equal)))
     (labels ((record (directive kind)
-               (let ((entry (make-suppression :kind kind :start (node:node-start directive)
-                                              :end (node:node-end directive)
-                                              :rules (directive-rules directive kind))))
-                 (push entry suppressions)
-                 entry))
+               (multiple-value-bind (names unknown-words) (directive-rules directive kind)
+                 (let ((entry (make-suppression :kind kind :start (node:node-start directive)
+                                                :end (node:node-end directive)
+                                                :rules names :unknown-words unknown-words)))
+                   (push entry suppressions)
+                   entry)))
              (region-or-function (directive)
                (let ((kind (directive-kind directive)))
                  (case kind
@@ -211,19 +223,20 @@
   (canonical-rule-name (string-downcase (if (uiop:string-prefix-p ":" name) (subseq name 1) name))))
 
 (defun comment-rule-words (text start end)
-  (loop with names
+  "Return the rule words between START and END as written, and the reason."
+  (loop with words
         for word-start = (position-if-not #'trivia:whitespace-p text :start start :end end)
         while word-start
         for word-end = (or (position-if #'trivia:whitespace-p text :start word-start :end end) end)
         for word = (subseq text word-start word-end)
-        do (when (and names (member word '("--" "—") :test #'string=))
+        do (when (and words (member word '("--" "—") :test #'string=))
              (let ((reason-start (position-if-not #'trivia:whitespace-p text :start word-end :end end)))
-               (return (values (nreverse names)
+               (return (values (nreverse words)
                                (when reason-start
                                  (string-right-trim " " (subseq text reason-start end)))))))
-           (push (comment-rule-name word) names)
+           (push word words)
            (setf start word-end)
-        finally (return (values (nreverse names) nil))))
+        finally (return (values (nreverse words) nil))))
 
 (defun parse-comment-directive (comment)
   (when (integerp (node:node-marker comment))
@@ -244,11 +257,18 @@
                             (char= (char text rules-start) #\:)
                             (trivia:whitespace-p (char text rules-start))))
                 do (return
-                     (multiple-value-bind (names reason) (comment-rule-words text rules-start end)
-                       (when names
-                         (make-suppression :kind kind :start start
-                                           :end end :region-boundary (line-start source start)
-                                           :rules names :reason reason)))))))))
+                     (multiple-value-bind (words reason) (comment-rule-words text rules-start end)
+                       (when words
+                         (let ((names (mapcar #'comment-rule-name words)))
+                           (make-suppression
+                            :kind kind :start start :end end
+                            :region-boundary (line-start source start)
+                            :rules names
+                            :unknown-words (loop for word in words
+                                                 for name in names
+                                                 when (unknown-rule-name-p name)
+                                                   collect word)
+                            :reason reason))))))))))
 
 (defun comment-suppression-form (forms directive-line)
   (loop for tail on forms
@@ -258,27 +278,65 @@
         when (<= directive-line end-line)
           do (return (values form tail))))
 
+(defun enclosing-list (node)
+  (loop for parent = (node:node-parent node) then (node:node-parent parent)
+        while parent
+        when (member (node:node-kind parent) '(:list :vector))
+          return parent))
+
+(defun code-before-p (comment comments)
+  "True when something other than white space and comments precedes COMMENT on its line."
+  (let* ((source (node:node-source comment))
+         (text (source:source-text source))
+         (index (line-start source (node:node-start comment))))
+    (loop while (< index (node:node-start comment))
+          do (let ((other (find-if (lambda (other)
+                                     (and (<= (node:node-start other) index)
+                                          (< index (node:node-end other))))
+                                   comments)))
+               (cond
+                 (other (setf index (node:node-end other)))
+                 ((trivia:whitespace-p (char text index)) (incf index))
+                 (t (return t)))))))
+
+(defun add-inner-target (entry comment comments)
+  "Cover what a suppression COMMENT inside a list names: its own line when it follows
+code, otherwise the next element."
+  (let ((source (node:node-source comment)))
+    (if (code-before-p comment comments)
+        (let ((start (line-start source (node:node-start comment))))
+          (add-span entry source start (line-limit source start) (suppression-rules entry)))
+        ;; The parent is the list itself, or a prefix such as #+ between it and the comment.
+        (let ((next (find-if (lambda (child) (<= (node:node-end comment) (node:node-start child)))
+                             (node:node-children (node:node-parent comment)))))
+          (when next
+            (add-target entry next))))))
+
 (defun collect-comment-suppressions (tree)
-  (let ((entries (loop for comment in (node:tree-comments tree)
-                       for entry = (parse-comment-directive comment)
-                       when entry collect entry)))
-    (when entries
+  (let* ((comments (node:tree-comments tree))
+         (pairs (loop for comment in comments
+                      for entry = (parse-comment-directive comment)
+                      when entry collect (cons comment entry))))
+    (when pairs
       (let ((source (node:node-source tree))
             (forms (active-forms (node:node-children tree))))
-        (dolist (entry entries)
-          (when (eq (suppression-kind entry) :comment)
-            (let ((start (line-start source (suppression-start entry))))
-              (multiple-value-bind (form tail)
-                  (comment-suppression-form forms (source:offset-line-column source start))
-                (setf forms tail)
-                (loop for directives = (when form (declaim-directives form))
-                      while (find :next directives :key #'directive-kind)
-                      do (setf form (second tail)
-                               tail (rest tail)))
-                (when (and form (null (declaim-directives form)))
-                  (add-span entry source (max start (node:node-start form))
-                            (node:node-end form) (suppression-rules entry)))))))))
-    entries))
+        (loop for (comment . entry) in pairs
+              when (eq (suppression-kind entry) :comment)
+                do (if (enclosing-list comment)
+                       (add-inner-target entry comment comments)
+                       (let ((start (line-start source (suppression-start entry))))
+                         (multiple-value-bind (form tail)
+                             (comment-suppression-form
+                              forms (source:offset-line-column source start))
+                           (setf forms tail)
+                           (loop for directives = (when form (declaim-directives form))
+                                 while (find :next directives :key #'directive-kind)
+                                 do (setf form (second tail)
+                                          tail (rest tail)))
+                           (when (and form (null (declaim-directives form)))
+                             (add-span entry source (max start (node:node-start form))
+                                       (node:node-end form) (suppression-rules entry)))))))))
+    (mapcar #'cdr pairs)))
 
 (defun suppresses-p (entry name start text-p coverage)
   (let* ((line-p (or text-p (and (eq coverage :text-or-token)
@@ -326,6 +384,17 @@
                                                  (make-symbol (string-upcase name))
                                                  (suppression-reason entry)))))))
 
+(defun unknown-name-diagnostics (suppressions source stale-rule)
+  (loop for entry in suppressions
+        append (loop with start = (line-start source (suppression-start entry))
+                     for word in (suppression-unknown-words entry)
+                     collect (rule:make-diagnostic
+                              :rule-name (rule:rule-name stale-rule)
+                              :severity (rule:rule-severity stale-rule)
+                              :start start :end start
+                              :message (format nil "suppression for ~A has no effect: no rule of this name is loaded~@[ (reason: \"~A\")~]"
+                                               word (suppression-reason entry))))))
+
 (defun form-directive-possible-p (source)
   (let ((text (source:source-text source)))
     (or (search "mallet" text :test #'char-equal)
@@ -368,5 +437,6 @@
         (when stale-rule
           (setf diagnostics (nconc (stale-diagnostics local source rules text-or-token-rules stale-rule)
                                    (stale-diagnostics regions source rules text-or-token-rules stale-rule)
+                                   (unknown-name-diagnostics suppressions source stale-rule)
                                    diagnostics)))))
     (values diagnostics (remove-if #'region-enable-p suppressions))))

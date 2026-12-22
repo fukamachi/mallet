@@ -22,3 +22,10 @@ unused-local-nicknames.lisp fix old-fixer-damages-source
 # Comment directives: a mallet:disable without a mallet:enable applies to the
 # end of the file in form rules too, as it does in text rules. This hides more
 # than the old engine did; one region behavior for every rule kind is kept.
+
+# Comment directives inside a form: a standalone mallet:suppress covers only the
+# next element of the list that holds it, and a mallet:suppress after code covers
+# only its line. The old engine hid the rule from the comment to the end of the
+# top-level form, so more is reported than before.
+# A comment, declaim or declare directive that names no loaded rule is reported
+# by stale-suppression. The old engine ignored the name.

@@ -833,3 +833,124 @@
                                                  (when (equal name "stale-suppression")
                                                    (list (diagnostic-message diagnostic))))))))
             (ok (equal expected actual))))))))
+
+(defun suppression-case-marks (lines rules)
+  (let* ((text (format nil "~{~A~%~}" lines))
+         (source (source:make-source text)))
+    (loop for diagnostic in (lint:lint text "suppression.lisp" rules)
+          for name = (rule:diagnostic-rule-name diagnostic)
+          collect (multiple-value-bind (line column)
+                      (rule:diagnostic-location diagnostic source)
+                    (declare (ignore column))
+                    (append (list line name)
+                            (when (equal name "stale-suppression")
+                              (list (diagnostic-message diagnostic))))))))
+
+(defun check-suppression-cases (cases)
+  (let ((rules (mapcan #'preset:find-built-in-rules
+                       '("no-eval" "needless-let*" "missing-else" "bare-float-literal"
+                         "trailing-whitespace" "closing-paren-on-own-line" "stale-suppression"))))
+    (loop for (label lines expected) in cases
+          do (testing label
+               (let ((actual (suppression-case-marks lines rules)))
+                 (ok (equal expected actual)
+                     (format nil "Expected ~S, observed ~S" expected actual)))))))
+
+(defun unused-mark (line name)
+  (list line "stale-suppression"
+        (format nil "suppression for :~A has no effect (no matching violation found)" name)))
+
+(defun unknown-mark (line word)
+  (list line "stale-suppression"
+        (format nil "suppression for ~A has no effect: no rule of this name is loaded" word)))
+
+(deftest comment-inside-form-covers-next-element
+  (check-suppression-cases
+   `(("next element only"
+      ("(progn" "  ; mallet:suppress no-eval" "  (eval x)" "  (eval y))")
+      ((4 "no-eval")))
+     ("binding"
+      ("(let (" "      ; mallet:suppress no-eval" "      (a (eval x))" "      (b (eval y)))"
+       "  (list a b))")
+      ((4 "no-eval")))
+     ("clause"
+      ("(cond" "  ; mallet:suppress no-eval" "  (a (eval x))" "  (b (eval y)))")
+      ((4 "no-eval")))
+     ("stacked comments with other comments between"
+      ("(progn" "  ; mallet:suppress no-eval" "  ;; note" "  ; mallet:suppress missing-else"
+       "  #| block |#" "  (if x (eval y))" "  (eval z))")
+      ((7 "no-eval")))
+     ("enclosing form above the comment"
+      ("(if x" "    ; mallet:suppress missing-else no-eval" "    (eval y))")
+      ((1 "missing-else")))
+     ("whole reader conditional"
+      ("(progn" "  ; mallet:suppress bare-float-literal" "  #+sbcl (list 1.0)" "  (list 2.0))")
+      ((4 "bare-float-literal")))
+     ("whole negated reader conditional"
+      ("(progn" "  ; mallet:suppress bare-float-literal" "  #-sbcl (list 1.0)" "  (list 2.0))")
+      ((4 "bare-float-literal")))
+     ("between a reader condition and its form"
+      ("(progn" "  #+sbcl" "  ; mallet:suppress bare-float-literal" "  (list 1.0)" "  (list 2.0))")
+      ((5 "bare-float-literal")))
+     ("inside a quoted list"
+      ("(list '(a" "        ; mallet:suppress bare-float-literal" "        1.0" "        2.0))")
+      ((4 "bare-float-literal")))
+     ("inside an inactive reader conditional"
+      ("#+(or) (progn" "  ; mallet:suppress bare-float-literal" "  (list 1.0)" "  (list 2.0))")
+      ((4 "bare-float-literal")))
+     ("before the closing parenthesis"
+      ("(progn" "  (list 1)" "  ; mallet:suppress trailing-whitespace" "  ) " "(eval x)")
+      (,(unused-mark 3 "TRAILING-WHITESPACE") (4 "trailing-whitespace") (5 "no-eval")))
+     ("trailing comment covers its line only"
+      ("(progn (eval a)" "  (progn (eval x) ; mallet:suppress no-eval" "    (eval y))"
+       "  (eval z))")
+      ((1 "no-eval") (3 "no-eval") (4 "no-eval")))
+     ("trailing comment after an opening line"
+      ("(defun f (x) ; mallet:suppress no-eval" "  (eval x))")
+      (,(unused-mark 1 "NO-EVAL") (2 "no-eval")))
+     ("comment after a block comment is standalone"
+      ("(progn" "  #| note |# ; mallet:suppress no-eval" "  (eval x)" "  (eval y))")
+      ((4 "no-eval")))
+     ("text and token rules use the lines of the element"
+      ("(progn" "  ; mallet:suppress trailing-whitespace bare-float-literal"
+       "  (list 1) (list 2.0) " "  (list 3.0) )")
+      ((4 "bare-float-literal"))))))
+
+(deftest fixes-skip-comment-covered-elements
+  (let* ((text (format nil "~{~A~%~}" '("(progn" "  ; mallet:suppress trailing-whitespace"
+                                        "  (list 1) " "  (list 2) )")))
+         (rules (preset:find-built-in-rules "trailing-whitespace"))
+         (after (format nil "~A(list 3) ~%" text))
+         (source (source:make-source after)))
+    (ok (equal '(5)
+               (loop for diagnostic in (lint:lint after "suppression.lisp" rules)
+                     when (rule:diagnostic-edits diagnostic)
+                       collect (values (rule:diagnostic-location diagnostic source)))))))
+
+(deftest directives-naming-no-rule
+  (check-suppression-cases
+   `(("comment words as written"
+      (";; mallet:suppress :No-Such no-eval all" "(eval x)")
+      (,(unknown-mark 1 ":No-Such")))
+     ("disable and enable comments"
+      ("; mallet:disable nope" "(list 1)" "; mallet:enable nope")
+      (,(unknown-mark 1 "nope") ,(unknown-mark 3 "nope")))
+     ("declaim and declare"
+      ("(declaim (mallet:suppress-next :nope))" "(list 1)"
+       "(declaim (mallet:disable \"Nix\") (mallet:suppress-function :zilch foo))"
+       "(locally (declare (mallet:suppress :nada)) (list 1))")
+      (,(unknown-mark 1 ":nope") ,(unknown-mark 3 "\"Nix\"") ,(unknown-mark 3 ":zilch")
+       ,(unknown-mark 4 ":nada")))
+     ("rules that are turned off and aliases"
+      ("; mallet:suppress no-allow-other-keys eval-usage all" "(eval x)")
+      ())
+     ("reason and nothing after"
+      ("(list 1)" "; mallet:suppress nope -- why")
+      ((2 "stale-suppression"
+          "suppression for nope has no effect: no rule of this name is loaded (reason: \"why\")")))
+     ("loaded custom rule that is not enabled"
+      (,(progn (mallet/rule:read-rules
+                "(define-rule custom-loaded-only (:match (cl:terpri)) (:severity :info) (:message \"m\"))")
+               "; mallet:suppress custom-loaded-only")
+       "(list 1)")
+      ()))))
