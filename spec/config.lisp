@@ -455,6 +455,30 @@
                             (:for-paths (\"/check.lisp\") (:set-severity :suspicious :error))"
                            :disable-rules '(:no-eval)))))))
 
+(deftest cli-overrides-config-disable
+  (flet ((names (directives path &rest options)
+           (let ((names nil))
+             (call-with-config
+              (format nil "(:mallet-config (:extends :default) ~A)" directives)
+              (lambda (config-path)
+                (let ((config (apply #'config:load-config config-path options)))
+                  (setf names (mapcar #'first
+                                      (rule-settings
+                                       config (merge-pathnames path (uiop:pathname-directory-pathname
+                                                                     config-path))))))))
+             names)))
+    (testing "--enable turns on a rule the config disables"
+      (ok (member "unused-variables"
+                  (names "(:disable :unused-variables)" "x.lisp"
+                         :enable-rules '((:unused-variables)))
+                  :test #'string=)))
+    (testing "--disable reaches the files of a :for-paths block"
+      (dolist (path '("x.lisp" "tests/x.lisp"))
+        (ok (not (member "unused-variables"
+                         (names "(:for-paths (\"tests\") (:disable :no-eval))" path
+                                :disable-rules '(:unused-variables))
+                         :test #'string=)))))))
+
 (defun line-length-settings (text &rest options)
   "The (max severity) of each line-length rule for other.lisp and for check.lisp."
   (let ((result nil))

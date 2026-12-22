@@ -64,6 +64,12 @@ unused-local-nicknames.lisp fix old-fixer-damages-source
 # A quoted glob argument is expanded. The old engine read it as a literal path,
 # linted nothing and succeeded; a glob that matches nothing is now an error.
 #
+# A file that ends before a form or block comment is complete, or has a reader
+# conditional with no form after it, is a parse-error. After syntax the reader
+# does not know, such a break or an unmatched closing parenthesis is not reported;
+# --verbose lists the code that was not read. --fix fixes a file whose only reader
+# problems are feature expressions, and leaves one with dropped code unchanged.
+#
 # Sibling rules have the same scope and exemptions, unlike the old engine:
 # no-eval, runtime-intern, runtime-unintern and no-ignore-errors skip defmacro
 # bodies and eval-when forms without :execute or eval. mixed-optional-and-key and

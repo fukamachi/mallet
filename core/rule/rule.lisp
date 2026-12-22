@@ -910,6 +910,8 @@ Set PROJECT-INDEX to T to query project facts from WHEN."
 (defun read-rules (text)
   (check-type text string)
   (multiple-value-bind (tree problems) (reader:read-source text)
+    ;; Code dropped after an unknown # character does not reject rule text.
+    (setf problems (remove :dropped-code problems :key #'reader:read-problem-kind))
     (when problems
       (invalid-rule "Unreadable rule text at offset ~D" (reader:read-problem-start (first problems))))
     (let ((comment-ends (pat:tree-comment-ends tree)))

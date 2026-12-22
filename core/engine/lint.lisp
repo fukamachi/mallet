@@ -9,12 +9,21 @@
   (:export #:lint))
 (in-package #:mallet/core/engine/lint)
 
-(defun unmatched-close-diagnostics (problems)
+(defun parse-error-message (kind)
+  (case kind
+    (:unmatched-close "Unmatched closing parenthesis")
+    (:unterminated-block-comment "Block comment is not closed")
+    (:missing-feature-operand "No form follows this reader conditional")
+    (:depth-limit "Expression too deeply nested")
+    (t "File ends before this form is complete")))
+
+(defun parse-error-diagnostics (problems)
   (loop for problem in problems
-        when (eq :unmatched-close (reader:read-problem-kind problem))
+        when (eq :error (reader:read-problem-effect problem))
           collect (let ((start (reader:read-problem-start problem)))
                     (rule:make-diagnostic :rule-name "parse-error" :severity :error
-                                          :message "Unmatched closing parenthesis"
+                                          :message (parse-error-message
+                                                    (reader:read-problem-kind problem))
                                           :start start :end (1+ start)))))
 
 (defun lint (source path rules &key project-index)
@@ -38,6 +47,6 @@ PROJECT-INDEX supplies the cross-file facts available to opted-in rules."
                  (when project-index (list project-index)))
         (multiple-value-bind (filtered suppressions)
             (suppression:apply-suppressions tree analysis diagnostics enabled)
-          (values (stable-sort (nconc (unmatched-close-diagnostics problems) filtered)
+          (values (stable-sort (nconc (parse-error-diagnostics problems) filtered)
                                #'rule:diagnostic-before-p)
                   count suppressions problems tree))))))

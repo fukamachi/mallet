@@ -93,6 +93,10 @@
              (when fd (sb-posix:close fd))
           (when temporary (sb-posix:unlink temporary)))))))
 
+(defun blocking-problems (problems)
+  "The PROBLEMS that keep a file from being fixed."
+  (remove nil problems :key #'reader:read-problem-effect))
+
 (defun fix-source-file (file rules run-trees line-length indexes &optional package-check start-text)
   (let* ((path (source-file-path file))
          (original (or start-text (source-file-text file)))
@@ -113,9 +117,10 @@
               for source = original then fixed
               for round from 0
               for diagnostics = (lint:lint source name rules :project-index index)
-              for problems = (if (and (zerop round) (null start-text))
-                                 (source-file-problems file)
-                                 (nth-value 1 (reader:read-source source)))
+              for problems = (blocking-problems
+                              (if (and (zerop round) (null start-text))
+                                  (source-file-problems file)
+                                  (nth-value 1 (reader:read-source source))))
               do (when (zerop round) (setf first-diagnostics diagnostics))
                  (when problems
                    (return (result :read-error first-diagnostics problems)))
@@ -487,7 +492,8 @@ When PREVIEW-TEXTS is supplied, record rewrites in that hash table instead of on
                         collect (read-source-file path preview-texts)
                         and do (setf (gethash path seen) t)))
          (run-trees (loop for file in files
-                          when (and (not (source-file-problems file)) (source-file-tree file))
+                          when (and (not (blocking-problems (source-file-problems file)))
+                                    (source-file-tree file))
                             collect it)))
     (loop for file in files
           for result = (fix-source-file file rules run-trees line-length indexes)

@@ -183,9 +183,14 @@ mallet --init --force src/
 - Mallet limits reader nesting to 128 levels, with the outermost read at level 1.
   If a form exceeds the limit, Mallet reports `Expression too deeply nested` and
   stops form-based linting at that datum.
-- An unmatched opening parenthesis stops analysis of later forms. Mallet reports
-  a stray closing parenthesis as a parse error and continues linting later
-  top-level forms.
+- A file that is broken for certain (it ends inside a form or block comment, a
+  `#+` or `#-` has no form after it, or a closing parenthesis is unmatched) is a
+  `parse-error`, and `--fix` leaves it unchanged.
+- Mallet does not load your code, so it cannot read project-defined reader syntax.
+  It skips a top-level form it cannot read, and drops the code after an unknown `#`
+  character, without a report; `--fix` leaves such a file unchanged. Run with
+  `--verbose` to list those places on stderr. After unknown syntax, an open or
+  unmatched parenthesis is treated as code that was not read, not as an error.
 
 ## Configuration
 

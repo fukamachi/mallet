@@ -3,7 +3,8 @@
   (:local-nicknames (#:text #:mallet/core/source/text))
   (:export #:whitespace-p #:block-comment-end #:line-comment-end #:line-comment-marker
            #:comment-placement #:escaped-text-end #:raw-package-marker #:preserved-token-name
-           #:character-literal-end #:map-source-names #:source-name-occurs-p
+           #:character-literal-end #:triple-quote-position
+           #:map-source-names #:source-name-occurs-p
            #:name-bounded-p #:map-bounded-words #:bounded-word-p #:blank-ranges))
 (in-package #:mallet/core/syntax/trivia)
 
@@ -80,6 +81,30 @@
 (defun character-literal-end (text start &optional (end (length text)))
   (check-type text string)
   (or (position-if #'token-delimiter-p text :start (min end (1+ start)) :end end) end))
+
+(defun triple-quote-position (text)
+  "The offset of the first three double quotes in a row outside a comment, or NIL."
+  (check-type text string)
+  (let ((end (length text))
+        (index 0)
+        (in-string nil))
+    (loop while (< index end)
+          do (let ((char (char text index)))
+               (cond
+                 ((char= char #\\) (incf index 2))
+                 ((char= char #\")
+                  (when (and (< (+ index 2) end)
+                             (char= (char text (1+ index)) #\")
+                             (char= (char text (+ index 2)) #\"))
+                    (return index))
+                  (setf in-string (not in-string))
+                  (incf index))
+                 (in-string (incf index))
+                 ((char= char #\;) (setf index (line-comment-end text index)))
+                 ((char= char #\|) (setf index (escaped-text-end text index end char)))
+                 ((and (char= char #\#) (< (1+ index) end) (char= (char text (1+ index)) #\|))
+                  (setf index (or (block-comment-end text (1+ index) end) end)))
+                 (t (incf index)))))))
 
 (defun name-delimiter-p (char)
   (or (token-delimiter-p char) (char= char #\:)))

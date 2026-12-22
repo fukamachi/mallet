@@ -14,9 +14,10 @@ Exit status `0` means no violation at or above the `--fail-on` level (default `w
 `1` means there is one, and `2` or `3` mean the run failed. Lower-level violations are still
 printed with exit status `0`, so read the output too.
 
-**A clean result does not mean that a file can be read.** A missing closing parenthesis, or
-an unterminated string or `#|` comment, is not reported, and the forms from that point on are
-not checked. Before calling a changed file fine, also load it or run its tests.
+**A clean result does not cover code Mallet could not read.** A file that ends inside a form,
+string or `#|` comment is a `parse-error`, but a form using syntax Mallet does not know is skipped
+without a report, and so is a break that follows such syntax. `--verbose` lists those places on
+stderr. Before calling a changed file fine, also load it or run its tests.
 
 A `.mallet.lisp` without `:extends` in its `:mallet-config` starts from `:default`;
 `(:extends :none)` starts from no rules. A quoted glob such as `'src/**/*.lisp'` is expanded
