@@ -759,8 +759,41 @@
                ("comment directive prefix is case sensitive"
                 ("; MALLET:suppress :no-eval" "(eval x)")
                 ((2 0 "no-eval")))
+               ("unknown directive word suppresses nothing in a form rule"
+                ("; mallet:disable-next-line no-eval" "(eval x)" "; mallet:disabled no-eval"
+                 "(eval y)" "; mallet:suppressed no-eval" "(eval z)")
+                ((2 0 "no-eval") (4 0 "no-eval") (6 0 "no-eval")))
+               ("unknown directive word suppresses nothing in token and text rules"
+                ("; mallet:disabled :all" "; mallet:suppress-next :all" (:tab "(list 2.0)"))
+                ((3 0 "no-tabs") (3 7 "bare-float-literal")))
+               ("unknown directive word does not end a region"
+                ("; mallet:disable :no-eval" "; mallet:enable-foo :no-eval" "(eval x)")
+                ())
+               ("directive words end at any white space"
+                ((:tab "(list 1)") "; mallet:disableno-tabs" (:tab "(list 2)")
+                 "; mallet:enableno-tabs" (:tab "(list 3)"))
+                ((1 0 "no-tabs") (5 0 "no-tabs")))
+               ("directive word without rules"
+                ("; mallet:disable" "; mallet:suppress" "(eval x)")
+                ((3 0 "no-eval")))
+               ("trailing directive with several rules and a reason"
+                ("(eval 2.0) ; mallet:suppress no-eval bare-float-literal -- why" "(eval x)")
+                ((2 0 "no-eval")))
+               ("disable without enable applies to the end of the file"
+                ("; mallet:disable no-eval bare-float-literal" "(eval x)" "(eval 2.0)")
+                ())
                ("comment directive allows adjacent rule name"
                 ("; mallet:suppress:all" "(eval x)")
+                ())
+               ("disable allows adjacent rule name"
+                ("; mallet:disable:no-eval" "(eval x)" "(eval y)")
+                ())
+               ("enable allows adjacent rule name"
+                ("; mallet:disable :no-eval" "(eval x)" "; mallet:enable:no-eval" "(eval y)")
+                ((4 0 "no-eval")))
+               ("adjacent rule name in token and text rules"
+                ("; mallet:disable:no-tabs" (:tab "(list 1)") "; mallet:enable:no-tabs"
+                 "; mallet:suppress:bare-float-literal" "(list 2.0)")
                 ())
                ("region takes precedence over one-form suppression"
                 ("; mallet:disable :all" "; mallet:suppress :no-eval" "(eval x)")
