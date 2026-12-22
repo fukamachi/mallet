@@ -20,7 +20,8 @@
            #:rule-severity #:rule-dialect #:rule-files #:rule-inside #:rule-not-inside #:rule-at
            #:make-text-rule #:make-package-rule #:make-definition-rule #:make-tree-rule #:run-file-check
            #:rule-name-loaded-p #:disabled-conditional-p
-           #:rule-text-check #:rule-token-check-p #:rule-code-p #:rule-category #:rule-option #:with-rule-options
+           #:rule-text-check #:rule-token-check-p #:rule-disabled-code-p
+           #:rule-code-p #:rule-category #:rule-option #:with-rule-options
            #:with-rule-severity #:with-rule-category #:rule-option-declared-p
            #:rule-project-index #:rule-needs-project-index-p #:exported-symbol-p #:test-package-p
            #:function-reference #:function-reference-name #:function-reference-packages
@@ -130,6 +131,7 @@ to include DESTRUCTURING-BIND lambda lists."
   (when nil :type (or null function) :read-only t)
   (tree-check nil :type (or null function) :read-only t)
   (token-check-p nil :type boolean :read-only t)
+  (disabled-code-p nil :type boolean :read-only t)
   (text-check nil :type (or null function) :read-only t)
   (project-index nil :type boolean :read-only t))
 
@@ -308,10 +310,12 @@ Supply PROJECT-INDEX-OPTION to request project facts when that boolean option is
           (let ((option (definition-matcher-project-index-option match)))
             (and option (rule-option rule option)))))))
 
-(defun make-tree-rule (name severity category files check &key options project-index token-check-p lisp-only)
+(defun make-tree-rule (name severity category files check &key options project-index token-check-p disabled-code-p
+                                                    lisp-only)
   "Construct a rule whose CHECK takes the rule, syntax tree and path.
 With PROJECT-INDEX, CHECK also takes the project index as a fourth argument.
-OPTIONS declares the rule options and their defaults."
+OPTIONS declares the rule options and their defaults.  DISABLED-CODE-P keeps
+the reports under a reader conditional that no set of features includes."
   (check-type name string)
   (check-type severity rule-severity)
   (check-type category rule-category)
@@ -319,9 +323,11 @@ OPTIONS declares the rule options and their defaults."
   (check-type check function)
   (check-type project-index boolean)
   (check-type token-check-p boolean)
+  (check-type disabled-code-p boolean)
   (%make-rule :name name :base-severity severity :category category
               :project-index project-index :files files :lisp-only lisp-only :tree-check check
-              :token-check-p token-check-p :options (declared-options name options)))
+              :token-check-p token-check-p :disabled-code-p disabled-code-p
+              :options (declared-options name options)))
 
 (defun run-file-check (rule tree source path &optional project-index)
   (cond

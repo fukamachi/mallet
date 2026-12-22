@@ -1147,3 +1147,27 @@
                  (reported (format nil wrapper "(defvar y 1)") rules)))
       (ok (equal '(("constant-naming" "z"))
                  (reported (format nil wrapper "(defconstant z 1)") rules))))))
+
+(deftest closing-paren-reports-in-disabled-forms
+  (let ((rules (rules-named "closing-paren-on-own-line"))
+        (form (format nil "(progn~% (list 1~%  )~% )")))
+    (ok (= 2 (length (reported form rules))))
+    (dolist (guard '("#+nil" "#+(or)" "#-(and)" "#+sbcl #+nil"))
+      (dolist (wrapper '("~A ~A" "(progn ~A ~A)"))
+        (let ((source (format nil wrapper guard form)))
+          (ok (equal (reported form rules) (reported source rules)) source))))))
+
+(deftest coalton-lisp-body-floats-behind-reader-conditionals
+  (let ((rules (rules-named "bare-float-literal")))
+    (dolist (guard '("#+sbcl" "#-sbcl" "#+nil" "#+(or)" "#-(and)" "#+sbcl #+nil"))
+      (dolist (body '("~A 1.5" "~A (f 1.5)" "(f ~A 1.5)"))
+        (let ((source (format nil "(coalton-toplevel (define v (lisp F () ~?)))" body (list guard))))
+          (ok (equal '(("bare-float-literal" "1.5")) (reported source rules)) source))))
+    (dolist (head '("#+a F #-a G ()" "#-a F ()" "#+nil F G ()" "F #+a (x) #-a ()" "F #-a ()"))
+      (let ((source (format nil "(coalton-toplevel (define v (lisp ~A 1.5)))" head)))
+        (ok (equal '(("bare-float-literal" "1.5")) (reported source rules)) source)))
+    (dolist (source '("(coalton-toplevel #+sbcl (define v 1.5))"
+                      "(coalton-toplevel (define v (f #+nil 1.5 #-sbcl (g 2.5))))"
+                      "(coalton-toplevel (define v (let ((lisp 1.5)) lisp)))"
+                      "(coalton-toplevel (define v (let ((lisp #+a 1.5 #-a 2.5)) lisp)))"))
+      (ok (null (reported source rules)) source))))

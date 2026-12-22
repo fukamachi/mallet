@@ -46,6 +46,7 @@ unused-local-nicknames.lisp fix old-fixer-damages-source
 # bodies and eval-when forms without :execute or eval. mixed-optional-and-key and
 # no-allow-other-keys check defgeneric lambda lists. wrong-otherwise checks ccase
 # and ctypecase. unused-variables checks flet and labels parameters. No rule but
-# the text and token rules reports under a feature expression that is never true.
+# the text and token rules and closing-paren-on-own-line, which checks the source
+# layout, reports under a feature expression that is never true.
 # bare-float-literal skips Coalton code. Naming rules report a nested definition
 # at its name.
