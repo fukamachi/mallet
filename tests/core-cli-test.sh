@@ -439,7 +439,7 @@ check_invalid_rule_option() {
     test "$status" -eq "$5"
     grep -iF ":$option" "$work/new.err"
 }
-check_invalid_rule_option "$work/rule-options" trailing-whitespace unknown-rule-option t 2
+check_invalid_rule_option "$work/rule-options" trailing-whitespace unknown-rule-option t 3
 check_invalid_rule_option "$work/metric-options" function-length max -1 3
 check_invalid_rule_option "$work/metric-options" cyclomatic-complexity max -1 3
 check_invalid_rule_option "$work/metric-options" comment-ratio min-lines -1 3

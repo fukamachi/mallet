@@ -21,6 +21,7 @@ sbcl --noinform --non-interactive \
 ./tests/cli-config-validation-errors-test.sh
 ./tests/cli-end-of-options-separator-test.sh
 ./tests/cli-glob-test.sh
+./tests/cli-config-values-test.sh
 ./tests/cli-format-fix-option-handling-test.sh
 ./tests/cli-src-zero-violations-test.sh
 ./tests/test-infrastructure-hygiene-test.sh

@@ -87,7 +87,9 @@ Return 1 for read errors and 0 when the config is written."
           (formatter:format-line-file (violation:violation-file diagnostic)
                                       (list diagnostic) :stream *error-output*))
         (return-from run-init 1))
-      (let* ((rule-counts (aggregate-violations-by-rule violations))
+      ;; An unreadable file is not a rule, and a config cannot disable it.
+      (let* ((rule-counts (aggregate-violations-by-rule
+                           (remove :file-read-error violations :key #'violation:violation-rule)))
              (config-str (generate-init-config-string rule-counts preset)))
         (with-open-file (out output-path
                              :direction :output

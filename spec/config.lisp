@@ -21,11 +21,18 @@
    "(:mallet-config
      (:extends :none)
      (:enable :missing-else :severity :error)
-     (:enable :no-eval :severity :legacy)
-     (:enable :runtime-intern :severity nil))"
+     (:enable :no-eval :severity :info))"
    (lambda (path)
-     (ok (equal '(("missing-else" :error) ("no-eval" :legacy) ("runtime-intern" nil))
-                (rule-settings (config:load-config path) path))))))
+     (ok (equal '(("missing-else" :error) ("no-eval" :info))
+                (rule-settings (config:load-config path) path)))))
+  (dolist (severity '(":legacy" "nil"))
+    (call-with-config
+     (format nil "(:mallet-config (:extends :none) (:enable :no-eval :severity ~A))" severity)
+     (lambda (path)
+       (ok (eq :invalid-severity
+               (handler-case (progn (config:load-config path) nil)
+                 (config:config-error (condition) (config:config-error-reason condition))))
+           severity)))))
 
 (deftest path-config-precedence
   (call-with-config
@@ -161,7 +168,6 @@
 (deftest config-disable-rule-names
   (call-with-config
    "(:mallet-config (:extends :none) (:enable :no-eval)
-      (:disable :|no-eval|) (:disable :|eval-usage|) (:disable :unknown-rule)
       (:for-paths (\"/check.lisp\") (:disable :eval-usage)))"
    (lambda (path)
      (let ((warnings nil))
@@ -171,7 +177,15 @@
          (let ((config (config:load-config path)))
            (ok (equal '(("no-eval" :warning)) (rule-settings config path)))
            (ok (null (rule-settings config (merge-pathnames "check.lisp" path))))))
-       (ok (= 1 (length warnings)))))))
+       (ok (= 1 (length warnings))))))
+  (dolist (name '(":|no-eval|" ":|eval-usage|" ":unknown-rule"))
+    (call-with-config
+     (format nil "(:mallet-config (:disable ~A))" name)
+     (lambda (path)
+       (ok (eq :unknown-rule
+               (handler-case (progn (config:load-config path) nil)
+                 (config:config-error (condition) (config:config-error-reason condition))))
+           name)))))
 
 (deftest legacy-config-initargs
   (dolist (source '("(:mallet-config (:extends :none) (:enable :no-eval :enabled t))"
@@ -402,3 +416,42 @@
 (deftest init-without-preset-rules-writes-extends-none
   (ok (search "(:extends :none)"
               (uiop:symbol-call :mallet/core/app/init :generate-init-config-string nil :none))))
+
+(deftest for-paths-set-severity
+  (flet ((settings (directives &rest options)
+           (apply #'load-text (format nil "(:mallet-config (:extends :none) ~A)" directives)
+                  options)))
+    (testing "over the severity the rule has otherwise, in those paths only"
+      (ok (equal '((("no-eval" :warning)) (("no-eval" :error)))
+                 (settings "(:enable :no-eval)
+                            (:for-paths (\"/check.lisp\") (:set-severity :suspicious :error))")))
+      (ok (equal '((("no-eval" :error)) (("no-eval" :info)))
+                 (settings "(:enable :no-eval :severity :error)
+                            (:set-severity :suspicious :warning)
+                            (:for-paths (\"/check.lisp\") (:set-severity :suspicious :info))"))))
+    (testing "the later of two in one :for-paths wins"
+      (ok (equal '(("no-eval" :info))
+                 (second (settings "(:enable :no-eval)
+                                    (:for-paths (\"/check.lisp\")
+                                      (:set-severity :suspicious :error)
+                                      (:set-severity :suspicious :info))")))))
+    (testing "not over a severity an :enable in the same :for-paths states"
+      (ok (equal '(() (("no-eval" :error)))
+                 (settings "(:for-paths (\"/check.lisp\")
+                              (:set-severity :suspicious :info)
+                              (:enable :no-eval :severity :error))"))))
+    (testing "a rule the command line enables"
+      (let ((directives "(:for-paths (\"/check.lisp\") (:set-severity :suspicious :error))"))
+        (ok (equal '((("no-eval" :warning)) (("no-eval" :error)))
+                   (settings directives :enable-rules '((:no-eval)))))
+        (ok (equal '((("no-eval" :info)) (("no-eval" :info)))
+                   (settings directives :enable-rules '((:no-eval :severity :info)))))
+        (ok (equal '((("no-eval" :warning)) (("no-eval" :error)))
+                   (settings "(:for-paths (\"/check.lisp\") (:disable :no-eval)
+                                (:set-severity :suspicious :error))"
+                             :preset-override :none :enable-rules '((:no-eval)))))))
+    (testing "a rule the command line disables stays off"
+      (ok (equal '(() ())
+                 (settings "(:enable :no-eval)
+                            (:for-paths (\"/check.lisp\") (:set-severity :suspicious :error))"
+                           :disable-rules '(:no-eval)))))))

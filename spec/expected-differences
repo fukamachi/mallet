@@ -43,6 +43,11 @@ unused-local-nicknames.lisp fix old-fixer-damages-source
 # Configuration and file arguments.
 # A :mallet-config without :extends starts from :default; the old engine started
 # from no rules. (:extends :none) keeps that start.
+# Mistakes in a config file are errors (exit 3): an unknown severity or :disable
+# name, extra :disable arguments, a directive that is not a list or has no effect
+# where it stands. The old engine ignored them. :set-severity works in :for-paths.
+# Different preset flags conflict, and --none runs only the rules the command line
+# enables, with the settings the config gives them.
 # A quoted glob argument is expanded. The old engine read it as a literal path,
 # linted nothing and succeeded; a glob that matches nothing is now an error.
 #

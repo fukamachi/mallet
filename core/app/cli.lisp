@@ -302,8 +302,7 @@ Severity ordering: error > warning > info."
     (format t "~A~%" (string-downcase name))))
 
 (defun resolve-configuration (path preset cli-rules first-file)
-  (let ((config-path (or path (unless (eq preset :none)
-                                (config:find-config-file first-file))))
+  (let ((config-path (or path (config:find-config-file first-file)))
         (options (list :preset-override preset
                        :enable-rules (getf cli-rules :enable-rules)
                        :disable-rules (getf cli-rules :disable-rules))))
@@ -784,9 +783,8 @@ Severity ordering: error > warning > info."
     (uiop:quit
      (handler-case (run-command arguments)
        (config:config-error (condition)
-         (let ((unknown-option-p (eq :unknown-option (config:config-error-reason condition))))
-           (format *error-output* "~:[Error~;Fatal error~]: ~A~%" unknown-option-p condition)
-           (if unknown-option-p 2 3)))
+         (format *error-output* "Error: ~A~%" condition)
+         3)
        ((or errors:cli-error rule:rule-error) (condition)
          (format *error-output* "Error: ~A~%" condition)
          3)
