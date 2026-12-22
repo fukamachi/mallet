@@ -37,8 +37,11 @@ When the code is right as written, suppress that rule at that place and give the
   (eval form))
 ```
 
-The comment covers the whole form below it. A suppression that matches nothing is itself
-reported, unless the rule it names is turned off. `mallet:disable` is different: it turns the
+The comment covers the whole form below it. A suppression or `mallet:disable` that hides
+nothing is itself reported, unless the rule it names is turned off or is `stale-suppression`.
+So is a directive that names no rule or is written where it is not applied; the message says
+what to write instead. Rule names and the comment words are read in any case.
+`mallet:disable` is different: it turns the
 rule off up to the matching `mallet:enable`, or to the end of the file. The last
 `disable` or `enable` naming the rule or `all` decides, so `enable x` after `disable all` turns
 `x` back on. There is no next-line

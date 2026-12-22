@@ -349,7 +349,7 @@ A `mallet:disable` without a matching `mallet:enable` applies to the end of the 
 ; mallet:suppress needless-let* unused-variables
 ```
 
-Rule names are case-insensitive. A `; mallet:suppress` on its own line suppresses violations on the immediately following form: above a top-level form, that form; inside a form, only the next element of the list that holds the comment (a binding, a clause, a quoted form, or a whole `#+`/`#-` form). With no element after it, it covers nothing. When placed as a trailing comment on a line inside a form, it suppresses the violations reported on that line and nothing else. Text and token rules work by lines, so a form on the same line as the covered one shares its line for them.
+Rule names and the words `mallet:suppress`, `mallet:disable` and `mallet:enable` are case-insensitive. Every directive reads a name written as a keyword, string or symbol, with or without a package prefix. A `; mallet:suppress` on its own line suppresses violations on the immediately following form: above a top-level form, that form; inside a form, only the next element of the list that holds the comment (a binding, a clause, a quoted form, or a whole `#+`/`#-` form). With no element after it, it covers nothing. When placed as a trailing comment on a line inside a form, it suppresses the violations reported on that line and nothing else. Text and token rules work by lines, so a form on the same line as the covered one shares its line for them.
 
 > **Note:** Trailing same-line suppress is reliable only for single-line forms. For multi-line forms, place the `; mallet:suppress` on a standalone line immediately before the form.
 

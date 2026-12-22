@@ -68,16 +68,13 @@
 ; ^^^^^^^^ no-eval warning
 (locally (declare (mallet:suppress other:no-eval "reason")) (eval x))
   (locally (declare (mallet:suppress :eval-usage)) (eval x))
-;                                                  ^^^^^^^^ no-eval warning
   (progn (declare (mallet:suppress :all)) (eval x))
 ;                                         ^^^^^^^^ no-eval warning
 (let ((x (eval x))) (declare (mallet:suppress :all)) (eval x))
 (declaim (mallet:suppress-next no-eval))
   (eval x)
-; ^^^^^^^^ no-eval warning
 (declaim (mallet:suppress-next custom:no-eval))
   (eval x)
-; ^^^^^^^^ no-eval warning
 (declaim (mallet:suppress-next #:no-eval))
 (eval x)
 (declaim (mallet::suppress-next :no-eval))

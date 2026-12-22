@@ -576,12 +576,21 @@ Loop variables should be used within the loop body.
 
 ### `:stale-suppression`
 
-A suppression directive (inline comment or `#+mallet` form) has no effect because no matching violation was found at the suppressed location.
+A suppression directive (inline comment or `#+mallet` form) has no effect.
 
 This rule fires when:
-- A `; mallet:suppress rule-name` comment is present but the named rule produces no violation on that form.
-- A `; mallet:disable` / `; mallet:enable` region contains no violations for the listed rules.
-- A directive (comment, `declaim` or `declare`) names a rule when no rule of that name is loaded. `all` is valid, and a rule that exists but is turned off is not reported.
+- A `suppress`, `suppress-next` or `suppress-function` directive names a rule that hides no violation there.
+- A `disable`, comment or `declaim`, names an enabled rule or `all` and hides no violation while it is the directive in force, that is, up to the next `disable` or `enable` naming the rule or `all`. A `disable` of a rule that is turned off, or of `stale-suppression`, is not reported.
+- A directive names a rule when no rule of that name is loaded. `all` is valid, and a rule that exists but is turned off is not reported.
+- A `mallet:` comment or `declaim` directive names no rule.
+- A directive is written where Mallet does not apply it, so that it hides nothing:
+  - `(declaim (mallet:suppress ...))` or a top-level `(declare (mallet:...))`
+  - `disable`, `enable`, `suppress-next` or `suppress-function` inside `declare`
+  - `disable`, `enable` or `suppress-function` in a `declaim` inside another form
+  - `disable`, `enable` or `suppress-function` in the same `declaim` as `suppress-next`
+  - `(declare (mallet:suppress ...))` in a form where Mallet does not apply it, such as `dolist` or `when`, or after a docstring
+
+Every directive reads a rule name alike, in any case: `:no-eval`, `"no-eval"`, `no-eval`, `#:no-eval`, a package-qualified symbol, a deprecated alias such as `eval-usage`, or `all`.
 
 Enable this rule to catch outdated suppression comments left behind after code changes.
 
