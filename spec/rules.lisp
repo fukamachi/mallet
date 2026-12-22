@@ -761,9 +761,9 @@
                 ("(declaim (mallet:disable :no-eval))" "(eval x)"
                  "; mallet:enable :no-eval" "(eval y)")
                 ((4 0 "no-eval")))
-               ("comment directive prefix is case sensitive"
+               ("comment directive words ignore case"
                 ("; MALLET:suppress :no-eval" "(eval x)")
-                ((2 0 "no-eval")))
+                ())
                ("unknown directive word suppresses nothing in a form rule"
                 ("; mallet:disable-next-line no-eval" "(eval x)" "; mallet:disabled no-eval"
                  "(eval y)" "; mallet:suppressed no-eval" "(eval z)")
@@ -780,7 +780,11 @@
                 ((1 0 "no-tabs") (5 0 "no-tabs")))
                ("directive word without rules"
                 ("; mallet:disable" "; mallet:suppress" "(eval x)")
-                ((3 0 "no-eval")))
+                ((1 0 "stale-suppression"
+                  "mallet:disable has no effect: it names no rule; write ; mallet:disable rule-name, or all")
+                 (2 0 "stale-suppression"
+                  "mallet:suppress has no effect: it names no rule; write ; mallet:suppress rule-name, or all")
+                 (3 0 "no-eval")))
                ("trailing directive with several rules and a reason"
                 ("(eval 2.0) ; mallet:suppress no-eval bare-float-literal -- why" "(eval x)")
                 ((2 0 "no-eval")))
@@ -808,7 +812,11 @@
                 ("; mallet:disable :no-eval" "(list 1)" "; mallet:enable :no-eval"
                  "(declaim (mallet:disable :no-eval))" "(list 2)"
                  "(declaim (mallet:enable :no-eval))" "(eval x)")
-                ((7 0 "no-eval")))
+                ((1 0 "stale-suppression"
+                  "suppression for :NO-EVAL has no effect (no matching violation found)")
+                 (4 0 "stale-suppression"
+                  "suppression for :NO-EVAL has no effect (no matching violation found)")
+                 (7 0 "no-eval")))
                ("stale directives"
                 ("; mallet:suppress :no-eval -- no call" "(list 1)"
                  "(declaim (mallet:suppress-next :no-eval))" "(list 2)")
@@ -1044,6 +1052,123 @@
                "; mallet:suppress custom-loaded-only")
        "(list 1)")
       ()))))
+
+(deftest directives-read-rule-names-alike
+  (dolist (name '(":no-eval" "\"no-eval\"" "no-eval" "#:no-eval" "mallet:no-eval" "other::no-eval"
+                  ":NO-EVAL" "\":No-Eval\"" "No-Eval" ":eval-usage" "eval-usage" ":all" "ALL"))
+    (check-suppression-cases
+     (loop for (label . lines) in
+           `(("suppress-next" "(declaim (mallet:suppress-next ~A))" "(eval x)")
+             ("suppress-function" "(declaim (mallet:suppress-function ~A f))" "(defun f (x) (eval x))")
+             ("disable" "(declaim (mallet:disable ~A))" "(eval x)")
+             ("enable" "(declaim (mallet:disable :all))" "(declaim (mallet:enable ~A))" "(eval x)")
+             ("suppress" "(locally (declare (mallet:suppress ~A)) (eval x))")
+             ("comment suppress" "; Mallet:Suppress ~A" "(eval x)")
+             ("comment disable" "; MALLET:DISABLE ~A" "(eval x)")
+             ("comment enable" "; mallet:disable all" "; Mallet:ENABLE ~A" "(eval x)"))
+           for enable-p = (search "enable" label)
+           collect (list (format nil "~A ~A" label name)
+                         (mapcar (lambda (line) (format nil line name)) lines)
+                         (cond
+                           ((not enable-p) ())
+                           ;; The disable all before it then hides nothing.
+                           (t (list (unused-mark 1 "ALL")
+                                    (list (length lines) "no-eval")))))))))
+
+(defun ineffective-mark (line message)
+  (list line "stale-suppression" message))
+
+(deftest ineffective-directives-say-what-to-write
+  (let ((top "; write (declaim (mallet:~A ...)) at top level")
+        (next "; write (declaim (mallet:suppress-next ...)) before the form, or (declare (mallet:suppress ...)) in its body"))
+    (flet ((declare-mark (line word instead)
+             (ineffective-mark line (format nil "mallet:~A in declare has no effect~?" word instead (list word))))
+           (nested-mark (line word)
+             (ineffective-mark line (format nil "mallet:~A inside another form has no effect~?" word top (list word))))
+           (unapplied-mark (line)
+             (ineffective-mark line "mallet:suppress has no effect in this declare; write (declaim (mallet:suppress-next ...)) before the form"))
+           (empty-mark (line word written)
+             (ineffective-mark line (format nil "mallet:~A has no effect: it names no rule; write ~A" word written))))
+      (check-suppression-cases
+       `(("declaim suppress"
+          ("(declaim (mallet:suppress :no-eval))" "(eval x)")
+          (,(ineffective-mark 1 (concatenate 'string "mallet:suppress in declaim has no effect" next))
+           (2 "no-eval")))
+         ("top-level declare suppress"
+          ("(declare (mallet:suppress :no-eval))" "(eval x)")
+          (,(ineffective-mark 1 (concatenate 'string "mallet:suppress in a top-level declare has no effect" next))
+           (2 "no-eval")))
+         ("top-level declare disable"
+          ("(declare (mallet:disable :no-eval))" "(eval x)")
+          (,(declare-mark 1 "disable" top) (2 "no-eval")))
+         ("region and next directives inside declare"
+          ("(locally (declare (mallet:disable :no-eval) (mallet:enable :no-eval)) (eval x))"
+           "(defun f () (declare (mallet:suppress-next :no-eval) (mallet:suppress-function :no-eval f)) (eval x))")
+          (,(declare-mark 1 "disable" top) ,(declare-mark 1 "enable" top) (1 "no-eval")
+           ,(declare-mark 2 "suppress-function" top)
+           ,(declare-mark 2 "suppress-next" "; write (declaim (mallet:~A ...)) before the form")
+           (2 "no-eval")))
+         ("disable and enable inside another form"
+          ("(progn (declaim (mallet:disable :no-eval)) (eval x))"
+           "(progn (declaim (mallet:enable :no-eval)) (eval x))")
+          (,(nested-mark 1 "disable") (1 "no-eval") ,(nested-mark 2 "enable") (2 "no-eval")))
+         ("suppress-function inside another form"
+          ("(progn (declaim (mallet:suppress-function :no-eval f)))" "(defun f (x) (eval x))")
+          (,(nested-mark 1 "suppress-function") (2 "no-eval")))
+         ("declare where it is not applied"
+          ("(dolist (a b) (declare (mallet:suppress :no-eval)) (eval a))"
+           "(when a (declare (mallet:suppress :no-eval)) (eval a))"
+           "(defun f (x) \"doc\" (declare (mallet:suppress :no-eval)) (eval x))")
+          (,(unapplied-mark 1) (1 "no-eval") ,(unapplied-mark 2) (2 "no-eval")
+           ,(unapplied-mark 3) (3 "no-eval")))
+         ("no rule named"
+          ("(declaim (mallet:disable))" "(declaim (mallet:enable))" "(declaim (mallet:suppress-next))"
+           "(eval x)" "(declaim (mallet:suppress-function))" "; mallet:enable"
+           "; mallet:disable -- why")
+          (,(empty-mark 1 "disable" "(declaim (mallet:disable :rule-name)), or :all")
+           ,(empty-mark 2 "enable" "(declaim (mallet:enable :rule-name)), or :all")
+           ,(empty-mark 3 "suppress-next" "(declaim (mallet:suppress-next :rule-name)), or :all")
+           (4 "no-eval")
+           ,(empty-mark 5 "suppress-function" "(declaim (mallet:suppress-function :rule-name name)), or :all")
+           ,(empty-mark 6 "enable" "; mallet:enable rule-name, or all")
+           ,(empty-mark 7 "disable" "; mallet:disable rule-name, or all (reason: \"why\")")))
+         ("quoted data and applied declarations are quiet"
+          ("'(declare (mallet:disable :no-eval))" "'(progn (declaim (mallet:suppress)))"
+           "(defun f (x) (declare (ignore x) (mallet:suppress :no-eval)) (eval 1))")
+          ()))))))
+
+(deftest disables-that-hide-nothing-are-reported
+  (dolist (form '(:comment :declaim))
+    (flet ((marks (&rest steps)
+             (sort (loop for (line nil name) in (region-marks
+                                                 (region-source form steps)
+                                                 (mapcan #'preset:find-built-in-rules
+                                                         '("no-eval" "bare-float-literal"
+                                                           "trailing-whitespace" "stale-suppression")))
+                         collect (list line name))
+                   #'< :key #'first)))
+      (testing (string-downcase form)
+        (dolist (name '("no-eval" "bare-float-literal" "trailing-whitespace" "all"))
+          (ok (equal '((1 "stale-suppression")) (marks `(:disable ,name) "(list 1)")) name)
+          (ok (equal '((1 "stale-suppression"))
+                     (marks `(:disable ,name) `(:enable ,name) "(list 1)"))
+              name))
+        ;; Off, unknown to the run, or stale-suppression itself.
+        (ok (null (marks '(:disable "needless-let*" "stale-suppression") "(list 1)")))
+        (ok (null (marks '(:disable "no-eval") "(eval x)")))
+        (ok (null (marks '(:disable "all") "(list 2.0)")))
+        (ok (null (marks '(:disable "no-eval" "all") "(eval x)"))
+            "one violation serves both names")
+        ;; The later directive is the one in force.
+        (ok (equal '((1 "stale-suppression"))
+                   (marks '(:disable "no-eval") '(:disable "no-eval") "(eval x)")))
+        (ok (null (marks '(:disable "no-eval") "(eval x)" '(:disable "no-eval") "(eval y)")))
+        (ok (equal '((1 "stale-suppression"))
+                   (marks '(:disable "all") '(:disable "no-eval") "(eval x)")))
+        (ok (equal '((4 "stale-suppression"))
+                   (marks '(:disable "all") '(:enable "no-eval") "(list 2.0)"
+                          '(:disable "no-eval") '(:enable "no-eval"))))
+        (ok (null (marks '(:disable "all") '(:enable "no-eval") "(list 2.0)")))))))
 
 (defun rules-named (&rest names)
   (loop for name in names append (preset:find-built-in-rules name)))

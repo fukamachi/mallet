@@ -108,6 +108,18 @@ hidden "region open to the end" '; mallet:disable missing-final-newline\n(list 1
 hidden "region closed on the last line" '; mallet:disable missing-final-newline\n(list 1)\n; mallet:enable missing-final-newline'
 hidden "suppress-next" '(declaim (mallet:suppress-next :missing-final-newline))\n(list 1)'
 hidden "multi-line form" '; mallet:suppress :missing-final-newline\n(list\n 1)'
+hidden "declaim region open to the end" '(declaim (mallet:disable :missing-final-newline))\n(list 1)'
+hidden "declaim region closed on the last line" '(declaim (mallet:disable :all))\n(list 1)\n(declaim (mallet:enable :all))'
+
+stale() {
+    printf "$2" >stale.lisp
+    run 1 $final stale.lisp
+    expect "$1" "1:1 stale-suppression
+4:1 missing-final-newline" "$(line_positions)"
+}
+stale "suppress far from the end" '; mallet:suppress missing-final-newline\n(list 1)\n\n(list 2)'
+stale "region closed before the last line" '; mallet:disable missing-final-newline\n(list 1)\n; mallet:enable missing-final-newline\n(list 2)'
+stale "declaim region closed before the last line" '(declaim (mallet:disable :missing-final-newline))\n(list 1)\n(declaim (mallet:enable :missing-final-newline))\n(list 2)'
 
 printf '(list 1)\n' >unreadable.lisp
 printf '\300\200' >>unreadable.lisp
