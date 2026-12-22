@@ -6,10 +6,10 @@
 ;            ^^^^^ constant-naming info: Constant 'Limit' should be named +Limit+
 (alexandria:define-constant +limit+ 2)
   (progn
-; ^^^^^^ constant-naming info: Constant 'nested' should be named +nested+
-; ^^^^^^ special-variable-naming info: Special variable 'nested' should be named *nested*
   (defvar nested 1)
+;         ^^^^^^ special-variable-naming info: Special variable 'nested' should be named *nested*
   (defconstant nested 2))
+;              ^^^^^^ constant-naming info: Constant 'nested' should be named +nested+
 (progn '(defvar quoted 1))
 '(defconstant quoted 1)
   (defconstant (foo bar) 1)

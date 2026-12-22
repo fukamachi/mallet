@@ -11,6 +11,8 @@ Rules are organized by category. Each rule shows its severity and default preset
 
 The **Default** column below reflects `:default` preset membership. Rules marked as "strict" are off in `:default` but enabled in `:strict`.
 
+**Disabled code**: Code under a reader conditional that no set of features includes, such as `#+nil`, `#+(or)` or `#-(and)`, is reported only by the rules that check the source text itself (the [Format](#format) rules, `:double-colon-access` and `:bare-float-literal`).
+
 **Suppressing violations**: Any rule can be suppressed using `#+mallet (declaim (mallet:suppress-next :rule-name))`. See the README for details.
 
 Built-in rule definitions and preset membership live in `core/rules/`. Rule
@@ -22,7 +24,7 @@ specifications in `spec/rules/` exercise the reader and engine that the CLI uses
 
 | Rule | Description | Severity | Default | Options |
 |------|-------------|----------|---------|---------|
-| [`:wrong-otherwise`](#wrong-otherwise) | `ecase`/`etypecase` with `otherwise`/`t` clause | error | on | |
+| [`:wrong-otherwise`](#wrong-otherwise) | `ecase`/`etypecase`/`ccase`/`ctypecase` with `otherwise`/`t` clause | error | on | |
 | [`:mixed-optional-and-key`](#mixed-optional-and-key) | Mixing `&optional` and `&key` parameters | error | on | |
 | [`:asdf-if-feature-keyword`](#asdf-if-feature-keyword) | Feature expressions must use keywords in defsystem | warning | on | |
 | [`:asdf-secondary-system-name`](#asdf-secondary-system-name) | Secondary systems must use `primary/suffix` name | warning | on | |
@@ -97,7 +99,7 @@ specifications in `spec/rules/` exercise the reader and engine that the CLI uses
 | Rule | Description | Severity | Default | Options |
 |------|-------------|----------|---------|---------|
 | [`:function-length`](#function-length) | Function exceeds maximum line count | info | off | `:max` (50) |
-| [`:cyclomatic-complexity`](#cyclomatic-complexity) | Function has high cyclomatic complexity | info | off | `:max` (20), `:variant` (standard) |
+| [`:cyclomatic-complexity`](#cyclomatic-complexity) | Function has high cyclomatic complexity | info | off | `:max` (15), `:variant` (modified) |
 | [`:comment-ratio`](#comment-ratio) | Function has too many comments | info | off | `:max` (0.5), `:min-lines` (5), `:include-docstrings` (nil) |
 
 ## Correctness
@@ -106,7 +108,7 @@ Rules that catch objectively wrong code — constructs that defeat language sema
 
 ### `:wrong-otherwise`
 
-`ecase` and `etypecase` should not have `otherwise` or `t` clauses.
+`ecase`, `etypecase`, `ccase` and `ctypecase` should not have `otherwise` or `t` clauses.
 
 ```lisp
 ;; Bad: defeats exhaustiveness checking
@@ -125,7 +127,7 @@ Rules that catch objectively wrong code — constructs that defeat language sema
 
 ### `:mixed-optional-and-key`
 
-Don't mix `&optional` and `&key` in lambda lists.
+Don't mix `&optional` and `&key` in lambda lists. The lambda list of `defgeneric` is checked too; the lambda lists of its `:method` options are not.
 
 ```lisp
 ;; Bad: ambiguous parameter binding
@@ -231,7 +233,7 @@ Avoid using `cl:eval` at runtime. Runtime evaluation of arbitrary code is a comm
 
 **Exclusions**:
 - `defmacro` bodies are skipped (macro expansion code is not runtime)
-- `eval-when` bodies are only checked when `:execute` is in the situation list
+- `eval-when` bodies are only checked when `:execute` (or `eval`) is in the situation list
 
 **Severity**: warning | **Default**: enabled
 
@@ -240,9 +242,11 @@ Avoid using `cl:eval` at runtime. Runtime evaluation of arbitrary code is a comm
 Avoid using symbol-interning functions at runtime. Runtime interning causes symbol table side effects, makes code harder to reason about, and is often a sign that a macro or compile-time mechanism should be used instead.
 
 Detected functions:
-- `cl:intern`, `cl:unintern`
+- `cl:intern`
 - `uiop:intern*`
 - `alexandria:symbolicate`, `alexandria:format-symbol`, `alexandria:make-keyword`
+
+`cl:unintern` is not reported by this rule; see [`:runtime-unintern`](#runtime-unintern).
 
 ```lisp
 ;; Bad
@@ -256,7 +260,7 @@ Detected functions:
 
 **Exclusions**:
 - `defmacro` bodies are skipped (macro expansion code is not runtime)
-- `eval-when` bodies are only checked when `:execute` is in the situation list
+- `eval-when` bodies are only checked when `:execute` (or `eval`) is in the situation list
 
 **Severity**: warning | **Default**: disabled
 
@@ -274,6 +278,7 @@ Avoid calling `cl:unintern` at runtime. `unintern` mutates the live package stru
 
 **Exclusions**:
 - `defmacro` bodies are skipped (macro expansion code is not runtime)
+- `eval-when` bodies are only checked when `:execute` (or `eval`) is in the situation list
 
 **Severity**: warning | **Default**: disabled
 
@@ -342,6 +347,7 @@ Avoid using `cl:ignore-errors` at runtime. `ignore-errors` silently swallows all
 
 **Exclusions**:
 - `defmacro` bodies are skipped (macro expansion code is not runtime)
+- `eval-when` bodies are only checked when `:execute` (or `eval`) is in the situation list
 
 **Severity**: warning | **Default**: enabled
 
@@ -349,7 +355,7 @@ Avoid using `cl:ignore-errors` at runtime. `ignore-errors` silently swallows all
 
 > **Deprecated alias**: `:allow-other-keys` (use `:no-allow-other-keys`)
 
-Avoid `&allow-other-keys` in lambda lists. It disables keyword argument checking, hiding typos and invalid arguments that would otherwise be caught at call sites.
+Avoid `&allow-other-keys` in lambda lists. It disables keyword argument checking, hiding typos and invalid arguments that would otherwise be caught at call sites. The lambda list of `defgeneric` is checked too; the lambda lists of its `:method` options are not.
 
 ```lisp
 ;; Bad: silently accepts any keyword
@@ -361,7 +367,7 @@ Avoid `&allow-other-keys` in lambda lists. It disables keyword argument checking
   ...)
 ```
 
-**Severity**: warning | **Default**: enabled
+**Severity**: warning | **Default**: disabled (`:strict` and above)
 
 ### `:double-colon-access`
 
@@ -437,7 +443,7 @@ ASDF systems, components, and dependencies should use strings not symbols. Appli
 
 ### `:bare-float-literal`
 
-Float literals should have explicit type markers (`f`, `d`, `s`, `l`). Without a marker, the type depends on `*read-default-float-format*`, which can vary.
+Float literals should have explicit type markers (`f`, `d`, `s`, `l`). Without a marker, the type depends on `*read-default-float-format*`, which can vary. Floats in `coalton-toplevel` are not reported, except inside `(lisp ...)` bodies.
 
 ```lisp
 ;; Bad: depends on *read-default-float-format*
@@ -478,7 +484,7 @@ Rules that detect dead code and unused definitions.
 
 ### `:unused-variables`
 
-Variables should be used or explicitly ignored with `(declare (ignore ...))` or underscore prefix.
+Variables should be used or explicitly ignored with `(declare (ignore ...))` or underscore prefix. This includes the parameters of `flet` and `labels` functions.
 
 ```lisp
 ;; Bad
@@ -785,7 +791,7 @@ Package prefixes `asdf:`, `cl:`, `common-lisp:`, and `uiop:` are redundant in `.
 
 ### `:missing-docstring`
 
-Top-level definitions should have docstrings. Applies to `defun`, `defmacro`, `defgeneric`, and `defclass` forms. `defmethod` is exempt because methods inherit documentation from the generic function.
+Top-level definitions should have docstrings. Applies to `defun`, `defmacro`, `defgeneric`, `defclass` and `define-condition` forms, and to `deftype` forms whose body has two or more forms. `defmethod` is exempt because methods inherit documentation from the generic function.
 
 ```lisp
 ;; Bad: no docstring
@@ -986,8 +992,8 @@ Nested `flet`/`labels` functions are counted separately.
 Functions should not exceed maximum cyclomatic complexity.
 
 **Options**:
-- `:max` (default: 20) - Maximum allowed complexity
-- `:variant` (default: `:standard`) - `:standard` or `:modified`
+- `:max` (default: 15) - Maximum allowed complexity
+- `:variant` (default: `:modified`) - `:standard` or `:modified`
 
 **Complexity calculation** (`:standard` variant):
 - **Base**: 1 per function
