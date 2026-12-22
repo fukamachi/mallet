@@ -5,6 +5,7 @@
                     (#:errors #:mallet/core/app/errors)
                     (#:init #:mallet/core/app/init)
                     (#:formatter #:mallet/core/app/formatter)
+                    (#:glob #:mallet/core/app/glob)
                     (#:fix-files #:mallet/core/app/fix-files)
                     (#:node #:mallet/core/syntax/node)
                     (#:project #:mallet/core/app/project)
@@ -19,6 +20,25 @@
 (in-package #:mallet/core/app/cli)
 
 (defvar *debug-mode* nil)
+
+(defun source-file-name-p (path)
+  (some (lambda (type)
+          (and (uiop:string-suffix-p path type)
+               (not (uiop:string-suffix-p path (concatenate 'string "/" type)))
+               (string/= path type)))
+        '(".lisp" ".asd")))
+
+(defun glob-matches (argument)
+  "The directories and Lisp source files that the glob ARGUMENT matches, as strings.
+The second value lists every match. Signals when nothing matches."
+  (let ((matches (glob:expand-glob argument)))
+    (unless matches
+      (error 'errors:file-not-found :path argument))
+    (values (remove-if-not (lambda (path)
+                             (or (uiop:directory-exists-p (uiop:parse-native-namestring path))
+                                 (source-file-name-p path)))
+                           matches)
+            matches)))
 
 (defun expand-file-args (file-args)
   "Expand FILE-ARGS into a list of Lisp source file pathnames.
@@ -36,21 +56,26 @@ Handles wildcards and directories, excluding common non-source directories."
                    (unless (project:excluded-directory-p subdir)
                      (setf result (nconc result (collect-source-files subdir)))))
                  result)))
-      (dolist (arg file-args)
-        (let ((path (uiop:parse-native-namestring arg)))
-          (cond
-            ;; Directory - recursively find source files, excluding common directories
-            ((uiop:directory-exists-p path)
-             (let ((dir-path (uiop:ensure-directory-pathname (truename path))))
-               (setf files (nconc files (collect-source-files dir-path)))))
-            ;; Wildcard pattern - expand using directory
-            ((or (find #\* arg) (find #\? arg))
-             (setf files (nconc files (directory path))))
-            ;; Regular file - use probe-file result to get absolute path
-            ((probe-file path)
-             (push (probe-file path) files))
-            (t
-             (error 'errors:file-not-found :path arg))))))
+      (labels ((collect-argument (arg)
+                 (let ((path (uiop:parse-native-namestring arg)))
+                   (cond
+                     ;; Directory - recursively find source files, excluding common directories
+                     ((uiop:directory-exists-p path)
+                      (let ((dir-path (uiop:ensure-directory-pathname (truename path))))
+                        (setf files (nconc files (collect-source-files dir-path)))))
+                     ;; Regular file - use probe-file result to get absolute path
+                     ((probe-file path)
+                      (push (probe-file path) files))
+                     (t
+                      (error 'errors:file-not-found :path arg))))))
+        (dolist (arg file-args)
+          (if (glob:glob-argument-p arg)
+              ;; A file matched by a directory match and by name is linted once.
+              (let ((before files))
+                (setf files '())
+                (mapc #'collect-argument (glob-matches arg))
+                (setf files (nconc before (remove-duplicates files :test #'equal))))
+              (collect-argument arg)))))
     (sort-pathnames files)))
 
 (defun sort-pathnames (pathnames)
@@ -406,19 +431,27 @@ Severity ordering: error > warning > info."
     (make-pathname :directory (pathname-directory canonical) :defaults absolute)))
 
 (defun expand-fix-paths (arguments)
-  (remove-duplicates
-   (mapcar #'fix-path
-           (sort-pathnames
-            (loop for argument in arguments
-                  for path = (uiop:parse-native-namestring argument)
-                  append (cond
-                           ((uiop:directory-exists-p path) (expand-file-args (list argument)))
-                           ((or (find #\* argument) (find #\? argument)) (uiop:directory* path))
-                           (t
-                            (unless (uiop:probe-file* path :truename nil)
-                              (error 'errors:file-not-found :path argument))
-                            (list path))))))
-   :test #'equal :from-end t))
+  (labels ((expand (argument)
+             (let ((path (uiop:parse-native-namestring argument)))
+               (cond
+                 ((uiop:directory-exists-p path) (expand-file-args (list argument)))
+                 ((glob:glob-argument-p argument) (mapcan #'expand (glob-matches argument)))
+                 (t
+                  (unless (uiop:probe-file* path :truename nil)
+                    (error 'errors:file-not-found :path argument))
+                  (list path))))))
+    (remove-duplicates
+     (mapcar #'fix-path (sort-pathnames (mapcan #'expand arguments)))
+     :test #'equal :from-end t)))
+
+(defun init-path-arguments (arguments)
+  "ARGUMENTS with each glob replaced by what it matches, to place the written config."
+  (loop for argument in arguments
+        if (glob:glob-argument-p argument)
+          append (multiple-value-bind (sources matches) (glob-matches argument)
+                   (or sources matches))
+        else
+          collect argument))
 
 (defstruct fix-input
   path text failure rules writer-rules metadata diagnostics)
@@ -726,7 +759,7 @@ Severity ordering: error > warning > info."
       (list-p (print-list-rules) 0)
       (init-p
        (warn-init-ignored-flags config-path cli-rules fix-mode)
-       (init:run-init files (expand-file-args files)
+       (init:run-init (init-path-arguments files) (expand-file-args files)
                              :preset (or preset :default) :force force-p
                              :collect-violations #'collect-init-violations))
       ((null files) (print-help) 0)

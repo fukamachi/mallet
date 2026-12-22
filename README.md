@@ -63,11 +63,19 @@ Coding agents: see [docs/agent-guide.md](docs/agent-guide.md).
 mallet src/main.lisp
 mallet src/*.lisp
 mallet src  # recursively lints .lisp and .asd files
+mallet 'src/**/*.lisp'  # a quoted glob, expanded by Mallet
 
 # Enable all rules
 mallet -a src
 mallet --all src
 ```
+
+An argument containing `*` or `?` that does not name an existing file or directory is a glob.
+`*` and `?` match within one path segment and `**/` matches zero or more directories. A name
+starting with `.` is matched only by a segment starting with `.`, and `**/` skips the
+directories that linting a directory skips. A matched directory is linted like a directory
+argument and a matched file only if it is a `.lisp` or `.asd` file. A glob that matches nothing
+is an error (exit 3).
 
 ### CLI Rule Configuration
 
@@ -192,6 +200,10 @@ Create `.mallet.lisp` in your project root:
    (:disable :unused-variables)))
 ```
 
+A `:mallet-config` without `:extends` starts from `:default` (your own `:default` preset if you
+define one). Write `(:extends :none)` to start from no rules. A `:mallet-preset` without
+`:extends` starts empty.
+
 **User-defined presets:**
 
 Define named presets with `:mallet-preset` to create reusable rule sets. Presets compose via `:extends`:
@@ -209,6 +221,7 @@ A user-defined `:default` is picked automatically when no `--preset` flag is giv
 **Built-in presets:**
 
 - `:default` - Only universally-accepted rules (catch mistakes, not enforce style)
+- `:strict` - `:default` plus opinionated best-practice rules
 - `:all` - All rules enabled (for exploration)
 - `:none` - No rules enabled (build up from scratch)
 
@@ -218,7 +231,8 @@ Use `:for-paths` to apply different rules to specific directories or files:
 - Directory names: `"tests"` → matches `tests/**/*.{lisp,asd}`
 - Glob patterns: `"src/**/*.lisp"` → matches pattern exactly
 
-Mallet auto-discovers `.mallet.lisp` by walking up from the current directory.
+A run uses one config file. Mallet finds it by walking up from the first linted file in path
+order to that file's project root, and applies it to every linted file.
 
 **Configuration precedence:**
 

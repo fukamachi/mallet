@@ -30,6 +30,12 @@ unused-local-nicknames.lisp fix old-fixer-damages-source
 # A comment, declaim or declare directive that names no loaded rule is reported
 # by stale-suppression. The old engine ignored the name.
 
+# Configuration and file arguments.
+# A :mallet-config without :extends starts from :default; the old engine started
+# from no rules. (:extends :none) keeps that start.
+# A quoted glob argument is expanded. The old engine read it as a literal path,
+# linted nothing and succeeded; a glob that matches nothing is now an error.
+#
 # Sibling rules have the same scope and exemptions, unlike the old engine:
 # no-eval, runtime-intern, runtime-unintern and no-ignore-errors skip defmacro
 # bodies and eval-when forms without :execute or eval. mixed-optional-and-key and

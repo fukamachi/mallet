@@ -44,6 +44,8 @@ is an alist mapping categories to severities."
     (make-lint-config
      (config:parse-config
       (list* :mallet-config
+             ;; Only the rules given run, so there is no preset to start from.
+             '(:extends :none)
              (cons :ignore ignore)
              (append (loop for (category . severity) in set-severity-overrides
                            collect (list :set-severity category severity))

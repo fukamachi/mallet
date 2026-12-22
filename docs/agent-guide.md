@@ -18,6 +18,10 @@ printed with exit status `0`, so read the output too.
 an unterminated string or `#|` comment, is not reported, and the forms from that point on are
 not checked. Before calling a changed file fine, also load it or run its tests.
 
+A `.mallet.lisp` without `:extends` in its `:mallet-config` starts from `:default`;
+`(:extends :none)` starts from no rules. A quoted glob such as `'src/**/*.lisp'` is expanded
+by Mallet.
+
 ## Fixing
 
 Only some violations can be fixed automatically. `--fix-dry-run` shows which: the lines

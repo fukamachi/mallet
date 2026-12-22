@@ -19,6 +19,7 @@
 (deftest explicit-config-rules
   (call-with-config
    "(:mallet-config
+     (:extends :none)
      (:enable :missing-else :severity :error)
      (:enable :no-eval :severity :legacy)
      (:enable :runtime-intern :severity nil))"
@@ -29,6 +30,7 @@
 (deftest path-config-precedence
   (call-with-config
    "(:mallet-config
+     (:extends :none)
      (:enable :missing-else :severity :error)
      (:enable :missing-else)
      (:disable :no-eval)
@@ -118,7 +120,7 @@
 
 (deftest configured-rule-options
   (call-with-config
-   "(:mallet-config (:enable :line-length :severity :warning :max 7 :max 9)
+   "(:mallet-config (:extends :none) (:enable :line-length :severity :warning :max 7 :max 9)
      (:for-paths (\"/check.lisp\") (:enable :line-length :max 50)))"
    (lambda (path)
      (let* ((config (config:load-config path))
@@ -132,6 +134,7 @@
 (deftest configured-docstring-severity
   (call-with-config
    "(:mallet-config
+     (:extends :none)
      (:enable :missing-docstring :severity :info :exported-only t)
      (:enable :missing-variable-docstring :severity :error :exported-only t)
      (:enable :missing-struct-docstring :exported-only t)
@@ -144,7 +147,7 @@
 
 (deftest config-disable-rule-names
   (call-with-config
-   "(:mallet-config (:enable :no-eval)
+   "(:mallet-config (:extends :none) (:enable :no-eval)
       (:disable :|no-eval|) (:disable :|eval-usage|) (:disable :unknown-rule)
       (:for-paths (\"/check.lisp\") (:disable :eval-usage)))"
    (lambda (path)
@@ -158,8 +161,8 @@
        (ok (= 1 (length warnings)))))))
 
 (deftest legacy-config-initargs
-  (dolist (source '("(:mallet-config (:enable :no-eval :enabled t))"
-                    "(:mallet-config (:enable :no-eval :enabled nil))"))
+  (dolist (source '("(:mallet-config (:extends :none) (:enable :no-eval :enabled t))"
+                    "(:mallet-config (:extends :none) (:enable :no-eval :enabled nil))"))
     (call-with-config
      source
      (lambda (path)
@@ -173,7 +176,7 @@
                   (:line-length ":allow-other-keys nil :max 7" 7)))
     (destructuring-bind (name options expected) case
       (call-with-config
-       (format nil "(:mallet-config (:enable ~S ~A))" name options)
+       (format nil "(:mallet-config (:extends :none) (:enable ~S ~A))" name options)
        (lambda (path)
          (ok (equal (list expected)
                     (mapcar (lambda (rule) (rule:rule-option rule :max))
@@ -343,3 +346,46 @@
        (ok (and (stringp message)
                 (uiop:string-suffix-p message
                                       (format nil "Unknown preset: absent~%Available presets: y, x, default, strict, all, none"))))))))
+
+(defun load-text (text &rest options)
+  (let ((result nil))
+    (call-with-config text
+                      (lambda (path)
+                        (let ((config (apply #'config:load-config path options)))
+                          (setf result
+                                (list (rule-settings config (merge-pathnames "other.lisp" path))
+                                      (rule-settings config (merge-pathnames "check.lisp" path)))))))
+    result))
+
+(deftest config-without-extends-starts-from-default
+  (dolist (case '(("" "")
+                  ("" "(:disable :no-eval)")
+                  ("" "(:for-paths (\"/check.lisp\") (:enable :line-length))")
+                  ("(:mallet-preset :default (:enable :constant-naming))"
+                   "(:for-paths (\"/check.lisp\") (:disable :no-eval))")))
+    (destructuring-bind (presets directives) case
+      (flet ((text (extends)
+               (format nil "~A (:mallet-config ~A ~A)" presets extends directives)))
+        (dolist (options '(() (:preset-override :strict) (:enable-rules ((:line-length :max 7)))))
+          (ok (equal (apply #'load-text (text "(:extends :default)") options)
+                     (apply #'load-text (text "") options))
+              (list case options))))))
+  (testing "the project's own :default preset is the start"
+    (ok (equal '(("constant-naming") ("constant-naming"))
+               (mapcar (lambda (settings) (mapcar #'first settings))
+                       (load-text "(:mallet-preset :default (:enable :constant-naming))
+                                   (:mallet-config)")))))
+  (testing "(:extends :none) and a preset without :extends start empty"
+    (ok (equal '(() ()) (load-text "(:mallet-config (:extends :none))")))
+    (ok (equal '(() ())
+               (load-text "(:mallet-preset :bare) (:mallet-config (:extends :bare))"))))
+  (testing "a broken :default preset that is now used says what to write"
+    (ok (search "(:extends :none)"
+                (handler-case
+                    (progn (load-text "(:mallet-preset :default (:extends :absent)) (:mallet-config)")
+                           "")
+                  (config:config-error (condition) (princ-to-string condition)))))))
+
+(deftest init-without-preset-rules-writes-extends-none
+  (ok (search "(:extends :none)"
+              (uiop:symbol-call :mallet/core/app/init :generate-init-config-string nil :none))))
