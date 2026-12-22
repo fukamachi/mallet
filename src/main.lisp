@@ -341,7 +341,7 @@ Output Formats:
 Presets:
   default             Only universally-accepted rules (quiet, recommended)
   strict              Default rules plus additional best-practice rules
-  all                 All rules enabled (useful for exploration)
+  all                 Every rule that needs no configuration (useful for exploration)
   none                No rules enabled (explicitly enable specific rules)
   <name>              User-defined preset from .mallet.lisp (e.g., --preset strict)
 

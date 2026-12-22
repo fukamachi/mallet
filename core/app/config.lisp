@@ -226,7 +226,8 @@ A disabled rule stays among the rules, so that a later level keeps its settings.
                     (check-directive nested :for-paths))))))
 
 (defun check-conflicts (directives)
-  "Signal when the DIRECTIVES of one level both enable and disable a rule."
+  "Signal when the DIRECTIVES of one level both enable and disable a rule,
+or enable :package-entry twice."
   (flet ((names (head)
            (loop for directive in directives
                  when (and (consp directive) (eq (first directive) head))
@@ -236,7 +237,12 @@ A disabled rule stays among the rules, so that a later level keeps its settings.
       (when name
         (invalid-config :conflicting-directives name
                         "Rule ~A is both enabled and disabled at the same level; remove one of the two."
-                        name)))))
+                        name)))
+    ;; Each :packages is the whole list, so a second one would silently replace the first.
+    (when (< 1 (count "package-entry" (names :enable) :test #'equal))
+      (invalid-config :duplicate-directive "package-entry"
+                      "Rule package-entry is enabled twice at the same level; write one ~
+                       (:enable :package-entry :packages (...)) with every line in it."))))
 
 (defun check-preset (definition)
   "Check every directive of a preset, whether or not the run uses it."

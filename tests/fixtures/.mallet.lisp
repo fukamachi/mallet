@@ -17,6 +17,8 @@
  (:for-paths ("violations/missing-struct-docstring.lisp"
               "clean/missing-struct-docstring.lisp")
   (:enable :missing-struct-docstring :exported-only nil))
+ (:for-paths ("violations/package-entry.lisp")
+  (:enable :package-entry :packages (("fixture/part/*" :private :entry "fixture/part"))))
  ;; Disable all opt-in docstring rules for every other fixture.
  ;; All four disables are in one block so first-match-wins applies them together.
  (:for-paths ("violations/" "clean/")

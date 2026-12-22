@@ -1,0 +1,6 @@
+# Expected violations for package-entry.lisp
+# fixture/part/* is private, and fixture/client/* has no line
+
+1:13 package-entry error
+3:17 package-entry error
+11:10 package-entry error

@@ -27,6 +27,7 @@
                                    mallet/core/rules/text:*text-rules*
                                    mallet/core/rules/token:*token-rules*
                                    mallet/core/rules/package:*package-rules*
+                                   (list mallet/core/rules/package-entry:*package-entry-rule*)
                                    mallet/core/rules/docstring:*docstring-rules*
                                    mallet/core/rules/metrics:*metric-rules*
                                    mallet/core/rules/naming:*naming-rules*

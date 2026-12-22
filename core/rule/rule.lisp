@@ -156,7 +156,9 @@ to include DESTRUCTURING-BIND lambda lists."
       (and (consp type) (proper-list-p type)
            (case (first type)
              (integer (and (= 2 (length type)) (integerp (second type))))
-             (member (and (rest type) (every #'keywordp (rest type))))))))
+             (member (and (rest type) (every #'keywordp (rest type))))
+             ;; A function that returns what is wrong with a value, or NIL.
+             (:check (and (= 2 (length type)) (symbolp (second type))))))))
 
 (defun copy-option-value (value)
   (typecase value
@@ -173,6 +175,12 @@ to include DESTRUCTURING-BIND lambda lists."
          :detail (apply #'format nil control arguments)))
 
 (defun checked-option-value (rule-name option-name type value)
+  (when (and (consp type) (eq :check (first type)))
+    (let ((problem (funcall (second type) value)))
+      (when problem
+        (invalid-rule-option :invalid-option-value option-name
+                             "Rule ~A option ~S: ~A" rule-name option-name problem))
+      (return-from checked-option-value (copy-option-value value))))
   (unless (case type
             (:names
              (and (proper-list-p value)
