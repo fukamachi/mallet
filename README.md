@@ -289,6 +289,8 @@ Mallet also supports lightweight inline comment directives as an alternative to 
 ; mallet:enable line-length
 ```
 
+A `mallet:disable` without a matching `mallet:enable` applies to the end of the file, for every rule it names. Write white space after `suppress`, `disable` or `enable`: a longer word, such as `mallet:disable-next-line`, is not a directive.
+
 **Multiple rules in one directive**:
 ```lisp
 ; mallet:suppress needless-let* unused-variables

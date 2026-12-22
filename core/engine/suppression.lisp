@@ -239,7 +239,10 @@
                                      ("mallet:enable" :comment-enable))
               for rules-start = (+ head (length prefix))
               when (and (<= rules-start end)
-                        (string= prefix text :start2 head :end2 rules-start))
+                        (string= prefix text :start2 head :end2 rules-start)
+                        (or (= rules-start end)
+                            (char= (char text rules-start) #\:)
+                            (trivia:whitespace-p (char text rules-start))))
                 do (return
                      (multiple-value-bind (names reason) (comment-rule-words text rules-start end)
                        (when names

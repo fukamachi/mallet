@@ -17,3 +17,8 @@ unused-local-nicknames.lisp fix old-fixer-damages-source
 # Across files, --fix skips removing an unused nickname when another package
 # uses the same nickname for a different target. Follow-up: use the owning
 # package when checking whether a cross-file reference blocks removal.
+
+# Approved differences from the old engine outside the retired unit suite.
+# Comment directives: a mallet:disable without a mallet:enable applies to the
+# end of the file in form rules too, as it does in text rules. This hides more
+# than the old engine did; one region behavior for every rule kind is kept.
