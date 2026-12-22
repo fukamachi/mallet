@@ -1,10 +1,10 @@
 (uiop:define-package #:example
   (:local-nicknames (#:q #:quoted) (#:ty #:types) (#:r #:reader) (#:m #:macros)
-                    (#:unused #:missing))
-;                   ^^^^^^^^^^^^^^^^^^^^ unused-local-nicknames warning
+                    (#:spare-nick #:missing))
+;                   ^^^^^^^^^^^^^^^^^^^^^^^^ unused-local-nicknames warning
   (:import-from #:library #:quoted #:typed #:guarded #:expanded #:forwarded
-                #:unused)
-;               ^^^^^^^^ unused-imported-symbols warning
+                #:spare-symbol)
+;               ^^^^^^^^^^^^^^ unused-imported-symbols warning
   (:export #:forwarded))
 '(unused:value unused)
 (in-package #:example)

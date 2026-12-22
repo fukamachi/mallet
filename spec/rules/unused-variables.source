@@ -13,7 +13,7 @@
 ;                                  ^^^^^ unused-variables warning: Variable 'loose' is unused
   (cl:declare (cl:ignore ignored) (cl:ignorable optional))
   nil)
-(cl:defun test-args (used unused &optional (default used supplied) &aux (aux default))
+(cl:defun test-args (used unused &optional (default used supplied) &aux (aux 1))
 ;                         ^^^^^^ unused-variables warning: Variable 'unused' is unused
 ;                                           ^^^^^^^ unused-variables warning: Variable 'default' is unused
   (cl:declare (cl:ignore supplied))
@@ -461,3 +461,14 @@
 (let ((used 1)) (c:coalton (c:lisp Integer () used)))
 (let ((unused 1)) (c:coalton (c:lisp Integer (unused) unused)))
 ;      ^^^^^^ unused-variables warning: Variable 'unused' is unused
+(cl:defun aux-reads (x &optional (y 1 y-p) &key (z 2 z-p) &aux (a (list x y y-p)) (b (list z z-p)))
+  (list a b))
+(cl:lambda (x &aux (y x)) y)
+(cl:flet ((f (x &aux (y x)) y)) (f 1))
+(cl:labels ((f (x &aux (y x)) y)) (f 1))
+(cl:defun aux-shadows (x &aux (x 1)) x)
+;                      ^ unused-variables warning: Variable 'x' is unused
+(cl:defun aux-reads-first (x &aux (x x)) x)
+(cl:defun aux-unread (x unread &aux (y x))
+;                       ^^^^^^ unused-variables warning: Variable 'unread' is unused
+  y)

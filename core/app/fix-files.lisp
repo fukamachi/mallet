@@ -166,10 +166,19 @@
   (paths-by-name (make-hash-table :test #'equalp))
   (unreadable 0))
 
-(defun source-names (text)
+(defun map-occurring-names (function text candidates)
+  "Call FUNCTION with the names TEXT holds, strings and comments included.
+A name of CANDIDATES with a border character in it has to be searched for."
+  (trivia:map-source-names function text)
+  (trivia:map-bounded-words function text)
+  (loop for name being the hash-keys of candidates
+        when (and (not (trivia:bounded-word-p name)) (trivia:name-bounded-p name text))
+          do (funcall function name)))
+
+(defun source-names (text candidates)
   (when text
     (let ((names (make-hash-table :test #'equalp)))
-      (trivia:map-source-names (lambda (name) (setf (gethash name names) t)) text)
+      (map-occurring-names (lambda (name) (setf (gethash name names) t)) text candidates)
       names)))
 
 (defun name-paths (uses name)
@@ -256,11 +265,11 @@
       (when fd (sb-posix:close fd)))))
 
 (defun note-package-source-names (text candidates used-names)
-  (trivia:map-source-names
+  (map-occurring-names
    (lambda (name)
      (let ((candidate (gethash name candidates)))
        (when candidate (setf (gethash candidate used-names) t))))
-   text))
+   text candidates))
 
 (defun report-package-scan-limit (root limit)
   (format *error-output* "~&Package scan for ~A exceeded the limit of ~A.~%"
@@ -339,12 +348,12 @@
                  (lambda (source edit)
                    (let ((entry (rule:edit-package-entry edit)))
                      (when entry
-                       (destructuring-bind (name start end) entry
+                       (destructuring-bind (name &rest own-ranges) entry
                          (when (and name
                                     (gethash name candidates)
                                     (not (gethash name external))
-                                    (not (trivia:source-name-occurs-p name source :end start))
-                                    (not (trivia:source-name-occurs-p name source :start end)))
+                                    (not (trivia:source-name-occurs-p
+                                          name (trivia:blank-ranges source own-ranges))))
                            (cond
                              ((not (other-package-uses-p projected name path)) t)
                              (wait-for-name (funcall wait-for-name name) nil)))))))
@@ -366,8 +375,8 @@
         (when preview-texts (gethash (source-file-path file) preview-texts))
         (read-package-scan-text (source-file-path file)))))
 
-(defun set-job-names (job projected text &optional notify)
-  (let ((names (source-names text)))
+(defun set-job-names (job projected candidates text &optional notify)
+  (let ((names (source-names text candidates)))
     (update-package-uses projected (source-file-path (fix-job-file job))
                          (fix-job-names job) names notify)
     (setf (fix-job-names job) names)))
@@ -400,7 +409,8 @@
                (unless (eq base result)
                  (setf (fix-job-result job) result)
                  (set-job-names
-                  job projected (or (fix-result-text result) (job-source-text job preview-texts))
+                  job projected candidates
+                  (or (fix-result-text result) (job-source-text job preview-texts))
                   (lambda (name)
                     (let ((waiters (gethash name waiting)))
                       (when waiters
@@ -445,7 +455,7 @@
                  (save-fix-result job preview-texts)
                  (when (and projected (not (eq planned (fix-job-result job))))
                    (let ((result (fix-job-result job)))
-                     (set-job-names job projected
+                     (set-job-names job projected candidates
                                     (or (fix-result-text result)
                                         (if (eq :write-error (fix-result-status result))
                                             (or (when preview-texts (gethash path preview-texts))
@@ -500,19 +510,20 @@ When PREVIEW-TEXTS is supplied, record rewrites in that hash table instead of on
       (setf possible-uses (make-package-uses)
             projected (make-package-uses))
       (dolist (job jobs)
+        (dolist (diagnostic (fix-result-diagnostics (fix-job-result job)))
+          (dolist (edit (rule:diagnostic-edits diagnostic))
+            (let ((name (first (rule:edit-package-entry edit))))
+              (when name (setf (gethash name candidates) name))))))
+      (dolist (job jobs)
         (let* ((path (source-file-path (fix-job-file job)))
-               (names (source-names (job-source-text job preview-texts)))
+               (names (source-names (job-source-text job preview-texts) candidates))
                (text (fix-result-text (fix-job-result job)))
-               (planned (if text (source-names text) names)))
+               (planned (if text (source-names text candidates) names)))
           (setf (gethash path by-path) job
                 (fix-job-names job) planned)
           (add-package-uses possible-uses path names)
           (add-package-uses possible-uses path planned)
-          (add-package-uses projected path planned)
-          (dolist (diagnostic (fix-result-diagnostics (fix-job-result job)))
-            (dolist (edit (rule:diagnostic-edits diagnostic))
-              (let ((name (first (rule:edit-package-entry edit))))
-                (when name (setf (gethash name candidates) name)))))))
+          (add-package-uses projected path planned)))
       (maphash (lambda (name paths)
                  (declare (ignore paths))
                  (setf (gethash name candidates) name))

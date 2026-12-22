@@ -3,7 +3,8 @@
   (:local-nicknames (#:text #:mallet/core/source/text))
   (:export #:whitespace-p #:block-comment-end #:line-comment-end #:line-comment-marker
            #:comment-placement #:escaped-text-end #:raw-package-marker #:preserved-token-name
-           #:character-literal-end #:map-source-names #:source-name-occurs-p))
+           #:character-literal-end #:map-source-names #:source-name-occurs-p
+           #:name-bounded-p #:map-bounded-words #:bounded-word-p #:blank-ranges))
 (in-package #:mallet/core/syntax/trivia)
 
 (defun whitespace-p (char)
@@ -148,11 +149,43 @@
                 (funcall function (preserved-token-name text index limit))
                 (setf index limit))))))
 
-(defun source-name-occurs-p (name text &key (start 0) (end (length text)))
-  "Find NAME in source text, including reader operands and strings, outside comments."
+(defun name-border-p (char)
+  (or (whitespace-p char) (find char "()[]{}<>\"'`,;:#|@$!.")))
+
+(defun bounded-word-p (name)
+  "True when NAME holds no border character, so MAP-BOUNDED-WORDS yields it."
+  (notany #'name-border-p name))
+
+(defun map-bounded-words (function text)
+  "Call FUNCTION with each run of TEXT between borders, strings and comments included."
+  (loop for start = (position-if-not #'name-border-p text)
+          then (position-if-not #'name-border-p text :start end)
+        while start
+        for end = (or (position-if #'name-border-p text :start start) (length text))
+        do (funcall function (subseq text start end))))
+
+(defun name-bounded-p (name text)
+  "Find NAME in TEXT, ignoring case, with a border or the text edge on each side."
+  (and (plusp (length name))
+       (loop for start = (search name text :test #'char-equal)
+               then (search name text :test #'char-equal :start2 (1+ start))
+             while start
+             thereis (let ((end (+ start (length name))))
+                       (and (or (zerop start) (name-border-p (char text (1- start))))
+                            (or (= end (length text)) (name-border-p (char text end))))))))
+
+(defun blank-ranges (text ranges)
+  "Return a copy of TEXT with each (START . END) of RANGES replaced by spaces."
+  (let ((copy (copy-seq text)))
+    (loop for (start . end) in ranges
+          do (fill copy #\Space :start start :end end))
+    copy))
+
+(defun source-name-occurs-p (name text)
+  "Find NAME anywhere in source text: between borders, or as a name the reader would unescape."
   (check-type name string)
   (map-source-names (lambda (candidate)
                       (when (string-equal name candidate)
                         (return-from source-name-occurs-p t)))
-                    text :start start :end end)
-  nil)
+                    text)
+  (name-bounded-p name text))

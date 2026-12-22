@@ -37,6 +37,7 @@
            #:collected-diagnostics #:diagnostic-before-p
            #:deferred-package-matcher-p #:finish-package-matcher
            #:package-nickname-used-p #:package-import-used-p
+           #:package-name-in-code-p
            #:invalid-rule #:alternative-binds-p #:*data-clause-keys* #:clause-arguments-p))
 (in-package #:mallet/core/rule/rule)
 
@@ -694,6 +695,9 @@ Set PROJECT-INDEX to T to query project facts from WHEN."
 
 (defun package-import-used-p (entry uses name &optional (raw-name name))
   (uses:name-used-p uses name (packages:package-entry-code-start entry) raw-name))
+
+(defun package-name-in-code-p (uses names own-nodes)
+  (uses:name-in-code-p uses names own-nodes))
 
 (defun record-findings (findings diagnostics priority)
   (dolist (finding findings)

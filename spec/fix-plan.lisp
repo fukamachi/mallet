@@ -475,13 +475,14 @@
                                          '("#(~A)" "#2A((~A))" "#S(probe :slot ~A)" "#.'~A"))
                                   (when (string= name "unused-imported-symbols")
                                     (list (format nil "(in-package #:cl-user)~%#(probe::when-let)")))))
-              (let ((input (format nil "~A~A~%" definition form)))
-                (write-source file input)
-                (let ((result (first (files:fix-files (list file) rules))))
-                  (ok (eq :unchanged (files:fix-result-status result)) form)
-                  (ok (equal (list name) (mapcar #'rule:diagnostic-rule-name
-                                                (files:fix-result-diagnostics result))))
-                  (ok (string= input (uiop:read-file-string file))))))
+              (write-source file definition)
+              (write-source other (format nil "(in-package #:probe)~%~A~%" form))
+              (let ((result (first (files:fix-files (list file) rules))))
+                (ok (eq :unchanged (files:fix-result-status result)) form)
+                (ok (equal (list name) (mapcar #'rule:diagnostic-rule-name
+                                              (files:fix-result-diagnostics result))))
+                (ok (string= definition (uiop:read-file-string file)))))
+            (delete-file other)
             (write-source file definition)
             (ok (eq :fixed (files:fix-result-status (first (files:fix-files (list file) rules)))))))))))
 
@@ -613,7 +614,7 @@
                       ("link.lisp" :nickname "\"Ext:gc\"")
                       ("use.lisp" :import :invalid)
                       ("use.lisp" :import :unreadable)
-                      ("use.lisp" :import "; gc~%#| #| GC |# gc |#~%(list gcd \"gcd\")")))
+                      ("use.lisp" :import "; gcc~%#| #| GCD |# gc-old |#~%(list gcd \"gcd\")")))
         (destructuring-bind (relative kind use) case
           (let* ((other (merge-pathnames relative project))
                  (link-p (string= relative "link.lisp"))

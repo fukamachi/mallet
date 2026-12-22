@@ -608,8 +608,7 @@
                                           :key #'node:node-name :test #'equal))))
                       (parameter-kind (if report-p :parameter :local-parameter))
                       (mode :required)
-                      (inner (bind-vars (list environment-param) parameter-kind env))
-                      (regular nil))
+                      (inner (bind-vars (list environment-param) parameter-kind env)))
                  (when parameters (setf (gethash (region:selected-form params) binding-lists) t))
                  (loop while parameters
                        for param = (pop parameters)
@@ -627,9 +626,7 @@
                             ((equal name "&WHOLE")
                              (setf inner (bind-vars (list (pop parameters)) parameter-kind inner)))
                             ((name-in-p name '("&OPTIONAL" "&KEY" "&AUX" "&REST" "&BODY" "."))
-                             (setf mode (cond ((equal name "&AUX")
-                                               (setf regular (ldiff inner env))
-                                               :auxiliary)
+                             (setf mode (cond ((equal name "&AUX") :auxiliary)
                                               ((equal name "&KEY") :key)
                                               ((equal name "&OPTIONAL") :optional)
                                               (t :required))))
@@ -646,10 +643,7 @@
                                (when (equal "EQL" (cl-operator resolver (first specializer)))
                                  (walk (second specializer) env nil))
                                (when default
-                                 (walk default inner nil)
-                                 (when (eq kind :auxiliary)
-                                   (dolist (binding regular)
-                                     (push default (binding-excluded-uses binding)))))
+                                 (walk default inner nil))
                                (setf inner (cond
                                              ((and destructuring (syntax-elements variable))
                                               (walk-lambda-list variable inner t report-p))

@@ -2,7 +2,8 @@
   (:use #:cl)
   (:local-nicknames (#:rule #:mallet/core/rule/rule))
   (:import-from #:mallet/core/rule/rule
-                #:package-nickname-used-p #:package-import-used-p #:disabled-conditional-p
+                #:package-nickname-used-p #:package-import-used-p #:package-name-in-code-p
+                #:disabled-conditional-p
                 #:make-rule #:make-text-rule #:make-package-rule #:make-definition-rule #:make-tree-rule
                 #:rule-name #:rule-category #:rule-severity #:rule-option #:with-rule-options
                 #:function-reference #:lambda-list #:binding-match #:any-of #:read-rules #:run-rule #:rule-error
@@ -14,7 +15,8 @@
                 #:package-entry-form #:package-entry-kind #:package-entry-operator-name
                 #:package-entry-definition-p #:package-entry-name #:package-entry-documented-p
                 #:package-entry-preceded-by-definition-p #:package-clauses #:package-operand-name
-                #:package-operand-location #:package-operand-children #:designator-spelling #:designator-name #:designator-prefix)
+                #:package-operand-location #:package-operand-children #:designator-spelling #:designator-name #:designator-plain-name
+                #:designator-written-name #:designator-prefix)
   (:import-from #:mallet/core/analysis/definition
                 #:definition-form #:definition-kind #:definition-name
                 #:definition-docstring-required-p #:definition-documented-p #:definition-exported-p)
@@ -38,7 +40,8 @@
            #:package-entry-form #:package-entry-kind #:package-entry-operator-name
            #:package-entry-definition-p #:package-entry-name #:package-entry-documented-p
            #:package-entry-preceded-by-definition-p #:package-clauses #:package-operand-name
-           #:package-operand-location #:package-operand-children #:test-framework-p #:designator-spelling #:designator-name #:designator-prefix
+           #:package-operand-location #:package-operand-children #:test-framework-p #:designator-spelling #:designator-name #:designator-plain-name
+           #:designator-written-name #:designator-prefix #:package-name-in-code-p
            #:package-nickname-used-p #:package-import-used-p
            #:capture #:read-rules #:run-rule #:exported-symbol-p #:test-package-p
            #:rule-name #:rule-category #:rule-severity #:rule-option #:with-rule-options
