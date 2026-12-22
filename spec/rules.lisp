@@ -954,3 +954,111 @@
                "; mallet:suppress custom-loaded-only")
        "(list 1)")
       ()))))
+
+(defun rules-named (&rest names)
+  (loop for name in names append (preset:find-built-in-rules name)))
+
+(defun reported (source rules &optional (path "sibling.lisp"))
+  "Return (rule-name text) for each diagnostic in SOURCE."
+  (loop for diagnostic in (lint:lint source path rules)
+        collect (list (rule:diagnostic-rule-name diagnostic)
+                      (subseq source (rule:diagnostic-start diagnostic)
+                              (rule:diagnostic-end diagnostic)))))
+
+(deftest runtime-rules-share-exemptions
+  (loop for (name form) in '(("no-eval" "(eval x)")
+                             ("runtime-intern" "(intern x)")
+                             ("runtime-unintern" "(unintern x)")
+                             ("no-ignore-errors" "(ignore-errors x)"))
+        for rules = (rules-named name)
+        do (testing name
+             (dolist (wrapper '("(defmacro m (x) ~A)"
+                                "(eval-when (:compile-toplevel) ~A)"
+                                "(eval-when (:load-toplevel) ~A)"
+                                "(eval-when (:compile-toplevel :load-toplevel) ~A)"
+                                "(eval-when (compile load) ~A)"
+                                "(eval-when () ~A)"))
+               (let ((source (format nil wrapper form)))
+                 (ok (null (reported source rules)) source)))
+             (dolist (wrapper '("~A"
+                                "(defun f (x) ~A)"
+                                "(eval-when (:execute) ~A)"
+                                "(eval-when (:load-toplevel eval) ~A)"
+                                "(eval-when (:compile-toplevel :load-toplevel :execute) ~A)"))
+               (let ((source (format nil wrapper form)))
+                 (ok (= 1 (length (reported source rules))) source))))))
+
+(deftest defgeneric-and-continuable-case-siblings
+  (let ((rules (rules-named "mixed-optional-and-key" "no-allow-other-keys")))
+    (ok (equal '(("mixed-optional-and-key" "(a &optional b &key c &allow-other-keys)")
+                 ("no-allow-other-keys" "(a &optional b &key c &allow-other-keys)"))
+               (reported "(defgeneric f (a &optional b &key c &allow-other-keys))" rules)))
+    (ok (= 2 (length (reported "(defgeneric (setf f) (v &optional b &key &allow-other-keys))" rules))))
+    (dolist (source '("(defgeneric f ())" "(defgeneric f)" "'(defgeneric f (&key &allow-other-keys))"))
+      (ok (null (reported source rules)) source)))
+  (let ((rules (rules-named "wrong-otherwise")))
+    (dolist (operator '("ecase" "etypecase" "ccase" "ctypecase"))
+      (dolist (head '("t" "otherwise"))
+        (let ((source (format nil "(~A x (a 1) (~A 2))" operator head)))
+          (ok (= 1 (length (lint:lint source "sibling.lisp" rules))) source)))
+      (let ((source (format nil "(~A x (a 1))" operator)))
+        (ok (null (reported source rules)) source)))))
+
+(deftest local-function-parameters-are-checked
+  (let ((rules (rules-named "unused-variables")))
+    (dolist (operator '("flet" "labels"))
+      (flet ((found (lambda-list body)
+               (reported (format nil "(~A ((h ~A ~A)) (h))" operator lambda-list body) rules)))
+        (ok (equal '(("unused-variables" "x")) (found "(x)" "1")) operator)
+        (ok (equal '(("unused-variables" "k") ("unused-variables" "p"))
+                   (found "(&key k p)" "1")))
+        (ok (equal '(("unused-variables" "o")) (found "(&optional (o 1))" "1")))
+        (ok (null (found "(x)" "x")))
+        (ok (null (found "(_x)" "1")))
+        (ok (null (found "(x)" "(declare (ignore x)) 1")))
+        (ok (null (found "(x)" "(declare (ignorable x)) 1")))
+        (ok (null (found "(x)" "")))
+        (ok (null (found "()" "1")))))
+    (ok (null (reported "(macrolet ((m (x) 1)) (m 2))" rules)))))
+
+(deftest form-rules-skip-disabled-forms
+  (let* ((rules (preset:preset-rules :all))
+         (source-only (remove-if-not (lambda (rule)
+                                       (or (rule:rule-text-check rule) (rule:rule-token-check-p rule)))
+                                     rules))
+         (stale (rules-named "stale-suppression"))
+         (form-rules (set-difference rules (append source-only stale))))
+    (loop for (form path) in '(("(eval x)") ("(if x 1)") ("(error \"x\")") ("(defvar y 1)")
+                               ("(progn (defconstant z 1))") ("(defpackage :p (:use :cl))")
+                               ("(defun f (a) 1)") ("(flet ((h () 1)) nil)")
+                               ("(let* ((a 1) (b 2)) (list a b))") ("(loop for i in x collect 1)")
+                               ("(case x (a 1))") ("(defgeneric f (&key &allow-other-keys))")
+                               ("(coalton-toplevel (define (f x) x))")
+                               ("(defsystem \"x\" :components ((:file :a)))" "x.asd"))
+          for file = (or path "sibling.lisp")
+          do (ok (lint:lint form file form-rules) (format nil "reports without a guard: ~A" form))
+             (dolist (guard '("#+nil" "#+(or)" "#-(and)" "#+NIL" "#+sbcl #+nil"))
+               (dolist (wrapper '("~A ~A" "(progn ~A ~A)"))
+                 (let ((source (format nil wrapper guard form)))
+                   (ok (null (reported source form-rules file)) source)))))
+    (dolist (source '("(error #+nil \"x\" 'my-error)" "#-nil (defun f () nil) #+(or) (eval x)"))
+      (ok (null (reported source (rules-named "no-eval" "error-without-custom-condition"))) source))
+    (testing "text and token rules still report"
+      (ok (equal '(("bare-float-literal" "1.5"))
+                 (reported "#+nil (f 1.5)" (rules-named "bare-float-literal")))))))
+
+(deftest coalton-floats-and-nested-definition-names
+  (let ((rules (rules-named "bare-float-literal")))
+    (dolist (source '("(coalton-toplevel (define v 1.5))"
+                      "(progn (coalton:coalton-toplevel (define v 1.5)))"))
+      (ok (null (reported source rules)) source))
+    (ok (equal '(("bare-float-literal" "2.5"))
+               (reported "(coalton-toplevel (define v (+ 1.5 (lisp F () 2.5))))" rules)))
+    (ok (= 2 (length (reported "(coalton-toplevel (define v (lisp F () (+ 1.5 2.5))))" rules))))
+    (ok (= 1 (length (reported "(coalton-toplevel) 1.5" rules)))))
+  (let ((rules (rules-named "special-variable-naming" "constant-naming")))
+    (dolist (wrapper '("~A" "(progn ~A)" "(let () (eval-when (:execute) ~A))"))
+      (ok (equal '(("special-variable-naming" "y"))
+                 (reported (format nil wrapper "(defvar y 1)") rules)))
+      (ok (equal '(("constant-naming" "z"))
+                 (reported (format nil wrapper "(defconstant z 1)") rules))))))

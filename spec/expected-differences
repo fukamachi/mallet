@@ -35,3 +35,12 @@ unused-local-nicknames.lisp fix old-fixer-damages-source
 # from no rules. (:extends :none) keeps that start.
 # A quoted glob argument is expanded. The old engine read it as a literal path,
 # linted nothing and succeeded; a glob that matches nothing is now an error.
+#
+# Sibling rules have the same scope and exemptions, unlike the old engine:
+# no-eval, runtime-intern, runtime-unintern and no-ignore-errors skip defmacro
+# bodies and eval-when forms without :execute or eval. mixed-optional-and-key and
+# no-allow-other-keys check defgeneric lambda lists. wrong-otherwise checks ccase
+# and ctypecase. unused-variables checks flet and labels parameters. No rule but
+# the text and token rules reports under a feature expression that is never true.
+# bare-float-literal skips Coalton code. Naming rules report a nested definition
+# at its name.

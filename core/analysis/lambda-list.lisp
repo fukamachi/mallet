@@ -22,7 +22,7 @@
          (head (first children))
          (name (when head (node:node-name head))))
     (when (and (member name '("DEFUN" "DEFMACRO" "LAMBDA" "DEFMETHOD"
-                             "FLET" "LABELS" "DESTRUCTURING-BIND") :test #'equal)
+                             "FLET" "LABELS" "DESTRUCTURING-BIND" "DEFGENERIC") :test #'equal)
                (cl-shapes:cl-head-p resolver head name))
       (cond
         ((member name '("FLET" "LABELS") :test #'equal)

@@ -26,8 +26,8 @@
 (defmacro example:shared (x) (eval x))
 (defmethod example:shared ((x integer)) (eval x))
 (defmethod example:shared :before ((x string)) (eval x))
-  (defmacro example:other (x) (eval x))
-;                             ^^^^^^^^ no-eval warning
+  (defun example:other (x) (eval x))
+;                          ^^^^^^^^ no-eval warning
   (defmethod another:shared ((x integer)) (eval x))
 ;                                         ^^^^^^^^ no-eval warning
 (defgeneric example:shared (x)

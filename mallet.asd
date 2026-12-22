@@ -75,7 +75,7 @@
    (:file "core/engine/traverse" :depends-on ("core/engine/index"))
    (:file "core/engine/suppression" :depends-on ("core/rule/api" "core/analysis/region"))
    (:file "core/engine/lint" :depends-on ("core/engine/traverse" "core/engine/suppression"))
-   (:file "core/rules/token" :depends-on ("core/rule/api"))
+   (:file "core/rules/token" :depends-on ("core/rules/form-walk"))
    (:file "core/rules/text" :depends-on ("core/rule/api"))
    (:file "core/rules/package" :depends-on ("core/rule/api"))
    (:file "core/rules/asdf" :depends-on ("core/rule/api"))

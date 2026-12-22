@@ -1,6 +1,7 @@
 (defpackage #:mallet/core/rules/token
   (:use #:cl)
-  (:local-nicknames (#:rule #:mallet/rule))
+  (:local-nicknames (#:rule #:mallet/rule)
+                    (#:walk #:mallet/core/rules/form-walk))
   (:export #:*token-rules*))
 (in-package #:mallet/core/rules/token)
 
@@ -145,9 +146,30 @@
                        (and package (rule:test-package-p index package))))))
     (double-colon-findings rule tree (tree-nodes tree))))
 
+(defun coalton-nodes (tree)
+  "Return a table of the nodes of TREE that are Coalton code: those inside a
+COALTON-TOPLEVEL form and outside its (lisp ...) bodies."
+  (let ((table (make-hash-table :test #'eq)))
+    (labels ((visit (node coalton-p)
+               (when coalton-p (setf (gethash node table) t))
+               (let* ((children (rule:node-children node))
+                      (parts (walk:form-elements node))
+                      (head (walk:base-name (first parts)))
+                      (bodies (when (and coalton-p (string-equal head "LISP"))
+                                (cdddr parts)))
+                      (inner-p (or coalton-p
+                                   (and (eq :list (rule:node-kind node))
+                                        (string-equal head "COALTON-TOPLEVEL")))))
+                 (dolist (child children)
+                   (visit child (and inner-p (not (member child bodies))))))))
+      (visit tree nil))
+    table))
+
 (defun bare-float-literal (rule tree path)
   (declare (ignore path))
-  (loop for node in (tree-nodes tree)
+  (loop with coalton = (coalton-nodes tree)
+        for node in (tree-nodes tree)
+        unless (gethash node coalton)
         when (and (eq :number (rule:node-kind node))
                   (floatp (rule:node-value node))
                   (= (token-start node) (rule:node-start node))

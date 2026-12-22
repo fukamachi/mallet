@@ -7,6 +7,26 @@
   (:export #:walk-rules))
 (in-package #:mallet/core/engine/traverse)
 
+(defun disabled-ranges (tree)
+  (let ((ranges nil))
+    (labels ((visit (node)
+               (if (rule:disabled-conditional-p node)
+                   ;; A rule reports a guarded form at its outermost guard.
+                   (let ((outer node))
+                     (loop while (eq :feature (node:node-kind (node:node-parent outer)))
+                           do (setf outer (node:node-parent outer)))
+                     (push (cons (node:node-start outer) (node:node-end node)) ranges))
+                   (mapc #'visit (node:node-children node)))))
+      (visit tree))
+    ranges))
+
+(defun outside-ranges (diagnostics ranges)
+  (remove-if (lambda (diagnostic)
+               (let ((start (rule:diagnostic-start diagnostic)))
+                 (some (lambda (range) (and (<= (car range) start) (< start (cdr range))))
+                       ranges)))
+             diagnostics))
+
 (defun walk-rules (tree source resolver analysis rules path &optional project-index)
   (let ((index (index:build-index rules tree resolver analysis))
         (diagnostics (make-hash-table :test #'eq))
@@ -40,8 +60,13 @@
             (rule:finish-package-matcher
              (index:candidate-matcher candidate) (index:candidate-prepared candidate)
              rule uses (gethash rule diagnostics) (index:candidate-priority candidate))))))
-    (values (loop for rule in rules
-                  nconc (if (rule:rule-match rule)
-                            (rule:collected-diagnostics (gethash rule diagnostics))
-                            (rule:run-file-check rule tree source path project-index)))
+    (values (loop with ranges = (disabled-ranges tree)
+                  for rule in rules
+                  for found = (if (rule:rule-match rule)
+                                  (rule:collected-diagnostics (gethash rule diagnostics))
+                                  (rule:run-file-check rule tree source path project-index))
+                  ;; Text and token rules check the source itself, disabled code included.
+                  nconc (if (or (rule:rule-text-check rule) (rule:rule-token-check-p rule))
+                            found
+                            (outside-ranges found ranges)))
             count)))

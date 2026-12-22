@@ -4,4 +4,4 @@
   (:category :practice)
   (:severity :warning)
   (:message "Avoid using ignore-errors; use handler-case to handle specific conditions")
-  (:not-inside (cl:defmacro . _)))
+  (:not-inside (:or (cl:defmacro . _) (cl:eval-when ((:none (:or :execute cl:eval))) . _))))
