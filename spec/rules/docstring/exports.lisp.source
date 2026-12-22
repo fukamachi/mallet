@@ -1,16 +1,25 @@
 (in-package #:docstring-public)
  (defun public () nil)
-;^^^^^^^^^^^^^^^^^^^^^ missing-docstring warning
+;^^^^^^^^^^^^^^^^^^^^^ missing-docstring info
  (defun (setf public) (value) value)
-;^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ missing-docstring warning
+;^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ missing-docstring info
 (defun private () nil)
  (defvar *public* 0)
-;^^^^^^^^^^^^^^^^^^^ missing-variable-docstring warning
+;^^^^^^^^^^^^^^^^^^^ missing-variable-docstring info
 (defparameter *private* 0)
  (defstruct public)
-;^^^^^^^^^^^^^^^^^^ missing-struct-docstring warning
+;^^^^^^^^^^^^^^^^^^ missing-struct-docstring info
 (defstruct private)
 (in-package #:docstring-private)
 (defun public () nil)
 (defvar *public* 0)
 (defstruct public)
+(in-package #:docstring-no-defpackage)
+(defun public () nil)
+(make-package :docstring-runtime)
+(in-package #:docstring-runtime)
+(defun public () nil)
+(export 'public)
+(in-package #:docstring-private)
+(export '(*public*))
+(defvar *public* 0)

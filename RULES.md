@@ -77,10 +77,10 @@ specifications in `spec/rules/` exercise the reader and engine that the CLI uses
 | [`:special-variable-naming`](#special-variable-naming) | Special variables should be named `*foo*` | info | off | |
 | [`:constant-naming`](#constant-naming) | Constants should be named `+foo+` | info | off | |
 | [`:asdf-redundant-package-prefix`](#asdf-redundant-package-prefix) | Redundant package prefixes in `.asd` files | info | strict | |
-| [`:missing-docstring`](#missing-docstring) | Top-level definitions missing docstrings | info | off | |
+| [`:missing-docstring`](#missing-docstring) | Top-level definitions missing docstrings | info | off | `:exported-only` (t) |
 | [`:missing-package-docstring`](#missing-package-docstring) | Package definitions missing docstrings | info | off | |
-| [`:missing-variable-docstring`](#missing-variable-docstring) | Variable definitions missing docstrings | info | off | |
-| [`:missing-struct-docstring`](#missing-struct-docstring) | Struct definitions missing docstrings | info | off | |
+| [`:missing-variable-docstring`](#missing-variable-docstring) | Variable definitions missing docstrings | info | off | `:exported-only` (t) |
+| [`:missing-struct-docstring`](#missing-struct-docstring) | Struct definitions missing docstrings | info | off | `:exported-only` (t) |
 | [`:redundant-progn`](#redundant-progn) | `progn` with a single body form is redundant | warning | strict | |
 
 ### [Format](#format) — Whitespace and file formatting
@@ -791,7 +791,7 @@ Package prefixes `asdf:`, `cl:`, `common-lisp:`, and `uiop:` are redundant in `.
 
 ### `:missing-docstring`
 
-Top-level definitions should have docstrings. Applies to `defun`, `defmacro`, `defgeneric`, `defclass` and `define-condition` forms, and to `deftype` forms whose body has two or more forms. `defmethod` is exempt because methods inherit documentation from the generic function.
+Exported top-level definitions should have docstrings. Applies to `defun`, `defmacro`, `defgeneric`, `defclass` and `define-condition` forms, and to `deftype` forms whose body has two or more forms. `defmethod` is exempt because methods inherit documentation from the generic function.
 
 ```lisp
 ;; Bad: no docstring
@@ -812,6 +812,9 @@ Top-level definitions should have docstrings. Applies to `defun`, `defmacro`, `d
    (y :initarg :y))
   (:documentation "A two-dimensional point."))
 ```
+
+**Options**:
+- `:exported-only` (default: `t`) - Report only exported definitions. Set it to `nil` to report every definition. See [Exported definitions](#exported-definitions). The severity is `info` either way.
 
 **Severity**: info | **Default**: disabled
 
@@ -836,7 +839,7 @@ Package definitions should have a `:documentation` string. Applies to `defpackag
 
 ### `:missing-variable-docstring`
 
-Variable definitions should have docstrings. Applies to `defvar` and `defparameter` forms. `defvar` without an initial value is exempt (cannot place a docstring there).
+Exported variable definitions should have docstrings. Applies to `defvar` and `defparameter` forms. `defvar` without an initial value is exempt (cannot place a docstring there).
 
 ```lisp
 ;; Bad: no docstring
@@ -850,11 +853,14 @@ Variable definitions should have docstrings. Applies to `defvar` and `defparamet
   "Number of times to retry a failed connection.")
 ```
 
+**Options**:
+- `:exported-only` (default: `t`) - Report only exported definitions. Set it to `nil` to report every definition. See [Exported definitions](#exported-definitions). The severity is `info` either way.
+
 **Severity**: info | **Default**: disabled
 
 ### `:missing-struct-docstring`
 
-Struct definitions should have docstrings. Checks both the body string position (like `defun`) and the `(:documentation ...)` option in name-and-options. Applies to `defstruct` forms.
+Exported struct definitions should have docstrings. Checks both the body string position (like `defun`) and the `(:documentation ...)` option in name-and-options. Applies to `defstruct` forms.
 
 ```lisp
 ;; Bad: no docstring
@@ -870,7 +876,21 @@ Struct definitions should have docstrings. Checks both the body string position 
   x y)
 ```
 
+**Options**:
+- `:exported-only` (default: `t`) - Report only exported definitions. Set it to `nil` to report every definition. See [Exported definitions](#exported-definitions). The severity is `info` either way.
+
 **Severity**: info | **Default**: disabled
+
+### Exported definitions
+
+For `:missing-docstring`, `:missing-variable-docstring` and `:missing-struct-docstring`, a definition is exported when the `in-package` form above it in the same file names a package whose `defpackage` or `define-package` form lists the name in `:export`. A `(setf name)` function counts as exported when `name` is. Those package forms are read from the `.lisp` files of the project.
+
+When Mallet cannot tell that a name is exported, the rules do not report the definition unless `:exported-only` is `nil`. This includes:
+
+- a file with no `in-package` form
+- a package with no `defpackage` or `define-package` form in those files, such as one made at run time with `make-package`
+- a name exported by an `export` form or by an option other than `:export`, such as `:reexport`
+- an `in-package` form that uses a nickname of the package
 
 ### `:redundant-progn`
 

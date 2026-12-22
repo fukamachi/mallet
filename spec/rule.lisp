@@ -162,7 +162,7 @@
                      (:options (:max real 0.5d0)
                                (:variant (member :modified :classic) :modified)
                                (:allow :names (cl \"ROVE\" #\\X))
-                               (:exported-only boolean nil :severity :warning)))"))))
+                               (:exported-only boolean nil)))"))))
     (ok (null (mallet/rule:rule-category instance)))
     (ok (eql 0.5d0 (mallet/rule:rule-option instance :max)))
     (ok (eq :modified (mallet/rule:rule-option instance :variant)))
@@ -176,22 +176,9 @@
       (ok (eq :classic (mallet/rule:rule-option configured :variant)))
       (ok (eql 1/3 (mallet/rule:rule-option configured :max)))
       (check-rule-source " (values)
-;^^^^^^^^ option-types warning: x" (list configured) "options.lisp")
-      (check-rule-source " (values)
-;^^^^^^^^ option-types info: x" (list instance) "options.lisp")
-      (ok (eq :info (mallet/rule:rule-severity
-                     (mallet/rule:with-rule-options configured :exported-only nil)))))
+;^^^^^^^^ option-types info: x" (list configured) "options.lisp")
+      (ok (eq :info (mallet/rule:rule-severity configured))))
     (dolist (pair '((:variant :other) (:allow (1)) (:allow ("CL" . "ROVE"))
                     (:exported-only :yes) (:max "0.5")))
       (ok (option-error-p (lambda () (apply #'mallet/rule:with-rule-options instance pair))
                           (rule:rule-name instance) (first pair))))))
-
-(deftest explicit-severity-over-option-severity
-  (let ((instance
-          (first (rule:read-rules
-                  "(define-rule option-severity (:match (cl:values)) (:message \"x\") (:severity :info)
-                     (:options (:strict boolean nil :severity :error)))"))))
-    (ok (eq :error (rule:rule-severity (mallet/rule:with-rule-options instance :strict t))))
-    (ok (eq :warning (rule:rule-severity
-                      (mallet/rule:with-rule-options (rule:with-rule-severity instance :warning)
-                                                     :strict t))))))

@@ -94,14 +94,19 @@
     (flet ((fixture (name)
              (uiop:read-file-string (merge-pathnames name directory))))
       (project:index-packages index (reader:read-source (fixture "package.lisp.source")))
-      (check-built-in-source (fixture "definitions.lisp.source") "definitions.lisp" rules
-                             :compare-message nil)
-      (check-built-in-source (fixture "exports.lisp.source") "exports.lisp"
+      (check-built-in-source (fixture "definitions.lisp.source") "definitions.lisp"
                              (mapcar (lambda (rule)
-                                       (rule:with-rule-options rule :exported-only t))
+                                       (rule:with-rule-options rule :exported-only nil))
                                      rules)
-                             :compare-message nil
-                             :project-index index))))
+                             :compare-message nil)
+      ;; Without the option and with it set, only exported definitions are reported.
+      (dolist (case-rules (list rules
+                                (mapcar (lambda (rule)
+                                          (rule:with-rule-options rule :exported-only t))
+                                        rules)))
+        (check-built-in-source (fixture "exports.lisp.source") "exports.lisp" case-rules
+                               :compare-message nil
+                               :project-index index)))))
 
 (defparameter *package-rule-names*
   '("no-package-use" "missing-package-docstring" "one-package-per-file"))

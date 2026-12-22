@@ -90,7 +90,7 @@
       (when (member :category seen)
         (setf configured (rule:with-rule-category configured category)))
       (when (member :severity seen)
-        (setf configured (rule:with-rule-severity configured severity :adjust-for-options t)))
+        (setf configured (rule:with-rule-severity configured severity)))
       configured)))
 
 (defun validate-rule-options (name options)
