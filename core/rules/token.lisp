@@ -155,8 +155,10 @@ COALTON-TOPLEVEL form and outside its (lisp ...) bodies."
                (let* ((children (rule:node-children node))
                       (parts (walk:form-elements node))
                       (head (walk:base-name (first parts)))
+                      ;; The return type and variable list hold no floats, so
+                      ;; extra reader conditional alternatives there are harmless.
                       (bodies (when (and coalton-p (string-equal head "LISP"))
-                                (cdddr parts)))
+                                (cdddr children)))
                       (inner-p (or coalton-p
                                    (and (eq :list (rule:node-kind node))
                                         (string-equal head "COALTON-TOPLEVEL")))))

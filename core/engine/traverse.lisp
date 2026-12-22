@@ -65,8 +65,9 @@
                   for found = (if (rule:rule-match rule)
                                   (rule:collected-diagnostics (gethash rule diagnostics))
                                   (rule:run-file-check rule tree source path project-index))
-                  ;; Text and token rules check the source itself, disabled code included.
-                  nconc (if (or (rule:rule-text-check rule) (rule:rule-token-check-p rule))
+                  ;; Text, token and layout rules check the source itself, disabled code included.
+                  nconc (if (or (rule:rule-text-check rule) (rule:rule-token-check-p rule)
+                                (rule:rule-disabled-code-p rule))
                             found
                             (outside-ranges found ranges)))
             count)))

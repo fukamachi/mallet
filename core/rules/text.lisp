@@ -113,7 +113,8 @@
 
 (defparameter *text-rules*
   (list (rule:make-tree-rule "closing-paren-on-own-line" :warning :format nil
-                             #'closing-paren-on-own-line :lisp-only t)
+                             #'closing-paren-on-own-line
+                             :lisp-only t :disabled-code-p t)
         (rule:make-text-rule "trailing-whitespace" :warning #'trailing-whitespace)
         (rule:make-text-rule "no-tabs" :warning #'no-tabs)
         (rule:make-text-rule "missing-final-newline" :warning #'missing-final-newline)
