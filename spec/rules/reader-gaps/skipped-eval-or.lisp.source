@@ -1,0 +1,10 @@
+ (defpackage #:skipped-eval-or
+;^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ missing-package-docstring info
+  (:use #:cl)
+  #+(or) a:b:c
+  (:export #:x))
+(in-package #:skipped-eval-or)
+ (eval x)
+;^^^^^^^^ no-eval warning
+ (if x 1)
+;^^^^^^^^ missing-else warning

@@ -1,0 +1,8 @@
+;; unchecked: 6
+(defpackage :p (:use :cl))
+(defpackage :q (:use))
+#-sbcl (in-package :p)
+#+sbcl (in-package :q)
+(defun f (x)
+  (eval x)
+  (if x 1))

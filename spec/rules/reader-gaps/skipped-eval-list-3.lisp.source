@@ -1,0 +1,10 @@
+ (defpackage #:skipped-eval-list-3
+;^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ missing-package-docstring info
+  (:use #:cl)
+  #-(and) (:export a:b:c)
+  (:export #:x))
+(in-package #:skipped-eval-list-3)
+ (eval x)
+;^^^^^^^^ no-eval warning
+ (if x 1)
+;^^^^^^^^ missing-else warning

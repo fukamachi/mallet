@@ -1,0 +1,7 @@
+(cl:defpackage #:bare (:use))
+(cl:in-package #:bare)
+(cl:shadowing-import 'other:eval)
+ eval
+;^^^^ CL,COMMON-LISP:EVAL unknown
+ cl:eval
+;^^^^^^^ CL,COMMON-LISP:EVAL yes

@@ -1,8 +1,10 @@
  eval
 ;^^^^ CL,COMMON-LISP:EVAL yes
-#-x (progn (eval-when (:load-toplevel) (cl:shadow 'eval)))
+(cl:shadow 'eval)
  cl:eval
-;^^^^^^^ CL,COMMON-LISP:EVAL unknown
+;^^^^^^^ CL,COMMON-LISP:EVAL yes
+ common-lisp::eval
+;^^^^^^^^^^^^^^^^^ CL,COMMON-LISP:EVAL yes
  eval
 ;^^^^ CL,COMMON-LISP:EVAL unknown
  :eval
@@ -14,3 +16,9 @@
 (in-package #:new-package)
  eval
 ;^^^^ CL,COMMON-LISP:EVAL unknown
+(defpackage #:shadowed (:use #:cl) (:shadow #:eval))
+(in-package #:shadowed)
+ eval
+;^^^^ CL,COMMON-LISP:EVAL unknown
+ keyword:eval
+;^^^^^^^^^^^^ CL,COMMON-LISP:EVAL no

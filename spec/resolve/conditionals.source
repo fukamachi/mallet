@@ -17,7 +17,7 @@
  eval
 ;^^^^ CL,COMMON-LISP:EVAL unknown
  cl:eval
-;^^^^^^^ CL,COMMON-LISP:EVAL unknown
+;^^^^^^^ CL,COMMON-LISP:EVAL yes
 (in-package #:fresh)
  eval
 ;^^^^ CL,COMMON-LISP:EVAL yes
@@ -73,7 +73,7 @@
 (cl:defpackage #:guarded-option (:use #:cl) #-x (:shadowing-import-from #:cl #:eval))
 (cl:in-package #:guarded-option)
  eval
-;^^^^ CL:EVAL unknown
+;^^^^ CL:EVAL yes
 (cl:defpackage #:invalid-entry (:use #:cl) (:shadow #:eval 123))
 (cl:in-package #:invalid-entry)
  eval

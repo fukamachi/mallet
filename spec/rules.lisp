@@ -125,7 +125,7 @@
 
 (defparameter *reader-gap-rule-names*
   (append *package-rule-names*
-          '("no-eval" "unused-imported-symbols" "unused-local-nicknames")))
+          '("no-eval" "missing-else" "unused-imported-symbols" "unused-local-nicknames")))
 
 (deftest reader-gap-package-cases
   (let ((rules (mapcan #'preset:find-built-in-rules *reader-gap-rule-names*))
@@ -133,6 +133,20 @@
     (do-file-cases (file directory (merge-pathnames "*.source" directory))
       (check-built-in-source (uiop:read-file-string file) (pathname-name file) rules
                              :compare-message nil))))
+
+(deftest guarded-package-cases
+  (let ((rules (mapcan #'preset:find-built-in-rules '("no-eval" "missing-else")))
+        (directory (asdf:system-relative-pathname "mallet/spec" "spec/rules/guarded-packages/")))
+    (do-file-cases (file directory (merge-pathnames "*.source" directory))
+      (let* ((text (uiop:read-file-string file))
+             (source (source:make-source text))
+             (unchecked-lines
+               (mapcar #'parse-integer
+                       (cddr (uiop:split-string (subseq text 0 (position #\Newline text)))))))
+        (check-built-in-source text "example.lisp" rules :compare-message nil)
+        (ok (equal unchecked-lines
+                   (loop for start in (nth-value 5 (lint:lint text "example.lisp" rules))
+                         collect (values (source:offset-line-column source start)))))))))
 
 (deftest reader-gap-skipped-or-parity
   (call-timed "reader-gap-skipped-or-parity"
@@ -143,7 +157,9 @@
                  (built-in-diagnostic-marks
                   (uiop:read-file-string (merge-pathnames file directory)) "example.lisp" rules)))
           (ok (equal (diagnostics "without-conditional.lisp.source")
-                     (diagnostics "skipped-or.lisp.source"))))))))
+                     (diagnostics "skipped-or.lisp.source")))
+          (ok (equal (mapcar #'third (diagnostics "without-conditional-eval.lisp.source"))
+                     (mapcar #'third (diagnostics "skipped-eval-or.lisp.source")))))))))
 
 (defparameter *pattern-parity-rules*
   '(("coalton-missing-to-boolean" :correctness :warning)

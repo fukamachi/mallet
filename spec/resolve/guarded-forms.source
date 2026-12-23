@@ -1,0 +1,24 @@
+(cl:defpackage #:p (:use #:cl))
+#+x (cl:in-package #:p)
+ eval
+;^^^^ CL,COMMON-LISP:EVAL yes
+(cl:defpackage #:q (:use))
+#-x (cl:in-package #:q)
+ eval
+;^^^^ CL,COMMON-LISP:EVAL unknown
+ cl:eval
+;^^^^^^^ CL,COMMON-LISP:EVAL yes
+(cl:in-package #:p)
+ eval
+;^^^^ CL,COMMON-LISP:EVAL yes
+#+(or) (cl:in-package #:q)
+ eval
+;^^^^ CL,COMMON-LISP:EVAL yes
+#-x (cl:use-package :other)
+ eval
+;^^^^ CL,COMMON-LISP:EVAL yes
+#+x (cl:shadow 'eval)
+ eval
+;^^^^ CL,COMMON-LISP:EVAL unknown
+ cl:eval
+;^^^^^^^ CL,COMMON-LISP:EVAL yes

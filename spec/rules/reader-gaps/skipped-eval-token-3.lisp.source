@@ -1,0 +1,10 @@
+ (defpackage #:skipped-eval-token-3
+;^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ missing-package-docstring info
+  (:use #:cl)
+  #-sbcl a:b:c
+  (:export #:x))
+(in-package #:skipped-eval-token-3)
+ (eval x)
+;^^^^^^^^ no-eval warning
+ (if x 1)
+;^^^^^^^^ missing-else warning

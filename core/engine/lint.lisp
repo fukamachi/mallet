@@ -1,6 +1,7 @@
 (defpackage #:mallet/core/engine/lint
   (:use #:cl)
-  (:local-nicknames (#:reader #:mallet/core/syntax/reader)
+  (:local-nicknames (#:node #:mallet/core/syntax/node)
+                    (#:reader #:mallet/core/syntax/reader)
                     (#:resolve #:mallet/core/analysis/symbol-resolve)
                     (#:region #:mallet/core/analysis/region)
                     (#:rule #:mallet/core/rule/rule)
@@ -26,9 +27,18 @@
                                                     (reader:read-problem-kind problem))
                                           :start start :end (1+ start)))))
 
+(defun unchecked-forms (tree offsets)
+  "The starts of the top-level forms of TREE that hold one of OFFSETS."
+  (loop for form in (node:node-children tree)
+        when (some (lambda (offset)
+                     (and (<= (node:node-start form) offset) (< offset (node:node-end form))))
+                   offsets)
+          collect (node:node-start form)))
+
 (defun lint (source path rules &key project-index)
   "Return sorted diagnostics for SOURCE, the number of non-comment nodes visited,
-the suppression records collected during linting, reader problems, and the source tree.
+the suppression records collected during linting, reader problems, the source tree, and
+where the top-level forms start that hold a name a guarded package form leaves undecided.
 PROJECT-INDEX supplies the cross-file facts available to opted-in rules."
   (check-type source string)
   (check-type path string)
@@ -49,4 +59,5 @@ PROJECT-INDEX supplies the cross-file facts available to opted-in rules."
             (suppression:apply-suppressions tree analysis diagnostics enabled)
           (values (stable-sort (nconc (parse-error-diagnostics problems) filtered)
                                #'rule:diagnostic-before-p)
-                  count suppressions problems tree))))))
+                  count suppressions problems tree
+                  (unchecked-forms tree (resolve:undecided-offsets resolver))))))))

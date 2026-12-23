@@ -153,6 +153,39 @@ for mode in --verbose --fix; do
 done
 [ "$(cat f.lisp)" = '(progn #+(foo 7) (a) #-(foo 7) (b))' ] || fail "--fix should only trim the pair"
 
+guarded_case() {
+    source_file "$2"$'\n(defun f (x) (eval x) (if x 1))\n'
+    run "$1" --none --enable no-eval --enable missing-else --format line f.lisp
+    ! grep -q 'did not check' err || fail "$2: listed places without --verbose"
+}
+undecided() {
+    guarded_case 0 "$2"
+    ! grep -q 'no-eval\|missing-else' out || fail "$2: expected silence"
+    local mode
+    for mode in --verbose '--fix --verbose'; do
+        run 0 --none --enable no-eval --enable missing-else $mode f.lisp
+        grep -q "f.lisp:$1:1: Mallet did not check this code" err || fail "$2: $mode did not list line $1"
+    done
+}
+for sign in + -; do
+    other=-
+    [ "$sign" = + ] || other=+
+    for head in "(defpackage :p (:use :cl)) #${sign}sbcl (in-package :p)" \
+                "(defpackage :p (:use :cl)) #${sign}sbcl (in-package :p) #${other}sbcl (in-package :p)" \
+                "#${sign}sbcl (defpackage :p (:use :cl)) (in-package :p)" \
+                "#${sign}sbcl (use-package :x)"; do
+        guarded_case 1 "$head"
+        [ "$(grep -c 'no-eval\|missing-else' out)" -eq 2 ] || fail "$head: expected both reports"
+        run 1 --none --enable no-eval --enable missing-else --verbose f.lisp
+        ! grep -q 'did not check' err || fail "$head: listed a place"
+    done
+    undecided 2 "(defpackage :p (:use)) #${sign}sbcl (in-package :p)"
+    undecided 2 "(defpackage :p (:use :cl)) (defpackage :q (:use)) #${sign}sbcl (in-package :p) #${other}sbcl (in-package :q)"
+    undecided 2 "#${sign}sbcl (defpackage :p (:use)) (in-package :p)"
+    undecided 2 "(defpackage :p (:use)) (in-package :p) #${sign}sbcl (cl:use-package :cl)"
+done
+undecided 2 '(defpackage :p (:use #-foo :cl #+foo :bar)) (in-package :p)'
+
 # --init
 source_file $'#{a}\n(if x 1)\n'
 run 0 --init f.lisp

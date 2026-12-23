@@ -192,6 +192,10 @@ mallet --init --force src/
   `--verbose` to list those places on stderr. After unknown syntax, an open or
   unmatched parenthesis is treated as code that was not read, not as an error.
   A bundled syntax is the exception: see [Reader syntax](#reader-syntax).
+- A `#+` or `#-` on a package form (`in-package`, `defpackage`, `use-package`)
+  can change what a name means. Mallet reads the package with and without that
+  form. Where the readings disagree, rules are silent, and `--verbose` lists the
+  top-level form.
 
 ## Reader syntax
 

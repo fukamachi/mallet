@@ -1,9 +1,11 @@
 (defpackage #:mallet/core/analysis/symbol-resolve
   (:use #:cl)
-  (:local-nicknames (#:node #:mallet/core/syntax/node))
+  (:local-nicknames (#:node #:mallet/core/syntax/node)
+                    (#:feature #:mallet/core/syntax/feature))
   (:export #:make-resolver #:names-symbol-p #:common-lisp-external-names #:symbol-prefix
            #:coalton-common-lisp-export-p #:canonical-package-name
-           #:operator-package #:share-package-context #:current-package #:source-package-name))
+           #:operator-package #:share-package-context #:current-package #:source-package-name
+           #:undecided-offsets))
 (in-package #:mallet/core/analysis/symbol-resolve)
 
 (defparameter *common-lisp-externals*
@@ -27,15 +29,21 @@
 
 (defstruct package-definition
   (options nil :type list)
+  (guarded-p nil :type boolean)
   (uncertain-p nil :type boolean)
   (uiop-p nil :type boolean))
 
-(defstruct (resolver (:constructor %make-resolver (default-package definitions nicknames switches mutation)))
+(defstruct (resolver (:constructor %make-resolver (default-package definitions nicknames switches mutations)))
   (default-package "" :type string :read-only t)
   (definitions (make-hash-table :test #'equal) :type hash-table :read-only t)
   (nicknames (make-hash-table :test #'equal) :type hash-table :read-only t)
   (switches nil :type list :read-only t)
-  (mutation nil :type (or null (integer 0)) :read-only t))
+  (mutations nil :type list :read-only t)
+  (undecided (make-hash-table) :type hash-table :read-only t))
+
+(defun conditional-definition-p (definition)
+  (or (package-definition-guarded-p definition)
+      (package-definition-uncertain-p definition)))
 
 (defun common-lisp-p (name)
   (member name '("COMMON-LISP" "CL") :test #'equal))
@@ -72,8 +80,9 @@
       node))
 
 (defun guarded-p (node)
-  (and node (or (eq (node:node-kind node) :feature)
-                (node:node-feature-condition node))))
+  "Return true when a reader conditional guards NODE where it stands.  Inside a
+guarded form, only what has a conditional of its own counts."
+  (and node (eq (node:node-kind node) :feature)))
 
 (defun designator (node)
   (when node
@@ -96,13 +105,13 @@
              (member (node:node-marker head) '(:none :external :internal)))
     (node:node-name head)))
 
-(defun record-definition (definitions nicknames args uiop-p uncertain-p)
+(defun record-definition (definitions nicknames args uiop-p guarded-p uncertain-p)
   (let* ((name-node (first args))
          (name (designator (operand name-node)))
          (options (rest args)))
     (when name
       (push (make-package-definition
-             :options options :uiop-p uiop-p
+             :options options :uiop-p uiop-p :guarded-p (not (null guarded-p))
              :uncertain-p (not (null (or (guarded-p name-node) uncertain-p))))
             (gethash name definitions))
       (dolist (option options)
@@ -126,10 +135,37 @@
        (values nil t))
       (t (values (gethash (first aliases) definitions) nil)))))
 
-(defun current-package (resolver offset)
+(defun current-packages (resolver offset)
+  "The packages that may be current at OFFSET.  NIL among them stands for one not known."
   (let ((switch (find-if (lambda (entry) (<= (car entry) offset))
                          (resolver-switches resolver))))
-    (if switch (cdr switch) (resolver-default-package resolver))))
+    (if switch (cdr switch) (list (resolver-default-package resolver)))))
+
+(defun current-package (resolver offset)
+  (let ((packages (current-packages resolver offset)))
+    (unless (rest packages) (first packages))))
+
+(defun readings (resolver offset)
+  "Return each (CURRENT . DEFINITION) the package at OFFSET may be, or NIL when
+one of them is not known.  A guarded definition is read with and without it."
+  (let ((readings nil))
+    (dolist (current (current-packages resolver offset) (nreverse readings))
+      (unless current (return nil))
+      (multiple-value-bind (definitions ambiguous-p)
+          (package-definitions current (resolver-definitions resolver) (resolver-nicknames resolver))
+        (let ((unguarded (remove-if #'package-definition-guarded-p definitions)))
+          (when (or ambiguous-p (rest unguarded)
+                    (some #'package-definition-uncertain-p definitions))
+            (return nil))
+          (dolist (definition (remove-if-not #'package-definition-guarded-p definitions))
+            (push (cons current definition) readings))
+          (push (cons current (first unguarded)) readings))))))
+
+(defun mutated-p (resolver offset kind guarded-p)
+  (some (lambda (mutation)
+          (destructuring-bind (end mutation-kind mutation-guarded-p) mutation
+            (and (<= end offset) (eq kind mutation-kind) (eq guarded-p mutation-guarded-p))))
+        (resolver-mutations resolver)))
 
 (defun target-package-p (package targets)
   (and package
@@ -182,6 +218,12 @@
 (defun undecided-entry-p (entry)
   (or (guarded-p entry) (null (designator entry))))
 
+(defun skipped-token-p (option)
+  "Return true when OPTION is a guarded atom, which no reading of a valid form has."
+  (and (guarded-p option)
+       (let ((form (operand option)))
+         (and form (not (eq (node:node-kind form) :list))))))
+
 (defun package-option-effect (kind uiop-p)
   (cond
     ((equal kind "USE") :use)
@@ -195,7 +237,20 @@
        ((equal kind "MIX") :mix)
        ((equal kind "MIX-REEXPORT") :mix-reexport)))))
 
+(defun use-option (entries option-guarded-p)
+  "Return :USE with the packages always used and those used in some readings."
+  (let ((always nil)
+        (sometimes (when option-guarded-p (list nil))))
+    (dolist (entry entries (values :use (nreverse always) sometimes))
+      (let ((package (designator (operand entry))))
+        (cond
+          ((null package) (return (values :unknown :use)))
+          ((or option-guarded-p (guarded-p entry)) (push package sometimes))
+          (t (push package always)))))))
+
 (defun unqualified-option (option name uiop-p)
+  (when (skipped-token-p option)
+    (return-from unqualified-option nil))
   (let* ((parts (option-parts (operand option)))
          (head (first parts))
          (kind (option-name (operand head)))
@@ -216,25 +271,36 @@
                              (unless (undecided-entry-p entry) (designator entry)))
                            entries))))
       ((eq effect :use)
-       (cond
-         ((some (lambda (entry) (null (designator (operand entry)))) entries)
-          (values :unknown effect))
-         ((or (guarded-p option) (guarded-p head))
-          (values effect nil t))
-         (t
-          (values effect (mapcar #'designator (remove-if #'guarded-p entries))
-                  (some #'guarded-p entries)))))
+       (use-option entries (or (guarded-p option) (guarded-p head))))
       ((and (member effect '(:shadow :import)) (null relevant)) nil)
       ((and (member effect '(:shadow :import))
             (or (guarded-p option) (guarded-p head) (some #'undecided-entry-p relevant)
                 (and (eq effect :import) (undecided-entry-p (first entries)))))
-       (values :unknown effect))
+       (values :unknown effect (when (eq effect :import) (designator (first entries)))))
       (t (values effect (mapcar #'designator entries))))))
 
 (defun imported-answer (imports targets name)
   (if (every (lambda (package) (eq (qualified-answer package targets name) :yes)) imports)
       :yes
       :unknown))
+
+(defun answer-with-guarded-uses (resolver uses guarded-uses targets name)
+  (let ((answer (inherited-answer resolver uses targets name)))
+    (cond
+      ((or (null guarded-uses) (eq answer :yes)) answer)
+      ((some (lambda (use)
+               (eq :yes (inherited-answer resolver (cons use uses) targets name)))
+             guarded-uses)
+       :maybe)
+      (t :unknown))))
+
+(defun merge-answers (answers)
+  "Return the answer that ANSWERS agree on, :MAYBE when they differ and one is yes."
+  (let ((answer (first answers)))
+    (cond
+      ((every (lambda (other) (eq other answer)) answers) answer)
+      ((intersection answers '(:yes :maybe)) :maybe)
+      (t :unknown))))
 
 (defun unqualified-answer (resolver definition current targets name)
   (unless definition
@@ -244,37 +310,47 @@
                         targets name)))
   (let ((uses nil)
         (explicit-use-p nil)
-        (guarded-use-p nil)
+        (guarded-uses nil)
         (mixes nil)
         (shadowed-p nil)
-        (imports nil))
+        (imports nil)
+        (conditional-answers nil))
     (dolist (option (package-definition-options definition))
-      (multiple-value-bind (effect entries guarded-p)
+      (multiple-value-bind (effect entries guarded)
           (unqualified-option option name (package-definition-uiop-p definition))
         (case effect
           (:use
-           (setf explicit-use-p t)
-           (when guarded-p (setf guarded-use-p t))
-           (dolist (entry entries) (push entry uses)))
+           (setf explicit-use-p t
+                 guarded-uses (append guarded guarded-uses)
+                 uses (revappend entries uses)))
           ((:mix :mix-reexport)
            (when (eq effect :mix-reexport) (setf explicit-use-p t))
            (setf mixes (revappend entries mixes)))
           (:shadow (setf shadowed-p t))
           (:import (push (first entries) imports))
-          ((:unknown :unsupported) (return-from unqualified-answer :unknown)))))
-    (cond
-      ((and imports shadowed-p) :unknown)
-      (imports (imported-answer imports targets name))
-      (shadowed-p :no)
-      (t
-       (multiple-value-bind (origin handled-p)
-           (mixed-package-origin resolver name (nreverse mixes) nil (list current))
-         (when handled-p
-           (return-from unqualified-answer (qualified-answer origin targets name))))
-       (if (or explicit-use-p (package-definition-uiop-p definition))
-           (let ((answer (inherited-answer resolver (if explicit-use-p uses '("CL")) targets name)))
-             (if (and guarded-use-p (eq answer :no)) :unknown answer))
-           :unknown)))))
+          (:unknown
+           (push (case entries
+                   (:shadow :no)
+                   (:import (if guarded (qualified-answer guarded targets name) :unknown))
+                   (otherwise (return-from unqualified-answer :unknown)))
+                 conditional-answers))
+          (:unsupported (return-from unqualified-answer :unknown)))))
+    (flet ((inherited ()
+             (multiple-value-bind (origin handled-p)
+                 (mixed-package-origin resolver name (nreverse mixes) nil (list current))
+               (cond
+                 (handled-p (qualified-answer origin targets name))
+                 (explicit-use-p
+                  (answer-with-guarded-uses resolver uses guarded-uses targets name))
+                 ((package-definition-uiop-p definition)
+                  (inherited-answer resolver '("CL") targets name))
+                 (t :unknown)))))
+      (merge-answers (cons (cond
+                             ((and imports shadowed-p) :unknown)
+                             (imports (imported-answer imports targets name))
+                             (shadowed-p :no)
+                             (t (inherited)))
+                           conditional-answers)))))
 
 (defun contextual-package-name (name definitions ambiguous-p)
   (unless ambiguous-p
@@ -283,7 +359,7 @@
       (dolist (definition definitions)
         (setf target (if definition (local-prefix-package name definition) name))
         (pushnew target targets :test #'equal)
-        (when (and definition (package-definition-uncertain-p definition))
+        (when (and definition (conditional-definition-p definition))
           (pushnew name targets :test #'equal)))
       (when (null (rest targets)) target))))
 
@@ -335,7 +411,7 @@
                           fallback)))
          (if (every (lambda (definition)
                       (and (eq answer (unqualified-operator resolver name definition))
-                           (or (null definition) (not (package-definition-uncertain-p definition))
+                           (or (null definition) (not (conditional-definition-p definition))
                                (eq answer fallback))))
                     definitions)
              answer
@@ -347,55 +423,121 @@
       (values (cons nil (loop for records being the hash-values of definitions append (copy-list records)))
               nil)))
 
+(defun never-read-p (node)
+  (let ((condition (node:node-feature-condition node)))
+    (and (consp condition) (not (feature:condition-possible-p condition)))))
+
+(defun switched-packages (packages answers target-node extra-p guarded-p definitions nicknames)
+  "The packages that may be current after an IN-PACKAGE read in PACKAGES, where
+ANSWERS says for each whether its operator is COMMON-LISP's."
+  (let ((target (designator target-node))
+        (result nil))
+    (loop for current in packages
+          for answer in answers
+          do (flet ((add (package) (pushnew package result :test #'equal)))
+               (when (or guarded-p (not (eq answer :yes)))
+                 (add current))
+               (case answer
+                 (:yes
+                  (add (when (and target (not extra-p))
+                         (multiple-value-bind (visible ambiguous-p)
+                             (operator-context current definitions nicknames)
+                           (contextual-package-name target visible ambiguous-p)))))
+                 (:no)
+                 (t (add nil)))))
+    (nreverse result)))
+
 (defun make-resolver (tree default-package)
   (check-type tree node:node)
   (check-type default-package string)
   (let* ((definitions (make-hash-table :test #'equal))
          (nicknames (make-hash-table :test #'equal))
          (context (%make-resolver default-package definitions nicknames nil nil))
+         (packages (list default-package))
          (switches nil)
-         (mutation nil))
-    (labels ((visit (form &optional uncertain-p)
+         (mutations nil))
+    (labels ((visit (form &optional guarded uncertain)
                (case (node:node-kind form)
                  (:feature
                   (let ((body (operand form)))
-                    (when body (visit body uncertain-p))))
+                    (when body (visit body t uncertain))))
                  (:list
                   (destructuring-bind (&optional operator &rest args) (node:node-children form)
                     (let* ((head (operand operator))
                            (name (operator-name head)))
-                      (when (member name '("IN-PACKAGE" "DEFPACKAGE" "DEFINE-PACKAGE" "SHADOW"
-                                           "SHADOWING-IMPORT" "IMPORT" "UNINTERN" "USE-PACKAGE"
-                                           "UNUSE-PACKAGE" "PROGN" "EVAL-WHEN") :test #'equal)
-                        (visit-operator form operator head name args uncertain-p)))))))
-             (visit-operator (form operator head name args uncertain-p)
-               (multiple-value-bind (visible ambiguous-p)
-                   (operator-context (if switches (cdar switches) default-package) definitions nicknames)
-                 (let* ((answer (package-operator context head name visible ambiguous-p))
-                        (uncertain (or uncertain-p (guarded-p form) (guarded-p operator)
-                                       (member answer '(:unknown :foreign)))))
-                   (unless (eq answer :no)
-                     (cond
-                       ((equal name "IN-PACKAGE")
-                        (let ((target (designator (first args))))
-                          (push (cons (node:node-end form)
-                                      (when (and target (null (rest args))
-                                                 (not (or uncertain (guarded-p (first args)))))
-                                        (contextual-package-name target visible ambiguous-p)))
-                                switches)))
-                       ((member name '("DEFPACKAGE" "DEFINE-PACKAGE") :test #'equal)
-                        (unless (eq answer :foreign)
-                          (record-definition definitions nicknames args
-                                             (equal name "DEFINE-PACKAGE") uncertain)))
-                       ((member name '("PROGN" "EVAL-WHEN") :test #'equal)
-                        (dolist (child (if (equal name "PROGN") args (rest args)))
-                          (visit child uncertain)))
-                       (t (unless mutation (setf mutation (node:node-end form))))))))))
+                      (when (and (member name '("IN-PACKAGE" "DEFPACKAGE" "DEFINE-PACKAGE" "SHADOW"
+                                                "SHADOWING-IMPORT" "IMPORT" "UNINTERN" "USE-PACKAGE"
+                                                "UNUSE-PACKAGE" "PROGN" "EVAL-WHEN") :test #'equal)
+                                 (not (never-read-p form)))
+                        (visit-operator form operator head name args guarded uncertain)))))))
+             (visit-operator (form operator head name args guarded uncertain)
+               (let* ((answers (mapcar (lambda (current)
+                                         (multiple-value-bind (visible ambiguous-p)
+                                             (operator-context current definitions nicknames)
+                                           (package-operator context head name visible ambiguous-p)))
+                                       packages))
+                      (answer (if (every (lambda (other) (eq other (first answers))) answers)
+                                  (first answers)
+                                  :unknown))
+                      (guarded (or guarded (guarded-p operator)))
+                      (uncertain (or uncertain (member answer '(:unknown :foreign)))))
+                 (unless (eq answer :no)
+                   (cond
+                     ((equal name "IN-PACKAGE")
+                      (setf packages (switched-packages
+                                      packages
+                                      (if uncertain
+                                          (mapcar (lambda (other) (if (eq other :no) :no :unknown))
+                                                  answers)
+                                          answers)
+                                      (first args) (rest args) guarded definitions nicknames))
+                      (push (cons (node:node-end form) packages) switches))
+                     ((member name '("DEFPACKAGE" "DEFINE-PACKAGE") :test #'equal)
+                      (unless (eq answer :foreign)
+                        (record-definition definitions nicknames args
+                                           (equal name "DEFINE-PACKAGE") guarded uncertain)))
+                     ((member name '("PROGN" "EVAL-WHEN") :test #'equal)
+                      (dolist (child (if (equal name "PROGN") args (rest args)))
+                        (visit child guarded uncertain)))
+                     (t (push (list (node:node-end form)
+                                    (if (member name '("USE-PACKAGE" "IMPORT") :test #'equal)
+                                        :addition
+                                        :removal)
+                                    (not (null guarded)))
+                              mutations)))))))
       (mapc #'visit (node:node-children tree)))
-    (%make-resolver default-package definitions nicknames switches mutation)))
+    (%make-resolver default-package definitions nicknames switches mutations)))
+
+(defun reading-answer (resolver reading raw-prefix targets name)
+  (destructuring-bind (current . definition) reading
+    (let ((prefix (if (and raw-prefix definition)
+                      (local-prefix-package raw-prefix definition)
+                      raw-prefix)))
+      (cond
+        ((equal prefix "KEYWORD") :no)
+        (raw-prefix (qualified-answer prefix targets name))
+        (t (unqualified-answer resolver definition current targets name))))))
+
+(defun changed-answers (resolver offset answers)
+  "Apply to ANSWERS, one for each reading, the top-level changes of the current
+package before OFFSET.  :MAYBE is an answer that a guarded form may turn into yes."
+  (flet ((added (answer)
+           (if (member answer '(:yes :maybe)) answer :unknown)))
+    (cond
+      ((mutated-p resolver offset :removal nil) (list :unknown))
+      (t
+       (when (mutated-p resolver offset :removal t)
+         (setf answers (cons :unknown answers)))
+       (cond
+         ((mutated-p resolver offset :addition nil) (mapcar #'added answers))
+         ((mutated-p resolver offset :addition t)
+          (append answers (mapcar (lambda (answer) (if (eq answer :no) :maybe (added answer)))
+                                  answers)))
+         (t answers))))))
 
 (defun names-symbol-p (resolver node package-names name)
-  "Resolve a source symbol."
+  "Resolve a source symbol.  A name is yes or no only when every reading of the
+guarded package forms agrees."
   (check-type resolver resolver)
   (check-type node node:node)
   (check-type package-names list)
@@ -407,25 +549,28 @@
      :no)
     (t
      (let* ((offset (node:node-start node))
-            (current (current-package resolver offset))
             (raw-prefix (symbol-prefix node))
-            (mutation (resolver-mutation resolver)))
-       (multiple-value-bind (definitions ambiguous-p)
-           (package-definitions current (resolver-definitions resolver) (resolver-nicknames resolver))
-         (let ((definition (first definitions)))
-           (cond
-             ((or (null current) ambiguous-p (rest definitions)
-                  (and definition (package-definition-uncertain-p definition)))
-              :unknown)
-             (t
-              (let ((prefix (if (and raw-prefix definition)
-                                (local-prefix-package raw-prefix definition)
-                                raw-prefix)))
-                (cond
-                  ((equal prefix "KEYWORD") :no)
-                  ((and mutation (<= mutation offset)) :unknown)
-                  (raw-prefix (qualified-answer prefix package-names name))
-                  (t (unqualified-answer resolver definition current package-names name))))))))))))
+            (readings (readings resolver offset))
+            (answers (mapcar (lambda (reading)
+                               (reading-answer resolver reading raw-prefix package-names name))
+                             readings)))
+       (cond
+         ((null readings) :unknown)
+         (t
+          (unless raw-prefix
+            (setf answers (changed-answers resolver offset answers)))
+          (let ((answer (merge-answers answers)))
+            (cond
+              ((eq answer :maybe)
+               (setf (gethash offset (resolver-undecided resolver)) t)
+               :unknown)
+              (t answer)))))))))
+
+(defun undecided-offsets (resolver)
+  "Where NAMES-SYMBOL-P could not answer because of a guarded package form."
+  (sort (loop for offset being the hash-keys of (resolver-undecided resolver)
+              collect offset)
+        #'<))
 
 (defun share-package-context (resolvers)
   (let ((definitions (make-hash-table :test #'equal))
@@ -441,7 +586,7 @@
                (resolver-nicknames resolver)))
     (mapcar (lambda (resolver)
               (%make-resolver (resolver-default-package resolver) definitions nicknames
-                              (resolver-switches resolver) (resolver-mutation resolver)))
+                              (resolver-switches resolver) (resolver-mutations resolver)))
             resolvers)))
 
 (defun source-package-name (resolver name)
@@ -464,7 +609,7 @@
                                        known-exporters :test #'equal)))))
     (cond
       ((or (null package) (member package visited :test #'equal) (rest definitions)
-           (and definition (package-definition-uncertain-p definition)))
+           (and definition (conditional-definition-p definition)))
        :unknown)
       ((cl-export-package-p package) (gethash name *common-lisp-externals*))
       ((and strict-p (null definition) (not exported-p)) :unknown)
@@ -501,7 +646,7 @@
       (cond
         ((cl-export-package-p package) "COMMON-LISP")
         ((null definition) (package-identity package))
-        ((and (null (rest definitions)) (not (package-definition-uncertain-p definition)))
+        ((and (null (rest definitions)) (not (conditional-definition-p definition)))
          (unqualified-package resolver name package definition known-exporters
                               (cons package visited)))))))
 
@@ -566,26 +711,37 @@
          (when handled-p (return-from unqualified-package origin)))
        (used-package-origin resolver name current uses known-exporters visited)))))
 
+(defun reading-operator-package (resolver reading node known-exporters)
+  (destructuring-bind (current . definition) reading
+    (let ((name (node:node-name node))
+          (package (source-package-name resolver current))
+          (prefix (symbol-prefix node)))
+      (if prefix
+          (package-symbol-origin
+           resolver name
+           (source-package-name resolver (if definition
+                                             (local-prefix-package prefix definition)
+                                             prefix))
+           known-exporters nil)
+          (unqualified-package resolver name package definition known-exporters
+                               (list package))))))
+
 (defun operator-package (resolver node offset known-exporters)
   "Resolve a source operator using known exporters of its name."
-  (when (operator-name node)
-    (let ((current (current-package resolver offset))
-          (mutation (resolver-mutation resolver))
-          (prefix (symbol-prefix node)))
-      (when (and current (or (null mutation) (< offset mutation)))
-        (multiple-value-bind (definitions ambiguous-p)
-            (package-definitions current (resolver-definitions resolver) (resolver-nicknames resolver))
-          (let ((definition (first definitions)))
-            (unless (or ambiguous-p (rest definitions)
-                        (and definition (package-definition-uncertain-p definition)))
-              (let ((name (node:node-name node))
-                    (package (source-package-name resolver current)))
-                (if prefix
-                    (package-symbol-origin
-                     resolver name
-                     (source-package-name resolver (if definition
-                                                       (local-prefix-package prefix definition)
-                                                       prefix))
-                     known-exporters nil)
-                    (unqualified-package resolver name package definition known-exporters
-                                         (list package)))))))))))
+  (when (and (operator-name node)
+             (not (mutated-p resolver offset :removal nil))
+             (not (mutated-p resolver offset :removal t)))
+    (let* ((readings (readings resolver offset))
+           (origins (mapcar (lambda (reading)
+                              (reading-operator-package resolver reading node known-exporters))
+                            readings))
+           (origin (first origins)))
+      (when (and origin
+                 (every (lambda (other) (equal other origin)) origins)
+                 (not (and (not (symbol-prefix node))
+                           (or (mutated-p resolver offset :addition nil)
+                               (mutated-p resolver offset :addition t))
+                           (some (lambda (reading)
+                                   (equal origin (package-identity (car reading))))
+                                 readings))))
+        origin))))
