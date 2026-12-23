@@ -98,17 +98,20 @@
             (values (when complete-p files) complete-p limit))
         ((or file-error sb-posix:syscall-error) () (values nil nil limit))))))
 
-(defun build-project-index (root)
+(defun build-project-index (root &optional (syntax-for (constantly nil)))
+  "Index the package definitions under ROOT.  SYNTAX-FOR, called with a file, gives
+the reader syntaxes to read it with."
   (check-type root pathname)
   (let ((index (project:make-project-index)))
     (dolist (file (project-source-files root '("*.lisp")))
       (let ((source (handler-case (uiop:read-file-string file)
                       ((or file-error stream-error) () nil))))
         (when source
-          (project:index-packages index (reader:read-source source)))))
+          (project:index-packages
+           index (reader:read-source source :syntax (funcall syntax-for file))))))
     index))
 
-(defun project-index-for-file (file path rules indexes)
+(defun project-index-for-file (file path rules indexes &optional (syntax-for (constantly nil)))
   (check-type file pathname)
   (check-type path string)
   (check-type rules list)
@@ -118,4 +121,4 @@
               rules)
     (let ((root (project-root file)))
       (or (gethash root indexes)
-          (setf (gethash root indexes) (build-project-index root))))))
+          (setf (gethash root indexes) (build-project-index root syntax-for))))))

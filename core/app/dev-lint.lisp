@@ -26,8 +26,12 @@
       (format *error-output* "Cannot read file: ~A~%" path)
       nil)))
 
-(defun lint-project-source (source path file rules indexes)
-  (lint:lint source path rules :project-index (project:project-index-for-file file path rules indexes)))
+(defun lint-project-source (source path file rules indexes &optional (syntax-for (constantly nil)))
+  "Lint SOURCE, the contents of FILE.  SYNTAX-FOR, called with a file of the project,
+gives the reader syntaxes to read it with."
+  (lint:lint source path rules
+             :project-index (project:project-index-for-file file path rules indexes syntax-for)
+             :syntax (funcall syntax-for file)))
 
 (defun lint-files (files directory)
   (let ((rules (preset:built-in-rules))

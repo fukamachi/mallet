@@ -7,7 +7,7 @@
                     (#:reader #:eclector.reader)
                     (#:readtable #:eclector.readtable))
   (:export #:read-source #:read-problem-start #:read-problem-kind
-           #:read-problem-effect #:syntax-at))
+           #:read-problem-effect #:syntax-at #:bundled-syntax-ids))
 (in-package #:mallet/core/syntax/reader)
 
 (defstruct client source (comments nil :type list))
@@ -33,6 +33,9 @@
   '((:pythonic-string . "pythonic-string-syntax")
     (:curry-compose . "curry-compose-reader-macros"))
   "The bundled reader syntaxes, each with the readtable name that turns it on.")
+
+(defun bundled-syntax-ids ()
+  (mapcar #'car *bundled-syntaxes*))
 
 (defconstant +max-depth+ 128)
 

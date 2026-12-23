@@ -56,6 +56,7 @@ is an alist mapping categories to severities."
       directory nil nil nil nil))))
 
 (defun lint-configured-file (file config indexes)
+  "INDEXES holds one table of project indexes per way of reading the project's files."
   (check-type file pathname)
   (check-type config (or null lint-config))
   (unless (probe-file file)
@@ -66,7 +67,11 @@ is an alist mapping categories to severities."
          (core (lint-config-core config)))
     (if (config:file-ignored-p core path)
         (values nil t)
-        (values (cli:lint-file file core indexes) nil))))
+        (let ((settings (config:syntax-settings core)))
+          (values (cli:lint-file file core
+                                 (or (gethash settings indexes)
+                                     (setf (gethash settings indexes) (make-hash-table :test #'equal))))
+                  nil)))))
 
 (defun lint-file (file &key config)
   "Return FILE's violations and a second value indicating whether FILE is ignored.

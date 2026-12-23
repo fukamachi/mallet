@@ -6,7 +6,7 @@
            #:character-literal-end #:triple-quote-position
            #:pythonic-string-opening-p #:pythonic-string-end
            #:unmatched-bracket-position
-           #:map-source-names #:source-name-occurs-p
+           #:map-source-names #:map-adjacent-names #:source-name-occurs-p
            #:name-bounded-p #:map-bounded-words #:bounded-word-p #:blank-ranges))
 (in-package #:mallet/core/syntax/trivia)
 
@@ -251,6 +251,60 @@ strings, escaped names and character literals are passed over."
               (let ((limit (symbol-run-end text index end)))
                 (funcall function (preserved-token-name text index limit))
                 (setf index limit))))))
+
+(defun escaped-char-p (text index)
+  "True when an odd number of backslashes comes directly before INDEX."
+  (oddp (- index 1 (or (position #\\ text :end index :from-end t :test-not #'char=) -1))))
+
+(defun adjacent-name-start (text end borders)
+  "The offset where the name that ends at END starts."
+  (let ((index end))
+    (loop while (plusp index)
+          do (let* ((previous (1- index))
+                    (char (char text previous)))
+               (cond
+                 ((escaped-char-p text previous) (decf index 2))
+                 ((char= char #\|)
+                  (let ((opening (loop for bar = (position #\| text :end previous :from-end t)
+                                         then (position #\| text :end bar :from-end t)
+                                       while (and bar (escaped-char-p text bar))
+                                       finally (return bar))))
+                    (if opening (setf index opening) (return))))
+                 ((or (token-delimiter-p char) (find char borders)) (return))
+                 (t (decf index)))))
+    index))
+
+(defun adjacent-name-end (text start borders)
+  "The offset after the name that starts at START."
+  (let ((limit (length text))
+        (index start))
+    (loop while (< index limit)
+          do (let ((char (char text index)))
+               (cond
+                 ((char= char #\\) (setf index (min limit (+ index 2))))
+                 ((char= char #\|) (setf index (escaped-text-end text index limit char)))
+                 ((or (token-delimiter-p char) (find char borders)) (return))
+                 (t (incf index)))))
+    index))
+
+(defun map-adjacent-names (function text borders)
+  "Call FUNCTION with each name written directly before or after one of the characters
+BORDERS, escapes resolved, and with the two sides of its package marker.  Comments and
+strings are not told apart from code: the file may be one that cannot be read."
+  (flet ((name (start end)
+           (when (< start end)
+             (funcall function (preserved-token-name text start end))
+             (let ((colon (raw-package-marker text start end)))
+               (when colon
+                 (funcall function (preserved-token-name text start colon))
+                 (funcall function (preserved-token-name
+                                    text (or (position #\: text :start colon :end end :test-not #'char=)
+                                             end)
+                                    end)))))))
+    (loop for index below (length text)
+          when (find (char text index) borders)
+            do (name (adjacent-name-start text index borders) index)
+               (name (1+ index) (adjacent-name-end text (1+ index) borders)))))
 
 (defun name-border-p (char)
   (or (whitespace-p char) (find char "()[]{}<>«»‹›\"'`,;:#|@$!.")))

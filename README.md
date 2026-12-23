@@ -199,12 +199,33 @@ mallet --init --force src/
 
 ## Reader syntax
 
-Mallet ships two reader syntaxes. No configuration is needed: each applies from a
+Mallet ships two reader syntaxes. Without any configuration, each applies from a
 top-level `(in-readtable NAME)` or `(named-readtables:in-readtable NAME)` form to
 the end of the file, or to the next `in-readtable` form that names another
 readtable. A project readtable that merges one of them under another name is not
 recognised, and neither is an `in-readtable` form inside another form such as
 `eval-when`.
+
+For files that use a syntax without such a form, name it by its ID in
+`.mallet.lisp`:
+
+```lisp
+(:mallet-config
+ (:reader-syntax :pythonic-string)        ; every file
+ (:for-paths ("src")
+   (:reader-syntax :curry-compose)))      ; these files, in addition
+```
+
+The syntax then applies from the start of each file it covers, and an
+`in-readtable` form that names another readtable does not end it. `:for-paths`
+adds to the top-level IDs, and only the first `:for-paths` that matches a file
+applies. Mallet also reads a file this way when it looks at it for another one,
+such as for the exports of its packages. It applies with `--none`, `--preset` and
+`--config` too.
+
+With `--fix`, an import or local nickname is also kept when another file of the
+project has its name right before or after one of the curry-compose brackets,
+whether or not that file uses the syntax.
 
 ### `:pythonic-string`, for `pythonic-string-syntax`
 
@@ -270,10 +291,11 @@ define one). Write `(:extends :none)` to start from no rules. A `:mallet-preset`
 A severity is `:error`, `:warning` or `:info`. A config file with a mistake is rejected (exit
 3), presets that the run does not use included:
 
-- `:mallet-config` takes `:extends`, `:enable`, `:disable`, `:set-severity`, `:ignore` and
-  `:for-paths`
+- `:mallet-config` takes `:extends`, `:enable`, `:disable`, `:set-severity`, `:ignore`,
+  `:for-paths` and `:reader-syntax`
 - `:mallet-preset` takes `:extends`, `:enable` and `:disable`
-- `:for-paths` takes `:enable`, `:disable` and `:set-severity`
+- `:for-paths` takes `:enable`, `:disable`, `:set-severity` and `:reader-syntax`
+- `:reader-syntax` takes one ID, `:pythonic-string` or `:curry-compose`
 - `:disable` takes exactly one rule name
 - one `:mallet-config`, `:mallet-preset` or `:for-paths` cannot both `:enable` and `:disable` a
   rule

@@ -1,11 +1,13 @@
 (defpackage #:mallet/core/app/config
   (:use #:cl)
   (:local-nicknames (#:glob #:trivial-glob)
+                    (#:reader #:mallet/core/syntax/reader)
                     (#:registry #:mallet/core/rules/preset)
                     (#:rule #:mallet/core/rule/rule))
   (:export #:config-error #:config-error-reason #:config-error-item #:load-config
            #:find-project-root #:find-config-file #:canonical-rule-keyword #:validate-rule-options
-           #:get-rules-for-file #:file-ignored-p #:resolve-config #:parse-config))
+           #:get-rules-for-file #:get-syntax-for-file #:syntax-settings
+           #:file-ignored-p #:resolve-config #:parse-config))
 (in-package #:mallet/core/app/config)
 
 (define-condition config-error (simple-error)
@@ -15,13 +17,15 @@
 (defstruct path-override
   patterns
   rules
-  severities)
+  severities
+  syntax)
 
 (defstruct config
   directory
   rules
   overrides
-  ignore)
+  ignore
+  syntax)
 
 (defun invalid-config (reason item control &rest arguments)
   (error 'config-error :reason reason :item item
@@ -192,6 +196,18 @@ A disabled rule stays among the rules, so that a later level keeps its settings.
                      (t "Write a name that 'mallet --list-rules' shows, or remove the directive."))))
         (invalid-config :unknown-rule name "Unknown rule name in :disable: ~S~%~A" name hint)))))
 
+(defun check-reader-syntax (directive)
+  (let ((ids (reader:bundled-syntax-ids))
+        (arguments (rest directive)))
+    (unless (and (consp arguments) (null (rest arguments)) (member (first arguments) ids))
+      (invalid-config :invalid-reader-syntax directive
+                      ":reader-syntax takes one ID, ~{~(~S~)~^ or ~}, but got: ~S" ids directive))))
+
+(defun reader-syntax-ids (directives)
+  "The IDs that the :reader-syntax directives among DIRECTIVES name."
+  (remove-duplicates (loop for directive in directives
+                           when (eq (first directive) :reader-syntax) collect (second directive))))
+
 (defun check-directive (directive context)
   "Signal unless DIRECTIVE has an effect in CONTEXT, one of :CONFIG, :FOR-PATHS or :PRESET."
   (unless (consp directive)
@@ -201,8 +217,8 @@ A disabled rule stays among the rules, so that a later level keeps its settings.
                     directive))
   (let ((head (first directive)))
     (unless (member head (ecase context
-                           (:config '(:enable :disable :ignore :for-paths :set-severity :extends))
-                           (:for-paths '(:enable :disable :set-severity))
+                           (:config '(:enable :disable :ignore :for-paths :set-severity :extends :reader-syntax))
+                           (:for-paths '(:enable :disable :set-severity :reader-syntax))
                            (:preset '(:extends :enable :disable))))
       (ecase context
         (:config
@@ -214,14 +230,21 @@ A disabled rule stays among the rules, so that a later level keeps its settings.
                               outside :for-paths."
                              head head)
              (invalid-config :unknown-directive head
-                             ":for-paths takes :enable, :disable or :set-severity, but got: ~S" head)))
+                             ":for-paths takes :enable, :disable or :set-severity, and also ~
+                              :reader-syntax, but got: ~S"
+                             head)))
         (:preset
+         (when (eq head :reader-syntax)
+           (invalid-config :misplaced-directive head
+                           ":reader-syntax does nothing inside a :mallet-preset; write it at top ~
+                            level of :mallet-config or inside :for-paths."))
          (invalid-config :misplaced-directive head
                          "A :mallet-preset takes :extends, :enable or :disable, but got: ~S~%~
                           Move it to :mallet-config, or remove it."
                          head))))
     (case head
       (:disable (check-disable directive))
+      (:reader-syntax (check-reader-syntax directive))
       (:for-paths (dolist (nested (cddr directive))
                     (check-directive nested :for-paths))))))
 
@@ -340,7 +363,8 @@ or enable :package-entry twice."
           (values (make-path-override
                    :patterns patterns
                    :rules (apply-severities rules local-severities (explicit-severity-names specs))
-                   :severities all-severities)
+                   :severities all-severities
+                   :syntax (reader-syntax-ids (cddr directive)))
                   disabled))))))
 
 (defun config-directives (form)
@@ -405,6 +429,7 @@ or enable :package-entry twice."
           (make-config
            :directory directory
            :ignore ignore
+           :syntax (reader-syntax-ids (rest form))
            :overrides (loop for directive in (reverse path-directives)
                             collect (multiple-value-bind (override path-disabled)
                                         (parse-path-override directive rules disabled severities
@@ -413,6 +438,9 @@ or enable :package-entry twice."
                                             (command-line (path-override-rules override)
                                                           path-disabled
                                                           (path-override-severities override)))
+                                      (setf (path-override-syntax override)
+                                            (union (reader-syntax-ids (rest form))
+                                                   (path-override-syntax override)))
                                       override))
            :rules (command-line rules disabled severities)))))))
 
@@ -492,13 +520,34 @@ or enable :package-entry twice."
 (defun matches-patterns-p (patterns path)
   (some (lambda (pattern) (glob:glob-path-match pattern path)) patterns))
 
+(defun file-override (config file)
+  "The first :for-paths of CONFIG that matches FILE, or NIL."
+  (let ((path (config-match-path config file)))
+    (find-if (lambda (override)
+               (matches-patterns-p (path-override-patterns override) path))
+             (config-overrides config))))
+
+(defun get-syntax-for-file (config file)
+  "The IDs of the reader syntaxes that CONFIG puts in force from the start of FILE."
+  (check-type config config)
+  (check-type file pathname)
+  (let ((override (file-override config file)))
+    (if override (path-override-syntax override) (config-syntax config))))
+
+(defun syntax-settings (config)
+  "What GET-SYNTAX-FOR-FILE depends on in CONFIG: configs for which this is EQUAL
+read every file alike."
+  (check-type config config)
+  (when (or (config-syntax config)
+            (some #'path-override-syntax (config-overrides config)))
+    (list* (config-directory config) (config-syntax config)
+           (loop for override in (config-overrides config)
+                 collect (cons (path-override-patterns override) (path-override-syntax override))))))
+
 (defun get-rules-for-file (config file)
   (check-type config config)
   (check-type file pathname)
-  (let* ((path (config-match-path config file))
-         (override (find-if (lambda (override)
-                              (matches-patterns-p (path-override-patterns override) path))
-                            (config-overrides config))))
+  (let ((override (file-override config file)))
     (copy-list (if override (path-override-rules override) (config-rules config)))))
 
 (defun file-ignored-p (config file)

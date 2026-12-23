@@ -20,6 +20,11 @@ without a report, and so is a break that follows such syntax. `--verbose` lists 
 stderr, along with forms whose names mean different things with and without a `#+` / `#-`
 package form. Before calling a changed file fine, also load it or run its tests.
 
+Mallet reads pythonic strings and curry-compose brackets after an `in-readtable` form that
+names their readtable. If a project uses one without that form, add
+`(:reader-syntax :pythonic-string)` or `(:reader-syntax :curry-compose)` to `:mallet-config`
+in `.mallet.lisp`, or inside a `:for-paths` for only those files.
+
 A `.mallet.lisp` without `:extends` in its `:mallet-config` starts from `:default`;
 `(:extends :none)` starts from no rules. A quoted glob such as `'src/**/*.lisp'` is expanded
 by Mallet.

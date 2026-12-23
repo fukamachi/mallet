@@ -168,19 +168,21 @@
         edit)))
 
 (defun apply-fixes (source diagnostics &key (line-length 100) shape-lookup run-trees original-tree
-                                             (edit-allowed-p (complement #'rule:edit-package-entry)))
+                                             (edit-allowed-p (complement #'rule:edit-package-entry))
+                                             syntax)
   "Apply one round of safe, nonoverlapping edits allowed by EDIT-ALLOWED-P.
 Also return the applied ranges and replacement lengths in source order."
   (check-type source string)
   (check-type diagnostics list)
   (check-type line-length (integer 1))
+  (check-type syntax list)
   (let ((edits (stable-sort (loop for diagnostic in diagnostics
                                  append (loop for edit in (rule:diagnostic-edits diagnostic)
                                               when (funcall edit-allowed-p edit)
                                                 collect (preserve-crlf edit source)))
                             #'edit-before-p)))
     (unless edits (return-from apply-fixes source))
-    (multiple-value-bind (tree problems changes) (reader:read-source source)
+    (multiple-value-bind (tree problems changes) (reader:read-source source :syntax syntax)
      (declare (ignore problems))
      (let* ((protected (protected-nodes source tree))
            (lookup (when (some #'rule:edit-template-captures edits)

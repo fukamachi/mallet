@@ -1,6 +1,7 @@
 (defpackage #:mallet/core/app/fix-files
   (:use #:cl)
   (:local-nicknames (#:lint #:mallet/core/engine/lint)
+                    (#:node #:mallet/core/syntax/node)
                     (#:plan #:mallet/core/app/fix-plan)
                     (#:project #:mallet/core/app/project)
                     (#:reader #:mallet/core/syntax/reader)
@@ -15,6 +16,12 @@
 
 (defstruct source-file
   path text tree problems stat failure)
+
+(defvar *syntax-for* (constantly nil)
+  "Called with a file, gives the reader syntaxes to read it with.")
+
+(defun file-syntax (path)
+  (funcall *syntax-for* path))
 
 (defun read-text (path)
   (uiop:read-file-string path :external-format :utf-8))
@@ -33,7 +40,7 @@
           (t
            (let ((text (or (when preview-texts (gethash path preview-texts))
                            (read-text path))))
-             (multiple-value-bind (tree problems) (reader:read-source text)
+             (multiple-value-bind (tree problems) (reader:read-source text :syntax (file-syntax path))
                (make-source-file :path path :text text :stat stat :tree tree :problems problems))))))
     ((or file-error stream-error sb-posix:syscall-error) (condition)
       (make-source-file :path path :failure condition))))
@@ -111,16 +118,17 @@
                               :edit-rounds (when (eq status :fixed) (nreverse edit-rounds)))))
       (when (source-file-failure file)
         (return-from fix-source-file (result :read-error nil (source-file-failure file))))
-      (let ((index (project:project-index-for-file path name rules indexes))
+      (let ((index (project:project-index-for-file path name rules indexes *syntax-for*))
+            (syntax (file-syntax path))
             (seen (make-hash-table :test #'equal)))
         (loop with fixed
               for source = original then fixed
               for round from 0
-              for diagnostics = (lint:lint source name rules :project-index index)
+              for diagnostics = (lint:lint source name rules :project-index index :syntax syntax)
               for problems = (blocking-problems
                               (if (and (zerop round) (null start-text))
                                   (source-file-problems file)
-                                  (nth-value 1 (reader:read-source source))))
+                                  (nth-value 1 (reader:read-source source :syntax syntax))))
               do (when (zerop round) (setf first-diagnostics diagnostics))
                  (when problems
                    (return (result :read-error first-diagnostics problems)))
@@ -128,10 +136,11 @@
                      (if package-check
                          (plan:apply-fixes source diagnostics :line-length line-length
                                            :edit-allowed-p (lambda (edit)
-                                                             (funcall package-check source edit)))
+                                                             (funcall package-check source edit))
+                                           :syntax syntax)
                          (plan:apply-fixes source diagnostics :run-trees run-trees
                                            :original-tree (source-file-tree file)
-                                           :line-length line-length))
+                                           :line-length line-length :syntax syntax))
                    (setf fixed updated)
                    (setf package-names (nconc names package-names))
                    (when applied (push applied edit-rounds)))
@@ -175,6 +184,9 @@
   "Call FUNCTION with the names TEXT holds, strings and comments included.
 A name of CANDIDATES with a border character in it has to be searched for."
   (trivia:map-source-names function text)
+  (trivia:map-adjacent-names function text
+                             (loop for (nil open close) in node:*brackets*
+                                   collect open collect close))
   (trivia:map-bounded-words function text)
   (loop for name being the hash-keys of candidates
         when (and (not (trivia:bounded-word-p name)) (trivia:name-bounded-p name text))
@@ -477,13 +489,15 @@ A name of CANDIDATES with a border character in it has to be searched for."
     (dolist (job jobs)
       (save-job job nil))))
 
-(defun fix-files (paths rules &key (line-length 100) preview-texts)
+(defun fix-files (paths rules &key (line-length 100) preview-texts (syntax-for (constantly nil)))
   "Fix PATHS and return one result per distinct path, in input order.
 Each result carries the remaining diagnostics and either the rewritten text or the failure reason, when applicable.
-When PREVIEW-TEXTS is supplied, record rewrites in that hash table instead of on disk."
+When PREVIEW-TEXTS is supplied, record rewrites in that hash table instead of on disk.
+SYNTAX-FOR, called with a file, gives the reader syntaxes to read it with."
   (check-type paths list)
   (check-type rules list)
-  (fix-file-groups (list (cons rules paths)) :line-length line-length :preview-texts preview-texts))
+  (fix-file-groups (list (cons rules paths)) :line-length line-length :preview-texts preview-texts
+                   :syntax-for syntax-for))
 
 (defun plan-fix-group (paths rules seen line-length indexes preview-texts)
   (let* ((files (loop for argument in paths
@@ -499,12 +513,14 @@ When PREVIEW-TEXTS is supplied, record rewrites in that hash table instead of on
           for result = (fix-source-file file rules run-trees line-length indexes)
           collect (make-fix-job :file file :rules rules :ordinary result :result result))))
 
-(defun fix-file-groups (groups &key (line-length 100) preview-texts)
+(defun fix-file-groups (groups &key (line-length 100) preview-texts (syntax-for (constantly nil)))
   "Fix groups of (RULES . PATHS) with shared package-use checks."
   (check-type groups list)
   (check-type line-length (integer 1))
   (check-type preview-texts (or null hash-table))
-  (let* ((seen (make-hash-table :test #'equal))
+  (check-type syntax-for function)
+  (let* ((*syntax-for* syntax-for)
+         (seen (make-hash-table :test #'equal))
          (indexes (make-hash-table :test #'equal))
          (jobs (loop for (rules . paths) in groups
                      nconc (plan-fix-group paths rules seen line-length indexes preview-texts)))
