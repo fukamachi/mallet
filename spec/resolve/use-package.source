@@ -1,10 +1,12 @@
  eval
 ;^^^^ CL,COMMON-LISP:EVAL yes
-#-x (progn (eval-when (:load-toplevel) (cl:use-package 'eval)))
+(cl:use-package 'other)
  cl:eval
-;^^^^^^^ CL,COMMON-LISP:EVAL unknown
+;^^^^^^^ CL,COMMON-LISP:EVAL yes
+ common-lisp::eval
+;^^^^^^^^^^^^^^^^^ CL,COMMON-LISP:EVAL yes
  eval
-;^^^^ CL,COMMON-LISP:EVAL unknown
+;^^^^ CL,COMMON-LISP:EVAL yes
  :eval
 ;^^^^^ CL,COMMON-LISP:EVAL no
  #:eval
@@ -13,4 +15,4 @@
 ;^^^^^ CL,COMMON-LISP:EVAL no
 (in-package #:new-package)
  eval
-;^^^^ CL,COMMON-LISP:EVAL unknown
+;^^^^ CL,COMMON-LISP:EVAL yes

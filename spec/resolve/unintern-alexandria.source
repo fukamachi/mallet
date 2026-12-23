@@ -1,0 +1,9 @@
+(cl:defpackage #:a (:use #:cl #:alexandria))
+(cl:in-package #:a)
+ flatten
+;^^^^^^^ ALEXANDRIA:FLATTEN yes
+(cl:unintern 'eval)
+ flatten
+;^^^^^^^ ALEXANDRIA:FLATTEN unknown
+ alexandria:flatten
+;^^^^^^^^^^^^^^^^^^ ALEXANDRIA:FLATTEN yes

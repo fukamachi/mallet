@@ -17,7 +17,8 @@ printed with exit status `0`, so read the output too.
 **A clean result does not cover code Mallet could not read.** A file that ends inside a form,
 string or `#|` comment is a `parse-error`, but a form using syntax Mallet does not know is skipped
 without a report, and so is a break that follows such syntax. `--verbose` lists those places on
-stderr. Before calling a changed file fine, also load it or run its tests.
+stderr, along with forms whose names mean different things with and without a `#+` / `#-`
+package form. Before calling a changed file fine, also load it or run its tests.
 
 A `.mallet.lisp` without `:extends` in its `:mallet-config` starts from `:default`;
 `(:extends :none)` starts from no rules. A quoted glob such as `'src/**/*.lisp'` is expanded

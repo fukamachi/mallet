@@ -1,0 +1,16 @@
+ eval
+;^^^^ CL,COMMON-LISP:EVAL yes
+ flatten
+;^^^^^^^ ALEXANDRIA:FLATTEN unknown
+(cl:use-package :alexandria)
+ flatten
+;^^^^^^^ ALEXANDRIA:FLATTEN unknown
+ eval
+;^^^^ CL,COMMON-LISP:EVAL yes
+(cl:unuse-package 'other)
+ eval
+;^^^^ CL,COMMON-LISP:EVAL unknown
+ flatten
+;^^^^^^^ ALEXANDRIA:FLATTEN unknown
+ cl:eval
+;^^^^^^^ CL,COMMON-LISP:EVAL yes

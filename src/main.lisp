@@ -328,7 +328,7 @@ Options:
   --fix               Auto-fix violations and write files
   --fix-dry-run       Show what would be fixed without writing files
   --no-color          Disable ANSI color codes in output
-  --verbose           List on stderr the code Mallet could not read and so did not check
+  --verbose           List on stderr the code Mallet did not check
   --debug             Enable debug mode with detailed diagnostics
   --list-rules        List all available rule names, one per line
   --help              Show this help message

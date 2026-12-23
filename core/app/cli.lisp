@@ -350,19 +350,23 @@ Severity ordering: error > warning > info."
                      :message (rule:diagnostic-message diagnostic)
                      :fix (first (rule:diagnostic-edits diagnostic))))))
 
-(defun report-unread-code (file problems text)
-  "Write to stderr each place in TEXT that the reader left unchecked."
+(defun report-unread-code (file problems unchecked text)
+  "Write to stderr each place in TEXT that was left unchecked: what the reader
+could not read, and the forms at UNCHECKED."
   (let ((source (source:make-source text)))
-    (dolist (start (remove-duplicates
-                    (loop for problem in problems
-                          when (eq :unread (reader:read-problem-effect problem))
-                            collect (reader:read-problem-start problem))))
+    (dolist (start (sort (remove-duplicates
+                          (append (loop for problem in problems
+                                        when (eq :unread (reader:read-problem-effect problem))
+                                          collect (reader:read-problem-start problem))
+                                  unchecked))
+                         #'<))
       (multiple-value-bind (line column) (source:offset-line-column source start)
         (format *error-output* "~&~A:~D:~D: Mallet did not check this code~%"
                 (namestring file) line (1+ column))))))
 
 (defun lint-file (file config indexes)
-  "Return FILE's violations, its reader problems and its contents."
+  "Return FILE's violations, its reader problems, its contents and where the
+forms start that a guarded package form leaves unchecked."
   (multiple-value-bind (contents failure) (read-lisp-file-string file)
     (if failure
         (list (make-file-read-error-violation file failure))
@@ -370,15 +374,16 @@ Severity ordering: error > warning > info."
           (multiple-value-bind (rules metadata) (file-lint-rules source-file config)
             (let ((path (uiop:native-namestring source-file))
                   (text (source:make-source contents)))
-              (multiple-value-bind (diagnostics count suppressions problems)
+              (multiple-value-bind (diagnostics count suppressions problems tree unchecked)
                   (dev-lint:lint-project-source contents path source-file rules indexes)
-                (declare (ignore count suppressions))
+                (declare (ignore count suppressions tree))
                 (values (sort-violations-for-output
                          (mapcar (lambda (diagnostic)
                                    (convert-diagnostic diagnostic file text metadata))
                                  diagnostics))
                         problems
-                        contents))))))))
+                        contents
+                        unchecked))))))))
 
 (defun run-lint-files (paths format config threshold verbose)
   (let ((indexes (make-hash-table :test #'equal))
@@ -388,11 +393,12 @@ Severity ordering: error > warning > info."
       (formatter:format-json-start))
     (dolist (file paths)
       (unless (config:file-ignored-p config file)
-        (multiple-value-bind (violations problems text) (lint-file file config indexes)
+        (multiple-value-bind (violations problems text unchecked)
+            (lint-file file config indexes)
           (multiple-value-setq (counts first-file)
             (format-normal-file format file violations counts first-file))
           (when (and verbose text)
-            (report-unread-code file problems text)))))
+            (report-unread-code file problems unchecked text)))))
     (print-normal-summary format counts)
     (if (should-fail-p threshold (getf counts :error) (getf counts :warning) counts)
         1
@@ -724,8 +730,12 @@ Severity ordering: error > warning > info."
             (incf fixed count)
             (setf unfixed (nconc unfixed findings))))
         (when (and verbose (fix-input-text input))
-          (report-unread-code (fix-input-path input) (fix-input-problems input)
-                              (fix-input-text input)))))
+          (let* ((path (fix-input-path input))
+                 (text (fix-input-text input))
+                 (unchecked (nth-value 5 (dev-lint:lint-project-source
+                                          text (uiop:native-namestring path) path
+                                          (fix-input-rules input) indexes))))
+            (report-unread-code path (fix-input-problems input) unchecked text)))))
     (print-fix-summary fixed unfixed dry-run)
     (multiple-value-bind (errors warnings any) (track-violation-severity unfixed)
       (cond

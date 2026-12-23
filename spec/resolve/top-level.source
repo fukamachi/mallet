@@ -12,4 +12,6 @@
 (cl:shadow 'cl:eval)
 ;           ^^^^^^^ CL,COMMON-LISP:EVAL yes
  cl:eval
-;^^^^^^^ CL,COMMON-LISP:EVAL unknown
+;^^^^^^^ CL,COMMON-LISP:EVAL yes
+ eval
+;^^^^ CL,COMMON-LISP:EVAL unknown
