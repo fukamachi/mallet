@@ -33,6 +33,7 @@ mallet --init --force src/
 - A file that is broken for certain (it ends inside a form or block comment, a
   `#+` or `#-` has no form after it, or a closing parenthesis is unmatched) is a
   `parse-error`, and `--fix` leaves it unchanged.
+- `parse-error` is reported only when Mallet reads the forms, which it does when an enabled rule needs them.
 - Mallet does not load your code, so it cannot read project-defined reader syntax.
   It skips a top-level form it cannot read, and drops the code after an unknown `#`
   character, without a report; `--fix` leaves such a file unchanged. Run with

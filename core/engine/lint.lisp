@@ -35,24 +35,29 @@
                    offsets)
           collect (node:node-start form)))
 
-(defun lint (source path rules &key project-index syntax)
-  "Return sorted diagnostics for SOURCE, the number of non-comment nodes visited,
-the suppression records collected during linting, reader problems, the source tree, and
-where the top-level forms start that hold a name a guarded package form leaves undecided.
-PROJECT-INDEX supplies the cross-file facts available to opted-in rules.  SYNTAX
-lists the reader syntaxes in force from the start of SOURCE."
-  (check-type source string)
-  (check-type path string)
-  (check-type rules list)
+(defun eligible-rules (rules path)
+  (loop for rule in (remove-duplicates rules :test #'eq :from-end t)
+        do (check-type rule rule:rule)
+        when (rule:eligible-file-p rule path)
+          collect rule))
+
+(defun lint-without-forms (source path rules)
+  "The sorted diagnostics for SOURCE when linting it needs no forms, and whether it
+needs none.  A text rule checks the source alone, so forms are needed for any other
+rule, and to apply a directive to what the text rules found."
+  (when (every #'rule:rule-text-check rules)
+    (let ((found (loop for rule in rules
+                       nconc (rule:run-file-check rule nil source path))))
+      (unless (and found (suppression:directive-possible-p source))
+        (values (stable-sort found #'rule:diagnostic-before-p) t)))))
+
+(defun lint-forms (source path enabled project-index syntax)
+  "Read SOURCE and return the values of LINT for the ENABLED rules."
   (multiple-value-bind (tree problems) (reader:read-source source :syntax syntax)
     (let* ((resolver (resolve:make-resolver tree (if (uiop:string-suffix-p path ".asd")
                                                     "ASDF-USER" "CL-USER")))
            (analysis (region:analyze-regions tree resolver (if (uiop:string-suffix-p path ".ct")
-                                                              :coalton :common-lisp)))
-           (enabled (loop for rule in (remove-duplicates rules :test #'eq :from-end t)
-                          do (check-type rule rule:rule)
-                          when (rule:eligible-file-p rule path)
-                            collect rule)))
+                                                              :coalton :common-lisp))))
       (multiple-value-bind (diagnostics count)
           (apply #'traverse:walk-rules tree source resolver analysis enabled path
                  (when project-index (list project-index)))
@@ -62,3 +67,20 @@ lists the reader syntaxes in force from the start of SOURCE."
                                #'rule:diagnostic-before-p)
                   count suppressions problems tree
                   (unchecked-forms tree (resolve:undecided-offsets resolver))))))))
+
+(defun lint (source path rules &key project-index syntax)
+  "Return sorted diagnostics for SOURCE, the number of non-comment nodes visited,
+the suppression records collected during linting, reader problems, the source tree, and
+where the top-level forms start that hold a name a guarded package form leaves undecided.
+PROJECT-INDEX supplies the cross-file facts available to opted-in rules.  SYNTAX
+lists the reader syntaxes in force from the start of SOURCE.
+When the forms are not needed SOURCE is not read: there is no parse-error, and the
+values after the diagnostics are zero and then NIL."
+  (check-type source string)
+  (check-type path string)
+  (check-type rules list)
+  (let ((enabled (eligible-rules rules path)))
+    (multiple-value-bind (diagnostics unread-p) (lint-without-forms source path enabled)
+      (if unread-p
+          (values diagnostics 0 nil nil nil nil)
+          (lint-forms source path enabled project-index syntax)))))

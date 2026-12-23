@@ -320,6 +320,9 @@
                        (apply read-source args)))
                (ok (= 2 (length (lint:lint (format nil "x~C~%" #\Tab)
                                            "example.lisp" rules))))
+               (ok (= calls 0))
+               (lint:lint (format nil "x~C~%" #\Tab) "example.lisp"
+                          (append rules (preset:find-built-in-rules "stale-suppression")))
                (ok (= calls 1)))
           (setf (fdefinition 'reader:read-source) read-source))))))
 

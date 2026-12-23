@@ -739,13 +739,20 @@ forms start that a guarded package form leaves unchecked."
             (incf fixed count)
             (setf unfixed (nconc unfixed findings))))
         (when (and verbose (fix-input-text input))
-          (let* ((path (fix-input-path input))
-                 (text (fix-input-text input))
-                 (unchecked (nth-value 5 (dev-lint:lint-project-source
-                                          text (uiop:native-namestring path) path
-                                          (fix-input-rules input) indexes
-                                          (config-syntax config)))))
-            (report-unread-code path (fix-input-problems input) unchecked text)))))
+          (let ((path (fix-input-path input))
+                (text (fix-input-text input))
+                (syntax-for (config-syntax config)))
+            (multiple-value-bind (diagnostics count suppressions problems tree unchecked)
+                (dev-lint:lint-project-source text (uiop:native-namestring path) path
+                                              (fix-input-rules input) indexes syntax-for)
+              (declare (ignore diagnostics count suppressions problems))
+              ;; Lint reads nothing for text rules alone, but --fix did read the file.
+              (report-unread-code path
+                                  (if tree
+                                      (fix-input-problems input)
+                                      (nth-value 1 (reader:read-source
+                                                    text :syntax (funcall syntax-for path))))
+                                  unchecked text))))))
     (print-fix-summary fixed unfixed dry-run)
     (multiple-value-bind (errors warnings any) (track-violation-severity unfixed)
       (cond

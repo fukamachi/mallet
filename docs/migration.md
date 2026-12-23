@@ -408,7 +408,9 @@ Notice: the job turns red, or green, with the same command.
 - 3 for a config or command-line mistake.
 - 0 for `-a` with only `info` reports.
 
-A broken file is reported even with `(:extends :none)`. If it is broken on purpose, such as a
+`parse-error` is reported only when Mallet reads the forms, which it does when an enabled rule
+needs them: with `(:extends :none)` and nothing enabled, or only text rules such as `line-length`,
+a broken file is not reported. If a file is broken on purpose, such as a
 test fixture, add `(:ignore "path/to/file.lisp")`.
 
 ```bash

@@ -32,7 +32,7 @@ source_file() {
 
 # listed : the places --verbose lists, as "LINE:COLUMN ...".
 listed() {
-    run "${STATUS:-0}" --none --verbose --format line f.lisp
+    run "${STATUS:-0}" --none --enable stale-suppression --verbose --format line f.lisp
     sed -n 's/^.*f\.lisp:\([0-9]*:[0-9]*\): Mallet did not check this code$/\1/p' err | tr '\n' ' '
 }
 
@@ -80,7 +80,7 @@ run 0 --none --enable trailing-whitespace --verbose f.lisp
 # unread LINE...
 unread() {
     source_file "$IN" "$@"
-    run 0 --none --format line f.lisp
+    run 0 --none --enable stale-suppression --format line f.lisp
     ! grep -q 'error\|did not check' out err || fail "reported by default"
     [ -n "$(listed)" ] || fail "not listed"
     printf '(b)  \n' >>f.lisp
@@ -111,7 +111,7 @@ unread '(f {a) b)'
 # broken LINE...
 broken() {
     source_file "$IN" "$@"
-    run 1 --none --format line f.lisp
+    run 1 --none --enable stale-suppression --format line f.lisp
     grep -q 'error:' out || fail "expected a parse-error"
 }
 broken '(f {a 1}'
@@ -124,13 +124,13 @@ broken '(f "}" #\{ ; ]' '  |»| #| ‹ |#'
 # Brackets in comments, strings and character literals do not count.
 for quiet in '; {' '#| [ |#' '"«"' '#\‹' '|}|' '(f #\( "]")'; do
     source_file "$IN" "$quiet" '(f a))'
-    run 1 --none --format line f.lisp
+    run 1 --none --enable stale-suppression --format line f.lisp
     grep -q 'error:' out || fail "expected a parse-error after $quiet"
 done
 
 # Without the form a file is read as today.
 source_file '(f {a)' '(g ])'
-run 0 --none --verbose --format line f.lisp
+run 0 --none --enable stale-suppression --verbose --format line f.lisp
 ! grep -q 'error\|did not check' out err || fail "a file without the form changed"
 
 echo "All curry-compose tests passed."

@@ -2,6 +2,7 @@
   (:use #:cl #:rove)
   (:import-from #:mallet/spec/file-cases #:do-file-cases #:source-marks)
   (:local-nicknames (#:lint #:mallet/core/engine/lint)
+                    (#:preset #:mallet/core/rules/preset)
                     (#:reader #:mallet/core/syntax/reader)
                     (#:node #:mallet/core/syntax/node)
                     (#:resolve #:mallet/core/analysis/symbol-resolve)
@@ -27,9 +28,13 @@
 (defun tree-size (tree)
   (1+ (reduce #'+ (node:node-children tree) :key #'tree-size)))
 
+(defun form-reading-rules ()
+  "A rule set that makes LINT read the forms and, without directives, reports nothing."
+  (preset:find-built-in-rules "stale-suppression"))
+
 (deftest unmatched-close-diagnostic
   (let* ((source (format nil "(list 1)~%  )~%(list 2)"))
-         (diagnostics (lint:lint source "extra-close.lisp" nil)))
+         (diagnostics (lint:lint source "extra-close.lisp" (form-reading-rules))))
     (ok (equal (mapcar #'rule:diagnostic-rule-name diagnostics) '("parse-error")))
     (ok (equal (mapcar #'rule:diagnostic-severity diagnostics) '(:error)))
     (ok (equal (mapcar #'rule:diagnostic-start diagnostics) '(11)))))
@@ -43,15 +48,17 @@
          (size (tree-size tree))
          (single-records nil))
     (when check-marks
-      (ok (= size (nth-value 1 (lint:lint source path nil))) "Visits with no rules"))
+      (ok (= size (nth-value 1 (lint:lint source path (form-reading-rules))))
+          "Visits with no rule that matches nodes"))
     (dolist (rule rules)
       (testing (rule:rule-name rule)
-        (multiple-value-bind (actual count) (lint:lint source path (list rule))
+        (let ((actual (lint:lint source path (list rule))))
           (let ((expected (rule:run-rule rule tree resolver analysis path)))
             (ok (equal (records actual) (records expected)) "Single rule agrees with run-rule")
             (push (records actual) single-records))
           (when check-marks
-            (ok (= size count) "Visits with one rule")))))
+            (ok (= size (nth-value 1 (lint:lint source path (cons rule (form-reading-rules)))))
+                "Visits with one rule")))))
     (multiple-value-bind (actual count) (lint:lint source path rules)
       (ok (equal (records actual)
                  (stable-sort (apply #'append (nreverse single-records)) #'record-before-p))
