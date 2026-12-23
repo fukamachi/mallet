@@ -126,7 +126,7 @@ printf '\300\200' >>unreadable.lisp
 run 1 --format line unreadable.lisp
 expect "read error position" "1:1 file-read-error" "$(line_positions)"
 awk 'BEGIN { for (i=0; i<2000; ++i) printf "("; for (i=0; i<2000; ++i) printf ")"; print "" }' >deep.lisp
-run 1 --none --format line deep.lisp
+run 1 --none --enable stale-suppression --format line deep.lisp
 line_positions | grep -q '^1:[1-9][0-9]* parse-error$' || fail "depth error column"
 
 # JSON strings survive a parser.

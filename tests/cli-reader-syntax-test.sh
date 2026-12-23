@@ -52,19 +52,19 @@ done
 # Each ID alone.
 config "$PY"
 source_file "(defun g () ${Q}a \" ( ${Q} 1)"
-run 0 --none --verbose f.lisp
+run 0 --none --enable stale-suppression --verbose f.lisp
 quiet "$PY alone"
 config "$CC"
 source_file '(f {g a})' '(f [a] «b» ‹c›)'
-run 0 --none --verbose f.lisp
+run 0 --none --enable stale-suppression --verbose f.lisp
 quiet "$CC alone"
 # Without the directive nothing changes.
 rm .mallet.lisp
 source_file '(f {a)' '(g ])'
-run 0 --none --verbose f.lisp
+run 0 --none --enable stale-suppression --verbose f.lisp
 quiet "brackets without the directive"
 source_file "(defun g () ${Q}a \" ( ${Q} 1)"
-run 0 --none --verbose --format line f.lisp
+run 0 --none --enable stale-suppression --verbose --format line f.lisp
 grep -q 'did not check' err || fail "pythonic read without the directive"
 
 # AC2: top level covers every file; :for-paths adds to it, first match only.

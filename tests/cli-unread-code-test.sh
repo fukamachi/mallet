@@ -31,12 +31,12 @@ source_file() {
 # broken LINE:COLUMN SOURCE
 broken() {
     source_file "$2"
-    run 1 --none --format line f.lisp
+    run 1 --none --enable stale-suppression --format line f.lisp
     [ "$(grep -c 'parse-error\|error:' out)" -eq 1 ] || fail "$2: expected one parse error"
     grep -q "f.lisp:$1: error:" out || fail "$2: expected the parse error at $1"
-    run 1 --none f.lisp
+    run 1 --none --enable stale-suppression f.lisp
     grep -q 'parse-error' out || fail "$2: no parse-error in text output"
-    run 1 --none --format json f.lisp
+    run 1 --none --enable stale-suppression --format json f.lisp
     grep -q '"parse-error"' out || fail "$2: no parse-error in JSON output"
 }
 
@@ -73,11 +73,11 @@ unread() {
     shift
     local format
     for format in text line json; do
-        run 0 --none --format "$format" f.lisp
+        run 0 --none --enable stale-suppression --format "$format" f.lisp
         [ ! -s err ] || [ "$format" != text ] || fail "$(cat f.lisp): wrote to stderr"
         ! grep -q 'parse-error\|did not check' out err || fail "$(cat f.lisp): reported by default"
         cp out out.quiet
-        run 0 --none --verbose --format "$format" f.lisp
+        run 0 --none --enable stale-suppression --verbose --format "$format" f.lisp
         cmp -s out out.quiet || fail "$(cat f.lisp): --verbose changed stdout"
         local places
         places=$(sed -n 's/^.*f\.lisp:\([0-9]*:[0-9]*\): Mallet did not check this code$/\1/p' err | tr '\n' ' ')

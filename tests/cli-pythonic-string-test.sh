@@ -32,7 +32,7 @@ source_file() {
 
 # listed SOURCE-LINE... : the places --verbose lists, as "LINE:COLUMN ...".
 listed() {
-    run "${STATUS:-0}" --none --verbose --format line f.lisp
+    run "${STATUS:-0}" --none --enable stale-suppression --verbose --format line f.lisp
     sed -n 's/^.*f\.lisp:\([0-9]*:[0-9]*\): Mallet did not check this code$/\1/p' err | tr '\n' ' '
 }
 
@@ -48,7 +48,7 @@ broken() {
     local at=$1
     shift
     source_file "$@"
-    run 1 --none --format line f.lisp
+    run 1 --none --enable stale-suppression --format line f.lisp
     grep -q "f.lisp:$at: error:" out || fail "expected a parse-error at $at"
     [ "$(grep -c 'error:' out)" -eq 1 ] || fail "expected one parse-error"
 }
@@ -89,12 +89,12 @@ broken 2:1 "$IN" '(a """x""" "y'
 # Another sign before the broken place still counts.
 STATUS=0
 source_file "$IN" '#{a}' '(a """x"""'
-run 0 --none --format line f.lisp
+run 0 --none --enable stale-suppression --format line f.lisp
 # Three quotes in a comment or before the form are still a sign.
 source_file '; """' "$IN" '(a """x"""'
-run 1 --none --format line f.lisp
+run 1 --none --enable stale-suppression --format line f.lisp
 source_file '(f """a""")' "$IN" '(a """x"""'
-run 0 --none --format line f.lisp
+run 0 --none --enable stale-suppression --format line f.lisp
 
 # --fix fixes violations in and after the strings and changes nothing else.
 printf '%s\n' "$IN" '(defun f ()  ' '  """A "doc" ( ' '  trailing inside  ' '  """  ' '  1)   ' >f.lisp
@@ -105,7 +105,7 @@ cmp -s f.lisp before || fail "--fix-dry-run wrote"
 run 1 --none --enable trailing-whitespace --fix f.lisp
 # Whitespace inside a multi-line string is kept, as in an ordinary string.
 cmp -s f.lisp expected || fail "--fix result"
-run 0 --none --verbose --format line f.lisp
+run 0 --none --enable stale-suppression --verbose --format line f.lisp
 ! grep -q 'error\|did not check' out err || fail "the fixed file has a new problem"
 
 # An import that only a pythonic string names is reported and left.
@@ -141,7 +141,7 @@ unclosed() {
     local at=$1
     shift
     source_file "$@"
-    run 0 --none --format line f.lisp
+    run 0 --none --enable stale-suppression --format line f.lisp
     ! grep -q 'error\|did not check' out err || fail "unclosed: reported by default"
     listed | grep -q "$at " || fail "unclosed: $at not listed"
     printf '(b)  \n' >>f.lisp

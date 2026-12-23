@@ -996,6 +996,8 @@ Files must end with a newline.
 
 In balanced forms, closing parentheses should follow the last expression on the same line. An unmatched closing parenthesis is reported as a parse error.
 
+`parse-error` is reported only when Mallet reads the forms, which it does when an enabled rule needs them.
+
 ```lisp
 ;; Bad
 (defun foo ()

@@ -149,7 +149,7 @@ rm "$work/unreadable/a-fifo.lisp"
 
 awk 'BEGIN { for (i=0; i<2000; ++i) printf "("; for (i=0; i<2000; ++i) printf ")"; print "" }' >"$work/deep.lisp"
 status=0
-"$new" --no-color --format line --none "$work/deep.lisp" \
+"$new" --no-color --format line --none --enable stale-suppression "$work/deep.lisp" \
     >"$work/new.out" 2>"$work/new.err" || status=$?
 test "$status" -eq 1
 test "$(grep -c 'error: Expression too deeply nested \[parse-error\]' "$work/new.out")" -eq 1

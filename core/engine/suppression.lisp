@@ -7,7 +7,7 @@
                     (#:region #:mallet/core/analysis/region)
                     (#:rule #:mallet/core/rule/rule))
   (:import-from #:mallet/rule #:canonical-rule-name)
-  (:export #:apply-suppressions #:suppression #:suppression-kind
+  (:export #:apply-suppressions #:directive-possible-p #:suppression #:suppression-kind
            #:suppression-start #:suppression-end #:suppression-rules
            #:suppression-used-p))
 (in-package #:mallet/core/engine/suppression)
@@ -487,6 +487,12 @@ also hidden from the line before it."
     (or (search "mallet" text :test #'char-equal)
         (find #\| text)
         (find #\\ text))))
+
+(defun directive-possible-p (text)
+  "False when TEXT, not yet read, holds no directive.  Every directive spells
+\"mallet:\", in a form possibly with escapes inside the package name."
+  (search "mallet:" (remove-if (lambda (char) (member char '(#\\ #\|))) text)
+          :test #'char-equal))
 
 (defun apply-suppressions (tree analysis diagnostics rules)
   (let ((source (node:node-source tree))
