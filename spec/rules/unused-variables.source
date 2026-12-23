@@ -472,3 +472,47 @@
 (cl:defun aux-unread (x unread &aux (y x))
 ;                       ^^^^^^ unused-variables warning: Variable 'unread' is unused
   y)
+(defun f (z) (declare #.*s*) (car nil))
+(cl:let ((o 1)) #.(foo) (print 2))
+(cl:let ((o 1)) (print #.+k+))
+(cl:let ((o 1)) '#.(foo))
+(cl:let ((o 1)) #(#.(foo)))
+(cl:let ((o 1)) (case nil (#.+k+ nil)))
+(cl:let ((o 1)) `(a #.(foo)))
+(cl:let ((o 1)) #.`(car ,(foo)))
+(cl:let ((o 1)) #?"${#.(foo)}")
+(cl:let ((o 1)) (flet ((g () #.(foo))) (g)))
+(cl:defun f (z &optional (y #.*d*)) nil)
+;                         ^ unused-variables warning: Variable 'y' is unused
+(cl:let ((p 1) (o 1)) #.(quote o) o)
+;         ^ unused-variables warning: Variable 'p' is unused
+(cl:let ((p 1) (o 1)) #.'o)
+;         ^ unused-variables warning: Variable 'p' is unused
+(cl:let ((p 1) (o 1)) #.1)
+;         ^ unused-variables warning: Variable 'p' is unused
+;               ^ unused-variables warning: Variable 'o' is unused
+(cl:let ((p 1) (o 1)) #."s")
+;         ^ unused-variables warning: Variable 'p' is unused
+;               ^ unused-variables warning: Variable 'o' is unused
+(cl:let ((p 1) (o 1)) #.:k)
+;         ^ unused-variables warning: Variable 'p' is unused
+;               ^ unused-variables warning: Variable 'o' is unused
+(cl:let ((p 1) (o 1)) #.nil)
+;         ^ unused-variables warning: Variable 'p' is unused
+;               ^ unused-variables warning: Variable 'o' is unused
+(cl:let ((p 1) (o 1)) #.t)
+;         ^ unused-variables warning: Variable 'p' is unused
+;               ^ unused-variables warning: Variable 'o' is unused
+(cl:let ((p 1) (o 1)) #.#'car)
+;         ^ unused-variables warning: Variable 'p' is unused
+;               ^ unused-variables warning: Variable 'o' is unused
+(cl:let ((p 1) (o 1)) #.`(car o))
+;         ^ unused-variables warning: Variable 'p' is unused
+(cl:let ((p 1) (o 1)) #+#.(foo) (a) nil)
+;         ^ unused-variables warning: Variable 'p' is unused
+;               ^ unused-variables warning: Variable 'o' is unused
+(cl:let () #.(foo) (cl:let ((after 1)) nil))
+;                            ^^^^^ unused-variables warning: Variable 'after' is unused
+(cl:let ((o 1)) (loop for x #.(foo) collect 1))
+(cl:let* ((o 1) #.(foo)) nil)
+(cl:defun f (z #.*more*) (car nil))

@@ -36,3 +36,29 @@
 (in-package #:fixture)
   (coalton-toplevel (lisp Object () (cl:eval x)) (cl:eval x))
 ;                                   ^^^^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+(in-package #:cl-user)
+  (defun f (forms) (apply (function eval) forms))
+;                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no-eval warning: Avoid using cl:eval via apply at runtime for safety
+  (funcall (quote eval) x)
+; ^^^^^^^^^^^^^^^^^^^^^^^^ no-eval warning: Avoid using cl:eval via funcall at runtime for safety
+  (funcall (cl:function cl:eval) x)
+; ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no-eval warning: Avoid using cl:eval via funcall at runtime for safety
+  (mapcar (function eval) forms)
+;         ^^^^^^^^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+  (mapcar (quote eval) forms)
+;         ^^^^^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+  (setf x (function eval))
+;         ^^^^^^^^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+'(funcall (quote eval) x)
+'((function eval) (quote eval))
+(list (quote eval))
+(defun g (function eval) (list function eval))
+(let ((function eval)) function)
+(case x ((function eval) 1) ((quote eval) 2) (otherwise nil))
+(funcall (quote eval x) y)
+(funcall (function) y)
+(flet ((eval (y) y)) (funcall (function eval) 1))
+(in-package #:cl-user)
+(defun g (eval) (declare (function eval)) eval)
+(declaim (type (function eval) *x*))
+(funcall (quote . eval) x)

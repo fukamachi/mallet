@@ -26,3 +26,12 @@
 (eval-when () (intern s))
 (defmacro m (s) (intern s) (unintern s) `(intern ,s))
 (foo:intern s)
+(in-package #:fixture)
+  (funcall (quote cl:intern) x)
+; ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ runtime-intern warning: Avoid using cl:intern via funcall at runtime
+  (apply (function uiop:intern*) args)
+; ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ runtime-intern warning: Avoid using uiop:intern* via apply at runtime
+  (mapcar (function alexandria:make-keyword) names)
+;         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ runtime-intern warning: Avoid using alexandria:make-keyword at runtime
+'(funcall (quote cl:intern) x)
+(list (quote cl:intern))
