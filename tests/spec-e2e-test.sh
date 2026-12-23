@@ -21,6 +21,42 @@ status=0
 test "$status" -eq 1
 grep -F '[error-without-custom-condition]' "$work/colon.out"
 
+# A form that removes or shadows names changes what is read for those names only.
+removal_report() {
+    printf '%s\n' "$1" '(if x 1)' '(defmacro m () (cl:intern "A"))' \
+        '(eval-when (:compile-toplevel) (cl:intern "A"))' '(defun f () (cl:intern "A"))' \
+        >"$work/removal.lisp"
+    status=0
+    ./bin/mallet --none --enable missing-else --enable runtime-intern --format line "$work/removal.lisp" \
+        >"$work/removal.out" || status=$?
+    test "$status" -le 1
+    sed -n 's/^[^:]*:\([0-9]*\):.*\[\([a-z-]*\)\].*/\1 \2/p' "$work/removal.out" | tr '\n' ,
+}
+expect_removal() {
+    actual=$(removal_report "$1")
+    test "$actual" = "$2" || { echo "After $1: expected $2 got $actual" >&2; exit 1; }
+}
+all='2 missing-else,5 runtime-intern,'
+unknown='3 runtime-intern,4 runtime-intern,5 runtime-intern,'
+expect_removal '' "$all"
+for form in "(unintern 'a)" "(shadow 'a)" '(shadow "A")' "(shadow '(a b))" \
+    "(shadowing-import 'p:a)" "(progn (unintern 'a))" \
+    "(eval-when (:compile-toplevel :load-toplevel) (shadow 'a))" \
+    "(unintern (quote a) *package*)" "(shadow :a)" "(shadow '(\"A\" #:b :c))" \
+    "(shadowing-import '(p:a q:b))" "(shadow '())"; do
+    expect_removal "$form" "$all"
+done
+expect_removal "(shadow 'if)" '5 runtime-intern,'
+expect_removal "(shadow \"IF\")" '5 runtime-intern,'
+expect_removal "(shadow '(a if))" '5 runtime-intern,'
+expect_removal "(progn (shadowing-import 'p:if))" '5 runtime-intern,'
+expect_removal "(shadow 'defmacro)" '2 missing-else,3 runtime-intern,5 runtime-intern,'
+for form in '(unintern s)' '(shadow (names))' "(shadow (list 'a))" "(shadow '(a (b)))" \
+    '(shadowing-import s)' "(unintern #+sbcl 'a #-sbcl 'if)" '(unuse-package :p)' \
+    "(progn (shadow 'a) (unintern s))"; do
+    expect_removal "$form" "$unknown"
+done
+
 printf '(list 1)  \n' >"$work/edit.lisp"
 printf '(eval nil)\n' >"$work/metadata.lisp"
 printf '%s\n' '(:mallet-config (:enable :trailing-whitespace) (:ignore "/ignored.lisp")
