@@ -182,3 +182,43 @@
                     (:exported-only :yes) (:max "0.5")))
       (ok (option-error-p (lambda () (apply #'mallet/rule:with-rule-options instance pair))
                           (rule:rule-name instance) (first pair))))))
+
+(mallet/rule:define-rule conditional-probe
+  ;; mallet:suppress redundant-progn -- The pattern describes the form this rule flags.
+  (:match (cl:progn ?x))
+  (:when (mallet/rule:node-kind ?x))
+  (:message "m")
+  (:severity :info))
+
+(deftest matches-over-a-reader-conditional
+  (flet ((findings (rule source)
+           (loop for diagnostic in (mallet/core/engine/lint:lint source "conditional.lisp"
+                                              (rule:read-rules (format nil "(define-rule probe ~A (:severity :info))" rule)))
+                 collect (list (rule:diagnostic-message diagnostic)
+                               (length (rule:diagnostic-edits diagnostic))))))
+    (let ((pair "(progn #+a (x) #-a (y))")
+          (one-form "(progn #+(or) (y) (x))"))
+      ;; A fix would drop the guarded text, so the report carries none.
+      (ok (equal '(("m" 0))
+                 (findings "(:match (cl:progn ?x)) (:fix ?x) (:message \"m\")" pair)))
+      (ok (equal '(("m" 0))
+                 (findings "(:match (cl:progn ?x)) (:fix ?x) (:message \"m\")" one-form)))
+      (ok (equal '(("m" 1))
+                 (findings "(:match (cl:progn ?x)) (:fix ?x) (:message \"m\")" "(progn (x))")))
+      ;; A capture that varies with the features says nothing to a message or a predicate.
+      (ok (null (findings "(:match (cl:progn ?x)) (:message \"?x\")" pair)))
+      (ok (equal '(("(x)" 0)) (findings "(:match (cl:progn ?x)) (:message \"?x\")" one-form)))
+      (ok (null (mallet/core/engine/lint:lint pair "conditional.lisp" (list conditional-probe))))
+      (ok (= 1 (length (mallet/core/engine/lint:lint one-form "conditional.lisp"
+                                                     (list conditional-probe))))))))
+
+(deftest many-reader-conditionals-in-one-list
+  ;; Guards that overlap one another must not multiply the work.
+  (call-timed "many-reader-conditionals-in-one-list"
+    (lambda ()
+      (let ((source (format nil "(progn ~{#+(or ~A) (x) ~}(y))"
+                            (loop for i below 40
+                                  collect (nth (mod i 4) '("a b" "c d" "a c" "b d")))))
+            (rules (rule:read-rules
+                    "(define-rule probe (:match (cl:progn ?x)) (:message \"m\") (:severity :info))")))
+        (ok (null (mallet/core/engine/lint:lint source "conditional.lisp" rules)))))))

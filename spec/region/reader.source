@@ -141,7 +141,7 @@
 ;;                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ common-lisp certain data
 ;;                                            ^^^^^ common-lisp certain data
 ;;                                                  ^^^^^^^^^ common-lisp certain unknown
-;;                                                                           ^^^^^^^ common-lisp certain unknown
+;;                                                                           ^^^^^^^ common-lisp certain form
   (#+e head (after-head))
 ;; ^^^^^^^^ common-lisp certain unknown
 ;;     ^^^^ common-lisp certain unknown
@@ -202,14 +202,14 @@
 ;;                                           ^^^^^^^^ common-lisp certain data
 ;;                                             ^^^^^^ common-lisp certain data
   (list #+sbcl '(guarded-short-quote) (quote (trailing-long-quote)))
-;;             ^^^^^^^^^^^^^^^^^^^^^^ common-lisp certain unknown
+;;             ^^^^^^^^^^^^^^^^^^^^^^ common-lisp certain form
 ;;              ^^^^^^^^^^^^^^^^^^^^^ common-lisp certain data
-;;                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ common-lisp certain unknown
+;;                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ common-lisp certain form
 ;;                                           ^^^^^^^^^^^^^^^^^^^^^ common-lisp certain data
   (list #-sbcl (quote (guarded-long-quote)) '(trailing-short-quote))
 ;;             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ common-lisp certain unknown
 ;;                    ^^^^^^^^^^^^^^^^^^^^ common-lisp certain data
-;;                                          ^^^^^^^^^^^^^^^^^^^^^^^ common-lisp certain unknown
+;;                                          ^^^^^^^^^^^^^^^^^^^^^^^ common-lisp certain form
 ;;                                           ^^^^^^^^^^^^^^^^^^^^^^ common-lisp certain data
   `#((literal) ,(vector-comma) ,@(vector-splice))
 ;;   ^^^^^^^^^ common-lisp certain data
@@ -225,8 +225,8 @@
 ;;          ^^^^^^^^^^^^ common-lisp certain data
   (list #-sbcl () #+sbcl (other) (after-empty))
 ;;             ^^ common-lisp certain unknown
-;;                       ^^^^^^^ common-lisp certain unknown
-;;                               ^^^^^^^^^^^^^ common-lisp certain unknown
+;;                       ^^^^^^^ common-lisp certain form
+;;                               ^^^^^^^^^^^^^ common-lisp certain form
   (outer '(literal `(template `(inner ,(quoted-deferred) ,,(quoted-active)))))
 ;;                                     ^^^^^^^^^^^^^^^^^ common-lisp certain data
 ;;                                      ^^^^^^^^^^^^^^^ common-lisp certain data

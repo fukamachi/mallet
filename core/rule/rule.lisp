@@ -1,6 +1,7 @@
 (defpackage #:mallet/core/rule/rule
   (:use #:cl)
-  (:local-nicknames (#:node #:mallet/core/syntax/node)
+  (:local-nicknames (#:shape #:mallet/core/analysis/shape)
+                    (#:node #:mallet/core/syntax/node)
                     (#:feature #:mallet/core/syntax/feature)
                     (#:source #:mallet/core/source/text)
                     (#:reader #:mallet/core/syntax/reader)
@@ -516,7 +517,10 @@ Set PROJECT-INDEX to T to query project facts from WHEN."
         while ancestor
         for match = (matcher:match pattern ancestor resolver analysis dialects)
         for binding = (when match (assoc "?inside" (matcher:match-captures match) :test #'string-equal))
-        thereis (and match (or (null binding) (within-node-p node (cdr binding))))))
+        thereis (and match (or (null binding)
+                               ;; A capture that varies with the features holds nothing.
+                               (and (not (eq :varying (matcher:match-held-conditional match)))
+                                    (within-node-p node (cdr binding)))))))
 
 (defun clear-ancestors-p (pattern node resolver analysis dialects)
   (loop for ancestor = (node:node-parent node) then (node:node-parent ancestor)
@@ -655,10 +659,29 @@ Set PROJECT-INDEX to T to query project facts from WHEN."
      (string< (diagnostic-rule-name left) (diagnostic-rule-name right)))
     (t (string< (diagnostic-message left) (diagnostic-message right)))))
 
-(defun record-match (diagnostics rule target captures priority source via listed binding-p)
+(defun template-reads-captures-p (template)
+  (when template
+    (map-template template
+                  (lambda (string start end) (declare (ignore string start end)))
+                  (lambda (name)
+                    (declare (ignore name))
+                    (return-from template-reads-captures-p t)))
+    nil))
+
+(defun reads-captures-p (rule)
+  (or (rule-code-p rule)
+      (rule-at rule)
+      (template-reads-captures-p (rule-message rule))
+      (template-reads-captures-p (rule-help rule))))
+
+(defun record-match (diagnostics rule target captures priority source via listed binding-p
+                     held-conditional)
   (let* ((at (rule-at rule))
          (point (if at (captured-node (cdr (assoc at captures :test #'string-equal))) target))
-         (start (node:node-start point))
+         ;; A guarded form is reported from its reader conditional, a name at itself.
+         (start (node:node-start (if (eq :list (node:node-kind point))
+                                     (shape:outermost-conditional point)
+                                     point)))
          (end (node:node-end point))
          (message (when binding-p
                     (render-template (rule-message rule) captures source via listed)))
@@ -671,8 +694,9 @@ Set PROJECT-INDEX to T to query project facts from WHEN."
                             :message (or message (render-template (rule-message rule) captures source via listed))
                             :help (render-template (rule-help rule) captures source via listed)
                             :start start :end end
-                            :edits (when (rule-fix rule)
-                                     (list (template-edit start end (rule-fix rule)
+                            ;; A rewrite could drop code that a reader conditional guards.
+                            :edits (when (and (rule-fix rule) (not held-conditional))
+                                     (list (template-edit (node:node-start point) end (rule-fix rule)
                                                           captures source)))))))))
 
 (defun exported-symbol-p (match package-name symbol-name)
@@ -739,11 +763,15 @@ Set PROJECT-INDEX to T to query project facts from WHEN."
       (match-at-node alternative prepared node resolver analysis (rule-dialect rule))
     (when target
       (when (and (eligible-node-p rule node resolver analysis)
+                 ;; The captures of one set of features say nothing about the others.
+                 (not (and (eq :varying (matcher:match-held-conditional match))
+                           (reads-captures-p rule)))
                  (predicate-accepts-p rule match project-index))
         (record-match diagnostics rule target (matcher:match-captures match) priority source via
                       (when (function-reference-p alternative)
                         (function-reference-spelling alternative))
-                      (binding-matcher-p alternative)))
+                      (binding-matcher-p alternative)
+                      (matcher:match-held-conditional match)))
       t)))
 
 (defun collected-diagnostics (table)

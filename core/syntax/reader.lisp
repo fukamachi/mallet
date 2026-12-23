@@ -181,18 +181,22 @@
 (defun record-problem (start kind &optional (at start))
   (push (make-read-problem :start start :kind kind :at at) *problems*))
 
+(defun certainly-possible-p (condition)
+  (and (feature:evaluable-p condition) (feature:condition-possible-p condition)))
+
 (defun read-feature (stream char parameter)
   (declare (ignore parameter))
   (handler-case
-      (let ((condition (feature:expression-condition (reader:read stream t nil t))))
-        (unless condition
+      (let* ((expression (reader:read stream t nil t))
+             (condition (feature:expression-condition expression (first *children*))))
+        (unless (feature:evaluable-p condition)
           (record-problem *node-start* :invalid-feature-expression))
         (let* ((negative-p (char= char #\-))
                (*feature-condition* (feature:guard-condition *feature-condition* condition negative-p))
                (*allow-skipped-token*
                  (or *allow-skipped-token*
-                     (and condition
-                          (or negative-p (not (feature:condition-possible-p *feature-condition*)))))))
+                     (and (feature:evaluable-p condition)
+                          (or negative-p (not (certainly-possible-p *feature-condition*)))))))
           (reader:read stream t nil t))
         (make-dispatch-token :kind :feature))
     ;; mallet:suppress double-colon-access -- Eclector signals this private delimiter condition
@@ -467,7 +471,7 @@
 (defun recover-conditional-tail (condition)
   (let ((right (conditional-tail-guard (first *children*)))
         (left (conditional-tail-guard (second *children*))))
-    (when (and left right (not (feature:condition-possible-p (list :and left right))))
+    (when (and left right (not (certainly-possible-p (list :and left right))))
       (setf *conditional-tail* (first *children*))
       (reader:recover condition))))
 

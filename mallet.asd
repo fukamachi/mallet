@@ -45,7 +45,7 @@
   ((:file "core/source/text")
    (:file "core/syntax/trivia" :depends-on ("core/source/text"))
    (:file "core/syntax/node" :depends-on ("core/syntax/trivia"))
-   (:file "core/syntax/feature")
+   (:file "core/syntax/feature" :depends-on ("core/syntax/node"))
    (:file "core/syntax/reader" :depends-on ("core/syntax/node" "core/syntax/trivia" "core/syntax/feature"))
    (:file "core/syntax/verify" :depends-on ("core/syntax/node" "core/syntax/trivia"))
    (:file "core/analysis/symbol-resolve" :depends-on ("core/syntax/node"))

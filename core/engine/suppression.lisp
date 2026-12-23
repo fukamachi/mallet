@@ -163,9 +163,13 @@ write instead.  CONTAINER is the declaration that holds it, :declaim or :declare
     (push target (suppression-targets suppression))
     target))
 
-(defun add-target (suppression form)
-  (add-span suppression (node:node-source form) (node:node-start form)
-            (node:node-end form) (suppression-rules suppression)))
+(defun add-target (suppression form &optional (from 0))
+  "Cover FORM from offset FROM, and always from the reader conditional that
+guards it, where its reports start."
+  (let ((outer (shape:outermost-conditional form)))
+    (add-span suppression (node:node-source form)
+              (if (eq outer form) (max from (node:node-start form)) (node:node-start outer))
+              (node:node-end form) (suppression-rules suppression))))
 
 (defun region-disable-p (entry)
   (member (suppression-kind entry) '(:disable :comment-disable)))
@@ -399,8 +403,7 @@ code, otherwise the next element."
                                  do (setf form (second tail)
                                           tail (rest tail)))
                            (when (and form (null (declaim-directives form)))
-                             (add-span entry source (max start (node:node-start form))
-                                       (node:node-end form) (suppression-rules entry)))))))))
+                             (add-target entry form start))))))))
     (mapcar #'cdr pairs)))
 
 (defun suppresses-p (entry name start text-p token-p)

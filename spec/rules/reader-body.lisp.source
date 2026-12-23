@@ -1,0 +1,77 @@
+  #+sbcl (defun f (x) "D." (eval x))
+;                          ^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+  #-sbcl (defun f (x) "D." (eval x))
+  (defun f (x) "D." #+sbcl (a) (eval x))
+;                              ^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+  (defun f (x) "D." (progn #+sbcl (a) (eval x)))
+;                                     ^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+  (list #+sbcl 1 (eval x))
+;                ^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+  (defun f (x) "D." (when x #+sbcl (a)) (eval x))
+;                                       ^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+  (defun f (x) "D." #-sbcl (a) (eval x))
+;                              ^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+  (defun f (x) "D." (progn #-sbcl (a) (eval x)))
+;                                     ^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+  (list #-sbcl 1 (eval x))
+;                ^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+  (defun f (x) "D." (when x #-sbcl (a)) (eval x))
+;                                       ^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+  (defun f (x) "D." #+sbcl (eval x) x)
+;                   ^^^^^^^^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+  (defun f (x) "D." #-sbcl (eval x) x)
+  (cond (x #+sbcl (a) (eval x)))
+;                     ^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+  (case x (1 #+sbcl (a) (eval x)) (otherwise nil))
+;                       ^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+  (typecase x #+sbcl (integer 1) (string 2))
+; ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ missing-otherwise warning: 'typecase' should have 'otherwise' clause
+  (if x (progn #+sbcl (a) (b)) c)
+; ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ progn-in-conditional info: Use 'cond' instead of 'if' with bare 'progn'
+  (typecase x #-sbcl (integer 1) (string 2))
+; ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ missing-otherwise warning: 'typecase' should have 'otherwise' clause
+  (if x (progn #-sbcl (a) (b)) c)
+; ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ progn-in-conditional info: Use 'cond' instead of 'if' with bare 'progn'
+  (progn #+sbcl (a) #-sbcl (b))
+; ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ redundant-progn warning: PROGN with a single body form is redundant
+  (progn #-sbcl (a) #+sbcl (b))
+; ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ redundant-progn warning: PROGN with a single body form is redundant
+  (if x #+sbcl 1)
+  (if x 1 #-sbcl 2)
+  (progn (a) #+sbcl (b))
+  (progn (a) #-sbcl (b))
+  (let (#+sbcl (x 1) (y (eval z))) (list x y))
+  (defun f (&optional a #+sbcl &key (b (eval a))) "D." (list a b))
+  (let (#-sbcl (x 1) (y (eval z))) (list x y))
+  (defun f (&optional a #-sbcl &key (b (eval a))) "D." (list a b))
+  (progn (a) #+sbcl (if x y))
+;            ^^^^^^^^^^^^^^^ missing-else warning: Use 'when' or 'unless' instead of 'if' without else clause
+  (progn (a) #+sbcl #+mine (eval x))
+;            ^^^^^^^^^^^^^^^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+  #+#.(cl:if (x) '(and) '(or)) (defun f (x) "D." (eval x))
+;                                                ^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+  #+(version>= 7) (defun f (x) "D." (eval x))
+;                                   ^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+  #+(and sbcl (version>= 7)) (eval x)
+; ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+  #-(version>= 7) (defun f (x) "D." (eval x))
+  (defun f (x) "D." #-(version>= 7) (a) (eval x))
+;                                       ^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+  (progn #+(version>= 7) (a) #-(version>= 7) (b))
+; ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ redundant-progn warning: PROGN with a single body form is redundant
+  (progn #+(not (version>= 7)) (a) #+(version>= 7) (b))
+; ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ redundant-progn warning: PROGN with a single body form is redundant
+  (progn #+#.(p) (a) #-#.(p) (b))
+; ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ redundant-progn warning: PROGN with a single body form is redundant
+  (progn #+(version>= 7) (a) #-(version>= 8) (b))
+  (progn (a) #+(version>= 7) (b))
+  (if x #+(version>= 7) 1)
+  (let (#+(version>= 7) (x 1) (y (eval z))) (list x y))
+  ;; A directive before a guarded form covers it.
+  ;; mallet:suppress no-eval -- wanted
+  #+sbcl (eval x)
+  #+sbcl
+  ;; mallet:suppress no-eval -- wanted
+  (eval x)
+  (declaim (mallet:suppress-next :no-eval))
+  #+sbcl (eval x)

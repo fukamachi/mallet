@@ -11,10 +11,10 @@
 ;;   ^^^^^^ coalton certain data
   (call (before) #+native (fast) (after))
 ;;      ^^^^^^^^ coalton certain form
-;;               ^^^^^^^^^^^^^^^ coalton certain unknown
+;;               ^^^^^^^^^^^^^^^ coalton certain form
 ;;                 ^^^^^^ coalton certain data
-;;                        ^^^^^^ coalton certain unknown
-;;                               ^^^^^^^ coalton certain unknown
+;;                        ^^^^^^ coalton certain form
+;;                               ^^^^^^^ coalton certain form
   (cl:defmethod zero nil (identity t))
 ;;                   ^^^ coalton certain form
 ;;                       ^^^^^^^^^^^^ coalton certain form
