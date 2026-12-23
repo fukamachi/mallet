@@ -13,7 +13,7 @@ The **Default** column below reflects `:default` preset membership. Rules marked
 
 **Disabled code**: Code under a reader conditional that no set of features includes, such as `#+nil`, `#+(or)` or `#-(and)`, is reported only by the rules that check the source text itself (the [Format](#format) rules, `:double-colon-access` and `:bare-float-literal`).
 
-**Suppressing violations**: Any rule can be suppressed using `#+mallet (declaim (mallet:suppress-next :rule-name))`. See the README for details.
+**Suppressing violations**: Any rule can be suppressed using `#+mallet (declaim (mallet:suppress-next :rule-name))`. See [Suppressing Violations](docs/suppression.md) for details.
 
 Built-in rule definitions and preset membership live in `core/rules/`. Rule
 specifications in `spec/rules/` exercise the reader and engine that the CLI uses.
