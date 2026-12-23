@@ -161,11 +161,45 @@ one of them is not known.  A guarded definition is read with and without it."
             (push (cons current definition) readings))
           (push (cons current (first unguarded)) readings))))))
 
-(defun mutated-p (resolver offset kind guarded-p)
+(defun mutated-p (resolver offset kind guarded-p name)
+  "Return true when a change of KIND before OFFSET may affect NAME."
   (some (lambda (mutation)
-          (destructuring-bind (end mutation-kind mutation-guarded-p) mutation
-            (and (<= end offset) (eq kind mutation-kind) (eq guarded-p mutation-guarded-p))))
+          (destructuring-bind (end mutation-kind mutation-guarded-p names) mutation
+            (and (<= end offset) (eq kind mutation-kind) (eq guarded-p mutation-guarded-p)
+                 (or (eq names :all) (member name names :test #'equal)))))
         (resolver-mutations resolver)))
+
+(defun quoted-operand (node)
+  "The object that NODE quotes, or NIL when NODE is not a quotation."
+  (case (and node (node:node-kind node))
+    (:quote (first (node:node-children node)))
+    (:list (destructuring-bind (&optional head object &rest more) (node:node-children node)
+             (when (and (null more) (equal (operator-name head) "QUOTE"))
+               object)))))
+
+(defun removed-names (operator argument)
+  "The names that OPERATOR, a removal form, affects when ARGUMENT names them
+literally, else :ALL."
+  (let ((quoted (quoted-operand argument))
+        (shadow-p (equal operator "SHADOW")))
+    (labels ((literal (node)
+               (when node
+                 (case (node:node-kind node)
+                   (:symbol (node:node-name node))
+                   (:string (when shadow-p (node:node-value node))))))
+             (self-evaluating-p (node)
+               (case (node:node-kind node)
+                 (:string t)
+                 (:symbol (eq (node:node-marker node) :keyword)))))
+      (cond
+        ((or (equal operator "UNUSE-PACKAGE") (null argument)) :all)
+        ((and quoted (eq (node:node-kind quoted) :list) (not (equal operator "UNINTERN")))
+         (let ((names (mapcar (lambda (entry) (literal (operand entry)))
+                              (node:node-children quoted))))
+           (if (member nil names) :all names)))
+        (t (let ((name (literal (cond (quoted quoted)
+                                      ((self-evaluating-p argument) argument)))))
+             (if name (list name) :all)))))))
 
 (defun target-package-p (package targets)
   (and package
@@ -499,12 +533,12 @@ ANSWERS says for each whether its operator is COMMON-LISP's."
                      ((member name '("PROGN" "EVAL-WHEN") :test #'equal)
                       (dolist (child (if (equal name "PROGN") args (rest args)))
                         (visit child guarded uncertain)))
-                     (t (push (list (node:node-end form)
-                                    (if (member name '("USE-PACKAGE" "IMPORT") :test #'equal)
-                                        :addition
-                                        :removal)
-                                    (not (null guarded)))
-                              mutations)))))))
+                     (t (let ((addition-p (member name '("USE-PACKAGE" "IMPORT") :test #'equal)))
+                          (push (list (node:node-end form)
+                                      (if addition-p :addition :removal)
+                                      (not (null guarded))
+                                      (if addition-p :all (removed-names name (first args))))
+                                mutations))))))))
       (mapc #'visit (node:node-children tree)))
     (%make-resolver default-package definitions nicknames switches mutations)))
 
@@ -518,19 +552,20 @@ ANSWERS says for each whether its operator is COMMON-LISP's."
         (raw-prefix (qualified-answer prefix targets name))
         (t (unqualified-answer resolver definition current targets name))))))
 
-(defun changed-answers (resolver offset answers)
+(defun changed-answers (resolver offset name answers)
   "Apply to ANSWERS, one for each reading, the top-level changes of the current
-package before OFFSET.  :MAYBE is an answer that a guarded form may turn into yes."
+package before OFFSET that may affect NAME.
+:MAYBE is an answer that a guarded form may turn into yes."
   (flet ((added (answer)
            (if (member answer '(:yes :maybe)) answer :unknown)))
     (cond
-      ((mutated-p resolver offset :removal nil) (list :unknown))
+      ((mutated-p resolver offset :removal nil name) (list :unknown))
       (t
-       (when (mutated-p resolver offset :removal t)
+       (when (mutated-p resolver offset :removal t name)
          (setf answers (cons :unknown answers)))
        (cond
-         ((mutated-p resolver offset :addition nil) (mapcar #'added answers))
-         ((mutated-p resolver offset :addition t)
+         ((mutated-p resolver offset :addition nil name) (mapcar #'added answers))
+         ((mutated-p resolver offset :addition t name)
           (append answers (mapcar (lambda (answer) (if (eq answer :no) :maybe (added answer)))
                                   answers)))
          (t answers))))))
@@ -558,7 +593,7 @@ guarded package forms agrees."
          ((null readings) :unknown)
          (t
           (unless raw-prefix
-            (setf answers (changed-answers resolver offset answers)))
+            (setf answers (changed-answers resolver offset name answers)))
           (let ((answer (merge-answers answers)))
             (cond
               ((eq answer :maybe)
@@ -729,8 +764,8 @@ guarded package forms agrees."
 (defun operator-package (resolver node offset known-exporters)
   "Resolve a source operator using known exporters of its name."
   (when (and (operator-name node)
-             (not (mutated-p resolver offset :removal nil))
-             (not (mutated-p resolver offset :removal t)))
+             (not (mutated-p resolver offset :removal nil (node:node-name node)))
+             (not (mutated-p resolver offset :removal t (node:node-name node))))
     (let* ((readings (readings resolver offset))
            (origins (mapcar (lambda (reading)
                               (reading-operator-package resolver reading node known-exporters))
@@ -739,8 +774,8 @@ guarded package forms agrees."
       (when (and origin
                  (every (lambda (other) (equal other origin)) origins)
                  (not (and (not (symbol-prefix node))
-                           (or (mutated-p resolver offset :addition nil)
-                               (mutated-p resolver offset :addition t))
+                           (or (mutated-p resolver offset :addition nil (node:node-name node))
+                               (mutated-p resolver offset :addition t (node:node-name node)))
                            (some (lambda (reading)
                                    (equal origin (package-identity (car reading))))
                                  readings))))

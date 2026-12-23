@@ -4,6 +4,8 @@
 ;^^^^^^^ ALEXANDRIA:FLATTEN yes
 (cl:shadowing-import 'other:eval)
  flatten
-;^^^^^^^ ALEXANDRIA:FLATTEN unknown
+;^^^^^^^ ALEXANDRIA:FLATTEN yes
+ eval
+;^^^^ CL:EVAL unknown
  alexandria:flatten
 ;^^^^^^^^^^^^^^^^^^ ALEXANDRIA:FLATTEN yes
