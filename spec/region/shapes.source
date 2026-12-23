@@ -1,0 +1,290 @@
+;; dialect common-lisp
+  (let ((x (init)) only) (body))
+;; ^^^ common-lisp certain form
+;;     ^^^^^^^^^^^^^^^^^ common-lisp certain part
+;;      ^^^^^^^^^^ common-lisp certain part
+;;         ^^^^^^ common-lisp certain form
+;;                 ^^^^ common-lisp certain part
+;;                       ^^^^^^ common-lisp certain form
+  (let* ((x (init))) x)
+;;       ^^^^^^^^^^ common-lisp certain part
+;;          ^^^^^^ common-lisp certain form
+  (do ((x (init) (step))) ((test) (result)) (body))
+;;    ^^^^^^^^^^^^^^^^^^^ common-lisp certain part
+;;               ^^^^^^ common-lisp certain form
+;;                        ^^^^^^^^^^^^^^^^^ common-lisp certain part
+;;                         ^^^^^^ common-lisp certain form
+;;                                ^^^^^^^^ common-lisp certain form
+  (do* ((x (init) (step))) ((test)))
+;;      ^^^^^^^^^^^^^^^^^ common-lisp certain part
+;;                ^^^^^^ common-lisp certain form
+  (do ((x (init) (step))) ((finished x) (result x)) (body))
+;;                        ^^^^^^^^^^^^^^^^^^^^^^^^^ common-lisp certain part
+;;                         ^^^^^^^^^^^^ common-lisp certain form
+;;                                      ^^^^^^^^^^ common-lisp certain form
+  (do* ((x (init) (step))) ((finished x) (result x)))
+;;                         ^^^^^^^^^^^^^^^^^^^^^^^^^ common-lisp certain part
+;;                          ^^^^^^^^^^^^ common-lisp certain form
+;;                                       ^^^^^^^^^^ common-lisp certain form
+  (do () ())
+;;       ^^ common-lisp certain part
+  (dolist (x (items) (result)) (body))
+;;        ^^^^^^^^^^^^^^^^^^^^ common-lisp certain part
+;;           ^^^^^^^ common-lisp certain form
+;;                   ^^^^^^^^ common-lisp certain form
+  (dotimes (x (count) (result)) (body))
+;;         ^^^^^^^^^^^^^^^^^^^^ common-lisp certain part
+;;            ^^^^^^^ common-lisp certain form
+;;                    ^^^^^^^^ common-lisp certain form
+  (symbol-macrolet ((x (expansion))) (body))
+;;                  ^^^^^^^^^^^^^^^ common-lisp certain part
+;;                     ^^^^^^^^^^^ common-lisp certain form
+  (multiple-value-bind (x y) (values-form) (body))
+;;                     ^^^^^ common-lisp certain part
+;;                           ^^^^^^^^^^^^^ common-lisp certain form
+  (destructuring-bind ((x) &optional (y (default))) (value) (body))
+;;                     ^^^ common-lisp certain part
+;;                                      ^^^^^^^^^ common-lisp certain form
+;;                                                  ^^^^^^^ common-lisp certain form
+  (destructuring-bind (&rest (&optional (x (default)))) source (body))
+;;                           ^^^^^^^^^^^^^^^^^^^^^^^^^ common-lisp certain part
+;;                                         ^^^^^^^^^ common-lisp certain form
+  (defmacro m (&body (&key ((:entry (&aux (x (aux-default)))) (key-default)))) (body))
+;;                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ common-lisp certain part
+;;                                                            ^^^^^^^^^^^^^ common-lisp certain form
+;;                                           ^^^^^^^^^^^^^ common-lisp certain form
+  (define-compiler-macro m ((&optional ((&rest (&aux (x (nested-default)))) (outer-default)))) (body))
+;;                                                      ^^^^^^^^^^^^^^^^ common-lisp certain form
+;;                                                                          ^^^^^^^^^^^^^^^ common-lisp certain form
+  (destructuring-bind (&whole (&optional (x (whole-default)))) source (body))
+;;                                          ^^^^^^^^^^^^^^^ common-lisp certain form
+  (with-slots ((x slot)) (instance) (body))
+;;             ^^^^^^^^ common-lisp certain part
+;;                       ^^^^^^^^^^ common-lisp certain form
+  (with-accessors ((x reader)) (instance) (body))
+;;                 ^^^^^^^^^^ common-lisp certain part
+;;                             ^^^^^^^^^^ common-lisp certain form
+  (with-open-file (s (path) :direction (direction)) (body))
+;;                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ common-lisp certain part
+;;                   ^^^^^^ common-lisp certain form
+;;                          ^^^^^^^^^^ common-lisp certain form
+;;                                     ^^^^^^^^^^^ common-lisp certain form
+  (flet ((local (x &optional (y (default))) (local-body))) (body))
+;;       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ common-lisp certain part
+;;              ^^^^^^^^^^^^^^^^^^^^^^^^^^^ common-lisp certain part
+;;                              ^^^^^^^^^ common-lisp certain form
+;;                                          ^^^^^^^^^^^^ common-lisp certain form
+  (labels ((local (x &optional (y (default))) (local-body))) (body))
+;;         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ common-lisp certain part
+;;                ^^^^^^^^^^^^^^^^^^^^^^^^^^^ common-lisp certain part
+;;                                ^^^^^^^^^ common-lisp certain form
+;;                                            ^^^^^^^^^^^^ common-lisp certain form
+  (macrolet ((local (x &optional (y (default))) (local-body))) (body))
+;;           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ common-lisp certain part
+;;                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^ common-lisp certain part
+;;                                  ^^^^^^^^^ common-lisp certain form
+;;                                              ^^^^^^^^^^^^ common-lisp certain form
+  (lambda (&key ((:key var) (default) supplied)) (body))
+;;               ^^^^^^^^^^ common-lisp certain part
+;;                          ^^^^^^^^^ common-lisp certain form
+;;                                    ^^^^^^^^ common-lisp certain part
+  (defun name (&optional (x (default))) (body))
+;;       ^^^^ common-lisp certain form
+;;            ^^^^^^^^^^^^^^^^^^^^^^^^^ common-lisp certain part
+;;                          ^^^^^^^^^ common-lisp certain form
+  (defmacro name (&optional (x (default))) (body))
+;;          ^^^^ common-lisp certain form
+;;               ^^^^^^^^^^^^^^^^^^^^^^^^^ common-lisp certain part
+;;                             ^^^^^^^^^ common-lisp certain form
+  (define-compiler-macro name (&optional (x (default))) (body))
+;;                       ^^^^ common-lisp certain form
+;;                            ^^^^^^^^^^^^^^^^^^^^^^^^^ common-lisp certain part
+;;                                          ^^^^^^^^^ common-lisp certain form
+  (defgeneric name (&optional (x (default))) (body))
+;;            ^^^^ common-lisp certain form
+;;                 ^^^^^^^^^^^^^^^^^^^^^^^^^ common-lisp certain part
+;;                               ^^^^^^^^^ common-lisp certain form
+  (defmethod name :around ((x (eql (value))) (y class)) (body))
+;;                ^^^^^^^ common-lisp certain form
+;;                         ^^^^^^^^^^^^^^^^^ common-lisp certain part
+;;                            ^^^^^^^^^^^^^ common-lisp certain part
+;;                                 ^^^^^^^ common-lisp certain form
+;;                                              ^^^^^ common-lisp certain part
+  (cond ((test) (body)))
+;;      ^^^^^^^^^^^^^^^ common-lisp certain part
+;;       ^^^^^^ common-lisp certain form
+;;              ^^^^^^ common-lisp certain form
+  (case (key) ((keys) (body)))
+;;      ^^^^^ common-lisp certain form
+;;            ^^^^^^^^^^^^^^^ common-lisp certain part
+;;             ^^^^^^ common-lisp certain data
+;;                    ^^^^^^ common-lisp certain form
+  (ccase (key) ((keys) (body)))
+;;       ^^^^^ common-lisp certain form
+;;             ^^^^^^^^^^^^^^^ common-lisp certain part
+;;              ^^^^^^ common-lisp certain data
+;;                     ^^^^^^ common-lisp certain form
+  (ecase (key) ((keys) (body)))
+;;       ^^^^^ common-lisp certain form
+;;             ^^^^^^^^^^^^^^^ common-lisp certain part
+;;              ^^^^^^ common-lisp certain data
+;;                     ^^^^^^ common-lisp certain form
+  (typecase (key) ((keys) (body)))
+;;          ^^^^^ common-lisp certain form
+;;                ^^^^^^^^^^^^^^^ common-lisp certain part
+;;                 ^^^^^^ common-lisp certain data
+;;                        ^^^^^^ common-lisp certain form
+  (ctypecase (key) ((keys) (body)))
+;;           ^^^^^ common-lisp certain form
+;;                 ^^^^^^^^^^^^^^^ common-lisp certain part
+;;                  ^^^^^^ common-lisp certain data
+;;                         ^^^^^^ common-lisp certain form
+  (etypecase (key) ((keys) (body)))
+;;           ^^^^^ common-lisp certain form
+;;                 ^^^^^^^^^^^^^^^ common-lisp certain part
+;;                  ^^^^^^ common-lisp certain data
+;;                         ^^^^^^ common-lisp certain form
+  (handler-case (call) ((type argument) (x) (body)))
+;;                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ common-lisp certain part
+;;                      ^^^^^^^^^^^^^^^ common-lisp certain data
+;;                                      ^^^ common-lisp certain part
+;;                                          ^^^^^^ common-lisp certain form
+  (handler-case (call) (:no-error (&optional (x (default))) (body)))
+;;                      ^^^^^^^^^ common-lisp certain part
+;;                                              ^^^^^^^^^ common-lisp certain form
+  (restart-case (call) (again (x) :report (report) :interactive (ask) :test (check) (body)))
+;;                      ^^^^^ common-lisp certain data
+;;                            ^^^ common-lisp certain part
+;;                                ^^^^^^^ common-lisp certain part
+;;                                        ^^^^^^^^ common-lisp certain form
+;;                                                              ^^^^^ common-lisp certain form
+;;                                                                          ^^^^^^^ common-lisp certain form
+;;                                                                                  ^^^^^^ common-lisp certain form
+  (handler-bind ((type (handler))) (body))
+;;              ^^^^^^^^^^^^^^^^^^ common-lisp certain part
+;;               ^^^^^^^^^^^^^^^^ common-lisp certain part
+;;                ^^^^ common-lisp certain part
+;;                     ^^^^^^^^^ common-lisp certain form
+  (defclass name (base) ((slot :initform (init) :type (type))) (:default-initargs :arg (default)))
+;;               ^^^^^^ common-lisp certain part
+;;                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ common-lisp certain part
+;;                                       ^^^^^^ common-lisp certain form
+;;                                                    ^^^^^^ common-lisp certain part
+;;                                                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ common-lisp certain part
+;;                                                                                     ^^^^^^^^^ common-lisp certain form
+  (define-condition name (base) ((slot :initform (init))) (:report (report)))
+;;                       ^^^^^^ common-lisp certain part
+;;                               ^^^^^^^^^^^^^^^^^^^^^^^ common-lisp certain part
+;;                                               ^^^^^^ common-lisp certain form
+;;                                                        ^^^^^^^^^^^^^^^^^^ common-lisp certain part
+;;                                                                 ^^^^^^^^ common-lisp certain form
+  (defstruct (name (:type list)) "doc" (x (default) :type (type)) y)
+;;                               ^^^^^ common-lisp certain form
+;;           ^^^^^^^^^^^^^^^^^^^ common-lisp certain part
+;;                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^ common-lisp certain part
+;;                                        ^^^^^^^^^ common-lisp certain form
+;;                                                        ^^^^^^ common-lisp certain part
+;;                                                                ^ common-lisp certain part
+  (defstruct name (x (default)))
+;;                ^^^^^^^^^^^^^ common-lisp certain part
+;;                   ^^^^^^^^^ common-lisp certain form
+  (foo:let ((x (init))) x)
+;;         ^^^^^^^^^^^^ common-lisp certain form
+(defpackage #:other (:use #:cl) (:shadow #:let))
+(in-package #:other)
+  (let ((x (init))) x)
+;;     ^^^^^^^^^^^^ common-lisp certain form
+  (cl:let ((x (init))) x)
+;;        ^^^^^^^^^^^^ common-lisp certain part
+  (defstruct parent (x 0 :type integer)) (defstruct (child (:include parent (x (+ 1 2) :type (integer 0 9)))) (y (1+ 0)))
+;;                                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ common-lisp certain part
+;;                                                                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ common-lisp certain part
+;;                                                                                           ^^^^^^^^^^^^^ common-lisp certain part
+;;                                                                             ^^^^^^^ common-lisp certain form
+;;                                                                                                               ^^^^^^ common-lisp certain form
+  (defstruct (point (:constructor make-point (&optional (x (default)))) (:conc-name pt-)) x)
+;;                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ common-lisp certain part
+;;                                           ^^^^^^^^^^^^^^^^^^^^^^^^^ common-lisp certain part
+;;                                                         ^^^^^^^^^ common-lisp certain part
+;;                                                                      ^^^^^^^^^^^^^^^^ common-lisp certain part
+  (defclass c () ((x |KEYWORD|:initform (init))))
+;;                                      ^^^^^^ common-lisp certain form
+  (define-condition c () () (|KEYWORD|:report (report)))
+;;                                            ^^^^^^^^ common-lisp certain form
+;; AC 2: in defgeneric, each (:method ...) option is a defmethod without its name
+  (cl:defgeneric examine (rule item &optional x) (:method :around ((rule rule) (item (eql (which-item))) &optional (x (default))) (body)))
+;;                                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ common-lisp certain part
+;;                                                                 ^^^^^^^^^^^ common-lisp certain part
+;;                                                                             ^^^^^^^^^^^^^^^^^^^^^^^^^ common-lisp certain part
+;;                                                                                   ^^^^^^^^^^^^^^^^^^ common-lisp certain part
+;;                                                                                        ^^^^^^^^^^^^ common-lisp certain form
+;;                                                                                                                 ^^^^^^^^^^^^^ common-lisp certain part
+;;                                                                                                                    ^^^^^^^^^ common-lisp certain form
+;;                                                                                                                                ^^^^^^ common-lisp certain form
+  (defmethod zero nil t)
+;;                ^^^ common-lisp certain part
+;;                    ^ common-lisp certain form
+  (defmethod zero NIL t)
+;;                ^^^ common-lisp certain part
+  (defmethod zero cl:nil t)
+;;                ^^^^^^ common-lisp certain part
+  (defmethod zero common-lisp:nil t)
+;;                ^^^^^^^^^^^^^^^ common-lisp certain part
+  (defmethod zero :around nil (identity t))
+;;                ^^^^^^^ common-lisp certain form
+;;                        ^^^ common-lisp certain part
+;;                            ^^^^^^^^^^^^ common-lisp certain form
+  (defmethod zero nil (identity t))
+;;                ^^^ common-lisp certain part
+;;                    ^^^^^^^^^^^^ common-lisp certain form
+  (defgeneric zero nil (:method nil (identity t)))
+;;                 ^^^ common-lisp certain part
+;;                              ^^^ common-lisp certain part
+;;                                  ^^^^^^^^^^^^ common-lisp certain form
+  (defgeneric zero () (:method :around nil (identity t)))
+;;                             ^^^^^^^ common-lisp certain form
+;;                                     ^^^ common-lisp certain part
+;;                                         ^^^^^^^^^^^^ common-lisp certain form
+  (foo:defmethod zero nil (identity t))
+;;                    ^^^ common-lisp certain form
+;;                        ^^^^^^^^^^^^ common-lisp certain form
+  (foo:defgeneric zero () (:method nil (identity t)))
+;;                     ^^ common-lisp certain form
+;;                        ^^^^^^^^^^^^^^^^^^^^^^^^^^ common-lisp certain form
+;;                                 ^^^ common-lisp certain form
+;;                                     ^^^^^^^^^^^^ common-lisp certain form
+  (defmethod zero :nil () (identity t))
+;;                ^^^^ common-lisp certain form
+;;                     ^^ common-lisp certain part
+;;                        ^^^^^^^^^^^^ common-lisp certain form
+  (lambda nil (identity t))
+;;        ^^^ common-lisp certain part
+;;            ^^^^^^^^^^^^ common-lisp certain form
+  (defun zero nil (identity t))
+;;            ^^^ common-lisp certain part
+;;                ^^^^^^^^^^^^ common-lisp certain form
+  (defmacro zero nil (identity t))
+;;               ^^^ common-lisp certain part
+;;                   ^^^^^^^^^^^^ common-lisp certain form
+  (define-compiler-macro zero nil (identity t))
+;;                            ^^^ common-lisp certain part
+;;                                ^^^^^^^^^^^^ common-lisp certain form
+  (flet ((zero nil (identity t))) (zero))
+;;             ^^^ common-lisp certain part
+;;                 ^^^^^^^^^^^^ common-lisp certain form
+  (labels ((zero nil (identity t))) (zero))
+;;               ^^^ common-lisp certain part
+;;                   ^^^^^^^^^^^^ common-lisp certain form
+  (macrolet ((zero nil (identity t))) (zero))
+;;                 ^^^ common-lisp certain part
+;;                     ^^^^^^^^^^^^ common-lisp certain form
+  (defmethod)
+;;^^^^^^^^^^^ common-lisp certain form
+  (defmethod zero)
+;;^^^^^^^^^^^^^^^^ common-lisp certain form
+  (defmethod zero nil)
+;;                ^^^ common-lisp certain part
+  (defmethod zero :around)
+;;                ^^^^^^^ common-lisp certain form
+  (defgeneric zero () (:method))
+;;                    ^^^^^^^^^ common-lisp certain part

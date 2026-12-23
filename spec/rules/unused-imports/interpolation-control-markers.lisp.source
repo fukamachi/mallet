@@ -1,0 +1,12 @@
+(defpackage #:control-marker-example
+  (:use #:cl)
+  (:import-from #:library #:dollar-text #:at-text #:regex-value #:backslash-value))
+;                         ^^^^^^^^^^^^^ unused-imported-symbols warning
+;                                       ^^^^^^^^^ unused-imported-symbols warning
+(in-package #:control-marker-example)
+#?"\c${dollar-text} \c@{at-text}"
+#?x/\c# ${regex-value}/
+#?"\c\${backslash-value}"
+(flet ((unused () nil))
+;       ^^^^^^ unused-local-functions warning
+  nil)

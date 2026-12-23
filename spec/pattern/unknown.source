@@ -1,0 +1,3 @@
+(:pattern "(:or (:tag (:_ _)) (:tag :other))" :packages-present t)
+  (:tag (:_ #+feature x))
+;;^^^^^^^^^^^^^^^^^^^^^^^ unknown

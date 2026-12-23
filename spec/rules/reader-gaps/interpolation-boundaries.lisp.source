@@ -1,0 +1,85 @@
+(list #?/literal[(]text/ #h(1 . 2 3)
+  (eval :in-region))
+  (eval :following-form)
+; ^^^^^^^^^^^^^^^^^^^^^^ no-eval warning
+(list #?/literal[)]text/ #h(1 . 2 3)
+  (eval :in-region))
+  (eval :following-form)
+; ^^^^^^^^^^^^^^^^^^^^^^ no-eval warning
+(list #?r"literal[(]text" #h(1 . 2 3)
+  (eval :in-region))
+  (eval :following-form)
+; ^^^^^^^^^^^^^^^^^^^^^^ no-eval warning
+(list #?r"literal[)]text" #h(1 . 2 3)
+  (eval :in-region))
+  (eval :following-form)
+; ^^^^^^^^^^^^^^^^^^^^^^ no-eval warning
+(list #?r'literal[(]text' #h(1 . 2 3)
+  (eval :in-region))
+  (eval :following-form)
+; ^^^^^^^^^^^^^^^^^^^^^^ no-eval warning
+(list #?r'literal[)]text' #h(1 . 2 3)
+  (eval :in-region))
+  (eval :following-form)
+; ^^^^^^^^^^^^^^^^^^^^^^ no-eval warning
+(list #?r|literal[(]text| #h(1 . 2 3)
+  (eval :in-region))
+  (eval :following-form)
+; ^^^^^^^^^^^^^^^^^^^^^^ no-eval warning
+(list #?r|literal[)]text| #h(1 . 2 3)
+  (eval :in-region))
+  (eval :following-form)
+; ^^^^^^^^^^^^^^^^^^^^^^ no-eval warning
+(list #?r#literal[(]text# #h(1 . 2 3)
+  (eval :in-region))
+  (eval :following-form)
+; ^^^^^^^^^^^^^^^^^^^^^^ no-eval warning
+(list #?r#literal[)]text# #h(1 . 2 3)
+  (eval :in-region))
+  (eval :following-form)
+; ^^^^^^^^^^^^^^^^^^^^^^ no-eval warning
+(list #?r(literal[\(]text) #h(1 . 2 3)
+  (eval :in-region))
+  (eval :following-form)
+; ^^^^^^^^^^^^^^^^^^^^^^ no-eval warning
+(list #?r(literal[\)]text) #h(1 . 2 3)
+  (eval :in-region))
+  (eval :following-form)
+; ^^^^^^^^^^^^^^^^^^^^^^ no-eval warning
+(list #?r{literal[(]text} #h(1 . 2 3)
+  (eval :in-region))
+  (eval :following-form)
+; ^^^^^^^^^^^^^^^^^^^^^^ no-eval warning
+(list #?r{literal[)]text} #h(1 . 2 3)
+  (eval :in-region))
+  (eval :following-form)
+; ^^^^^^^^^^^^^^^^^^^^^^ no-eval warning
+(list #?r<literal[(]text> #h(1 . 2 3)
+  (eval :in-region))
+  (eval :following-form)
+; ^^^^^^^^^^^^^^^^^^^^^^ no-eval warning
+(list #?r<literal[)]text> #h(1 . 2 3)
+  (eval :in-region))
+  (eval :following-form)
+; ^^^^^^^^^^^^^^^^^^^^^^ no-eval warning
+(list #?r[literal(text] #h(1 . 2 3)
+  (eval :in-region))
+  (eval :following-form)
+; ^^^^^^^^^^^^^^^^^^^^^^ no-eval warning
+(list #?r[literal)text] #h(1 . 2 3)
+  (eval :in-region))
+  (eval :following-form)
+; ^^^^^^^^^^^^^^^^^^^^^^ no-eval warning
+(list symbol#?/literal #h(1 . 2 3)
+  (eval :in-region))
+  (eval :following-form)
+; ^^^^^^^^^^^^^^^^^^^^^^ no-eval warning
+/
+(list #h(1 . 2 3) #?2 ; unknown interpolation opening
+  (eval :in-region))
+  (eval :following-form)
+; ^^^^^^^^^^^^^^^^^^^^^^ no-eval warning
+(list #h(1 . 2 3) #2?/literal[)]text/
+  (eval :in-region))
+  (eval :following-form)
+; ^^^^^^^^^^^^^^^^^^^^^^ no-eval warning

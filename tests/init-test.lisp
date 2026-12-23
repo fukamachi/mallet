@@ -1,26 +1,18 @@
 (defpackage #:mallet/tests/init
   (:use #:cl #:rove)
   (:local-nicknames
-   (#:violation #:mallet/violation)
-   (#:init #:mallet/init)))
+   (#:violation #:mallet/core/app/violation)
+   (#:init #:mallet/core/app/init)))
 (in-package #:mallet/tests/init)
 
 ;;; Helpers
 
+(defun run-init (file-args files &rest options)
+  (apply #'init:run-init file-args files
+         :collect-violations #'mallet/core/app/cli::collect-init-violations options))
+
 (defun make-test-dir ()
-  "Create a unique temporary directory and return its pathname."
-  (let* ((name (format nil "mallet-init-test-~A" (random 1000000)))
-         (tmp (uiop:temporary-directory))
-         (dir (uiop:ensure-directory-pathname
-               (merge-pathnames name
-                                (uiop:ensure-directory-pathname tmp)))))
-    (ensure-directories-exist dir)
-    ;; Anchor project-root detection at this temp dir. Without a marker,
-    ;; find-project-root walks up past TMPDIR and may latch onto a stray
-    ;; marker in /tmp (e.g. /tmp/.git), writing the config outside the temp
-    ;; dir and leaking it past cleanup.
-    (ensure-directories-exist (merge-pathnames ".git/" dir))
-    dir))
+  (uiop:symbol-call :mallet/tests/docstring-test-utils :make-temp-dir "init"))
 
 (defun cleanup-dir (dir)
   (uiop:delete-directory-tree dir :validate t :if-does-not-exist :ignore))
@@ -51,11 +43,7 @@
         (cleanup-dir dir))))
   (testing "make-test-dir derives its base from uiop:temporary-directory"
     (let ((original-temporary-directory (symbol-function 'uiop:temporary-directory))
-          (base (uiop:ensure-directory-pathname
-                 (merge-pathnames
-                  (format nil ".cache/mallet-init-temp-base-probe-~A/"
-                          (random 1000000))
-                  (uiop:getcwd))))
+          (base (make-test-dir))
           dir)
       (unwind-protect
            (progn
@@ -187,7 +175,7 @@
 (defun foo () t)
 ")
              (let ((files (expand-dir dir)))
-               (init:run-init (list (namestring dir)) files
+               (run-init (list (namestring dir)) files
                               :preset :default :force nil))
              (ok (probe-file config-path) ".mallet.lisp was created")
              (let ((content (uiop:read-file-string config-path)))
@@ -208,7 +196,7 @@
 (in-package #:test)
 (defun foo () t)")  ; intentionally no trailing newline
              (let ((files (expand-dir dir)))
-               (init:run-init (list (namestring dir)) files
+               (run-init (list (namestring dir)) files
                               :preset :default :force nil))
              (ok (probe-file config-path) ".mallet.lisp was created")
              (let ((content (uiop:read-file-string config-path)))
@@ -231,7 +219,7 @@
   (ignore-errors (do-something)))
 ")
              (let ((files (expand-dir dir)))
-               (init:run-init (list (namestring dir)) files
+               (run-init (list (namestring dir)) files
                               :preset :default :force nil))
              (ok (probe-file config-path) ".mallet.lisp was created")
              (let ((content (uiop:read-file-string config-path)))
@@ -257,7 +245,7 @@
   t)
 ")
              (let ((files (expand-dir dir)))
-               (init:run-init (list (namestring dir)) files
+               (run-init (list (namestring dir)) files
                               :preset :default :force nil))
              (ok (probe-file config-path) ".mallet.lisp was created")
              (let ((content (uiop:read-file-string config-path)))
@@ -284,13 +272,13 @@
              (write-lisp-file dir "code.lisp" code)
              (let ((files (expand-dir dir)))
                ;; Run with :default — :redundant-progn is NOT in :default, should not appear
-               (init:run-init (list (namestring dir)) files
+               (run-init (list (namestring dir)) files
                               :preset :default :force nil)
                (let ((content (uiop:read-file-string config-strict)))
                  (ok (not (search "(:disable :redundant-progn)" content))
                      ":redundant-progn must NOT appear when using :default preset"))
                ;; Now re-run with :strict — :redundant-progn IS in :strict, must appear
-               (init:run-init (list (namestring dir)) files
+               (run-init (list (namestring dir)) files
                               :preset :strict :force t)
                (let ((content (uiop:read-file-string config-strict)))
                  (ok (search "(:extends :strict)" content) "Has extends :strict")
@@ -303,14 +291,13 @@
     (let* ((dir (make-test-dir))
            (config-path (merge-pathnames ".mallet.lisp" dir)))
       (unwind-protect
-           (progn
-             (let ((f (write-lisp-file dir "test.lisp" "(defun foo () t)")))
-               (with-open-file (out config-path :direction :output :if-exists :supersede)
-                 (write-string "(:mallet-config (:extends :default))" out))
-               (ok (signals (init:run-init (list (namestring dir)) (list f)
-                                 :preset :default :force nil)
-                       'error)
-                   "Signals error when config already exists")))
+           (let ((f (write-lisp-file dir "test.lisp" "(defun foo () t)")))
+             (with-open-file (out config-path :direction :output :if-exists :supersede)
+               (write-string "(:mallet-config (:extends :default))" out))
+             (ok (signals (run-init (list (namestring dir)) (list f)
+                               :preset :default :force nil)
+                     'error)
+                 "Signals error when config already exists"))
         (cleanup-dir dir)))))
 
 (deftest run-init-force-overwrites
@@ -318,16 +305,15 @@
     (let* ((dir (make-test-dir))
            (config-path (merge-pathnames ".mallet.lisp" dir)))
       (unwind-protect
-           (progn
-             (let ((f (write-lisp-file dir "test.lisp"
-                                       "(defpackage #:test (:use #:cl))
+           (let ((f (write-lisp-file dir "test.lisp"
+                                     "(defpackage #:test (:use #:cl))
 (in-package #:test)
 ")))
-               (with-open-file (out config-path :direction :output :if-exists :supersede)
-                 (write-string "old content" out))
-               (init:run-init (list (namestring dir)) (list f)
-                              :preset :default :force t)
-               (let ((content (uiop:read-file-string config-path)))
-                 (ok (search "(:extends :default)" content)
-                     "Config was overwritten with correct content"))))
+             (with-open-file (out config-path :direction :output :if-exists :supersede)
+               (write-string "old content" out))
+             (run-init (list (namestring dir)) (list f)
+                            :preset :default :force t)
+             (let ((content (uiop:read-file-string config-path)))
+               (ok (search "(:extends :default)" content)
+                   "Config was overwritten with correct content")))
         (cleanup-dir dir)))))

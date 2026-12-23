@@ -1,0 +1,6 @@
+1
+
+<work>/source.lisp
+  6:1      warning     File must end with a newline  missing-final-newline
+
+✗ 1 problem (1 warning)

@@ -1,0 +1,13 @@
+(in-package #:consumer)
+(facade:defsample first second
+  (body 917))
+(defsample first second
+  (body 917))
+(facade:when-let binding
+  (body 917))
+(when-let binding
+  (body 917))
+(in-package #:mixed-client)
+(when-let binding
+  (first-action)
+  (second-action))

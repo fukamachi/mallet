@@ -22,21 +22,20 @@ Rules must report only definite, unambiguous issues. No subjective style prefere
 ./bin/mallet .                                # Lint (must pass with zero violations)
 ./bin/mallet --fix .                          # Auto-fix violations
 
-# FASL cache isolation (use ASDF_OUTPUT_TRANSLATIONS, NOT XDG_CACHE_HOME — see critical-rules.md)
-_cache="$(pwd)/.cache"
-_aot='(:output-translations (t ("'"$_cache"'/" :implementation)) :ignore-inherited-configuration)'
-# rove finds a system's tests only when its FASLs are under asdf:*user-cache*;
-# without this, test-system silently runs 0 tests
-_uc='(setf asdf:*user-cache* (uiop:subpathname* (uiop:getcwd) (format nil ".cache/~A/" (uiop:implementation-identifier))))'
-
-ASDF_OUTPUT_TRANSLATIONS="$_aot" qlot exec sbcl --noinform --non-interactive \
-  --eval "$_uc" --eval '(asdf:test-system "mallet")'  # Run all tests
-ASDF_OUTPUT_TRANSLATIONS="$_aot" qlot exec sbcl --noinform --non-interactive \
-  --eval '(asdf:load-system "mallet/tests")' \
-  --eval '(rove:run-suite :mallet/tests/rules/<name>)'  # Run specific test suite
 command make                                  # Build standalone executable
+command make test                             # Unit, CLI and spec tests
+command make test-spec                        # Core specs only
 ```
 
+`src/main.lisp` parses command-line arguments. `core/app/` owns configuration,
+project discovery, formatting, and CLI and public API integration. The source
+reader is in `core/syntax/`, the lint pipeline in `core/engine/`, and built-in
+rules in `core/rules/`.
+
+`spec/` tests the core. Use data files for rule and syntax cases that take source
+and produce diagnostics. Use `deftest` for other behavior. The core spec case run
+has a 10-second wall-time budget after the systems are loaded. `tests/` holds CLI
+tests and application unit tests.
 
 ## ASDF Gotcha
 
@@ -47,29 +46,20 @@ Module names must be unique. When a file and directory share a name, use `:pathn
 
 ## Adding New Rules
 
-Every rule needs: (1) unit tests, (2) CLI fixture tests, (3) registration.
-
-### 1. Unit Tests
-Create `tests/rules/<rule-name>-test.lisp` (see existing tests for pattern). Add to `mallet.asd`.
-
-### 2. CLI Fixture Tests
-- `tests/fixtures/violations/<rule-name>.lisp` — code that triggers violations
-- `tests/fixtures/violations/<rule-name>.expected` — expected output:
-  ```
-  # Format: line:column rule-name severity
-  10:0 rule-name warning
-  ```
-- Optionally: `tests/fixtures/clean/<rule-name>.lisp` — valid code
-
-### 3. Register
-- Add case to `make-rule` in `src/rules.lisp`
-- Add to preset lists in `src/config.lisp` (`make-default-config` and/or `make-all-config`)
-- Export rule class from `src/rules.lisp`
+1. Implement the rule under `core/rules/`. Add declarative rule files to the
+   `core/rules` module in `mallet.asd` and register the rule and preset membership
+   in `core/rules/preset.lisp`.
+2. Cover the rule with a source case in `spec/rules/`, including an example that
+   should produce a diagnostic and one that should stay quiet.
+3. Add a CLI fixture under `tests/fixtures/violations/` with a matching
+   `.expected` file. The format is `line:column rule-name severity`, both counted from 1.
 
 ### CLI Option Precedence (highest to lowest)
-1. `--enable RULE:option=value`
-2. `--disable RULE`
-3. `--preset` / `--all` / `--none` (CLI)
+1. `--enable RULE:option=value` / `--disable RULE` (both for one rule is an error)
+2. `--preset` / `--all` / `--none` (CLI)
+3. Config file `:for-paths`
 4. Config file `:enable` / `:disable`
 5. Config file `:extends`
 6. Default preset
+
+A rule enabled again keeps the options and severity it had unless the later level states them.

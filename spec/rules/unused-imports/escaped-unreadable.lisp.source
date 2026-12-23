@@ -1,0 +1,16 @@
+(defpackage #:example
+  (:local-nicknames ("nick:one" #:other) ("nick:two" #:other)
+                    ("nick:three" #:other) ("nick:four" #:other)
+                    ("nick:five" #:other) (#:plain #:other))
+  (:import-from #:other #:|two words| "colon:name" #:|in comment| "block:use"
+                #:|in string| "bad:comment" #:|bad string| "bad:token"
+                #:single\ word "escaped:colon" #:ordinary))
+(in-package #:example)
+(list #h(|nick:one|::other |two words| |colon:name|
+          ; |nick:two|:other |in comment|
+          #| |nick:five|:other |block:use| |#
+          "|nick:three|::other |in string| plain:other ordinary"
+          single\ word escaped\:colon))
+(progn #h(1 . 2 3)
+  ; |nick:four|::other |bad:comment|
+  "|bad string|" |bad:token|)

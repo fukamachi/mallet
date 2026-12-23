@@ -1,0 +1,10 @@
+(defpackage #:broken #h(1 . 2 3) (:documentation "not read"))
+(in-package #:broken)
+(progn
+  (eval :before)
+  #h(1 . 2 3)
+  "a ) string" #| extra ) #| nested ) |# |# #\) ; ignored )
+  '(eval :quoted) (eval :unquoted))
+ )
+  (eval :after)
+; ^^^^^^^^^^^^^ no-eval warning

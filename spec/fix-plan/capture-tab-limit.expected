@@ -1,0 +1,5 @@
+(when ready (data a	b))
+(when ready
+  (data a	b)) x
+(when ready
+  (data abcd))	x

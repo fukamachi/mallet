@@ -1,10 +1,10 @@
 # Expected violations for naming.lisp
 # Format: line:column rule-name severity
 
-4:8 special-variable-naming info
-10:14 special-variable-naming info
-16:13 constant-naming info
-16:22 bare-float-literal info
-19:24 bare-float-literal info
-22:28 constant-naming info
-28:18 special-variable-naming info
+4:9 special-variable-naming info
+10:15 special-variable-naming info
+16:14 constant-naming info
+16:23 bare-float-literal info
+19:25 bare-float-literal info
+22:29 constant-naming info
+28:19 special-variable-naming info

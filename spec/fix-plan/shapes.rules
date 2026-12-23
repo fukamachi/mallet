@@ -1,0 +1,16 @@
+(define-rule probe
+  (:match (cl:progn ?x))
+  (:message "probe")
+  (:severity :info)
+  (:fix
+   (progn (defun f (x) (a x) (b x))
+          (lambda (x) (a x) (b x))
+          (when ready (act x) (finish x))
+          (unless ready (act x) (finish x))
+          (let ((alpha 100) (beta 200)) (f a b) (f b a))
+          (flet ((f (x) (a x) (b x))) (f x))
+          (labels ((f (x) (a x) (b x))) (f x))
+          (loop for x in xs collect x)
+          (cond ((alpha x) x) (t fallback))
+          (case selector (alpha x) (beta y))
+          (handler-case (foo) (error (e) e)))))

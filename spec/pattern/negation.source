@@ -1,0 +1,13 @@
+(:pattern "(:and (:kind :list) (:not (:and (:tag _) _)))" :packages-present t)
+  (:other :ok)
+;;^^^^^^^^^^^^ m
+  (:tag :bad)
+  10
+  (:tag #+feature :bad)
+;;^^^^^^^^^^^^^^^^^^^^^ unknown
+  (:tag #-feature :bad)
+;;^^^^^^^^^^^^^^^^^^^^^ unknown
+  (:other #+feature :bad)
+;;^^^^^^^^^^^^^^^^^^^^^^^ m
+  (:tag #+feature :bad :extra)
+;;^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unknown

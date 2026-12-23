@@ -14,291 +14,91 @@ A simple start, with room to grow.
 
 ## Installation
 
-### From a release (recommended)
-
-Pre-built binaries are published on the [GitHub Releases](https://github.com/fukamachi/mallet/releases) page for `linux-x86_64`, `linux-aarch64`, `darwin-x86_64`, and `darwin-aarch64`.
-
 ```bash
 curl -fsSL https://raw.githubusercontent.com/fukamachi/mallet/main/scripts/install.sh | sh
 ```
 
-By default this installs into `~/.local/bin/mallet`. Override with environment variables:
-
-```bash
-# Pin a version
-curl -fsSL https://raw.githubusercontent.com/fukamachi/mallet/main/scripts/install.sh | MALLET_VERSION=v0.9.1 sh
-
-# Install system-wide
-curl -fsSL https://raw.githubusercontent.com/fukamachi/mallet/main/scripts/install.sh | MALLET_INSTALL_DIR=/usr/local/bin sudo sh
-```
-
-Or fetch the tarball manually from the Releases page and unpack it; each archive contains `bin/mallet`, the license, and a `VERSION` manifest.
-
-### From source
-
-```bash
-git clone https://github.com/fukamachi/mallet.git
-cd mallet
-make
-```
-
-This creates a standalone executable `./mallet`. You can run it directly or move it anywhere you want:
-
-```bash
-# Run directly from the build directory
-./mallet src
-
-# Or move to a directory in your PATH
-mv mallet ~/.local/bin/mallet  # or /usr/local/bin/mallet, ~/bin/mallet, etc.
-```
+[Installation](docs/installation.md) covers versions, install locations and building from source.
 
 ## Usage
 
-### Basic Linting
+Given this `src/greet.lisp`:
 
-```bash
-# Lint files
-mallet src/main.lisp
-mallet src/*.lisp
-mallet src  # recursively lints .lisp and .asd files
+```lisp
+(defpackage #:greet (:use #:cl))
+(in-package #:greet)
 
-# Enable all rules
-mallet -a src
-mallet --all src
+(defun greet (name)
+  (let ((unused 1))
+    (if name
+        (format t "Hello, ~A~%" name))))
 ```
 
-### CLI Rule Configuration
+`mallet src` reports:
 
-Enable or disable rules from the command line without needing a config file:
+```console
+$ mallet src
 
-```bash
-# Enable additional specific rules
-mallet --enable cyclomatic-complexity src/
-mallet --enable cyclomatic-complexity:max=15 src/
+src/greet.lisp
+  5:10     warning     Variable 'unused' is unused  unused-variables
+  6:5      warning     Use 'when' or 'unless' instead of 'if' without else clause  missing-else
 
-# Enable only specific rules
-mallet --none --enable cyclomatic-complexity:max=15 src/
-
-# Enable multiple rules with options
-mallet --enable line-length:max=80 --enable cyclomatic-complexity:max=10 src/
-
-# Disable specific rules (override config/preset)
-mallet --disable unused-variables tests/
-
-# Fail on warnings and above (the default, except --all)
-mallet --fail-on warning src/
-
-# Use every built-in rule and fail on any severity unless --fail-on is set
-mallet --all src/
-
-# Use the strict preset (adds opinionated best-practice rules)
-mallet --strict src/
+✗ 2 problems (2 warnings)
 ```
 
-**Severity levels** (for `--fail-on`):
-- `error` - Objectively wrong code
-- `warning` - Likely bugs or dangerous patterns (exit 1 by default)
-- `info` - Style preferences, metrics, and formatting suggestions
-
-**Exit codes:**
-- `0` - No violations at or above the `--fail-on` threshold
-- `1` - One or more violations at or above the threshold
-- `2` - Runtime failure (unhandled error or I/O failure, for example permission denied during `--fix`)
-- `3` - CLI usage error (unknown flag, missing argument, invalid file)
+[Command line](docs/cli.md) covers targets, options, presets and exit codes.
 
 ### Auto-Fix
 
-Mallet can automatically fix many common violations:
-
-```bash
-# Auto-fix violations
-mallet --fix src/                 # Fix and write changes
-mallet --fix-dry-run src/         # Preview fixes without changing files
-mallet -a --fix src/              # Fix with all rules enabled
-```
-
-**Fixable rules:**
-- `:trailing-whitespace` - Remove trailing whitespace from lines
-- `:missing-final-newline` - Ensure files end with a newline
-- `:consecutive-blank-lines` - Reduce excessive blank lines
-- `:unused-local-nicknames` - Remove unused package nicknames from `defpackage`
-- `:unused-imported-symbols` - Remove unused imports from `defpackage`
-
-## Adopting Mallet on an Existing Project
-
-For an existing project, start by generating a configuration file that captures the current violations as suppressions:
-
-```bash
-mallet --init src/
-```
-
-The command generates a `.mallet.lisp` in the project root so you can begin linting new changes without fixing the whole codebase at once. Review the generated config, remove suppressions as you clean up the code, and commit the file with the project.
-
-If a config already exists, pass `--force` to overwrite the existing `.mallet.lisp` config:
-
-```bash
-mallet --init --force src/
-```
-
-## Known limitations
-
-- Mallet limits Eclector reads to 128 levels of nesting, with the outermost read at level 1. A read beyond that limit reports `Expression too deeply nested` and stops parsing the file, so form-based linting now ends at that datum. The standard reader has no nesting limit when it reads after an unknown reader macro or inside a cl-interpol `#?"..."` string. In CLI probes of these two cases outside the 128-level limit, Mallet linted 5,000 nested levels after an unknown reader macro without error and linted 3,202 nested levels inside a cl-interpol string without error, while 3,203 levels inside the string exhausted the control stack and ended the run with a backtrace instead of a parse error.
-- An unmatched opening parenthesis stops analysis of the rest of the file because the reader cannot know where the missing closing parenthesis belongs. A stray closing parenthesis does not stop later analysis; Mallet recovers and continues checking later top-level forms.
+[Auto-Fix](docs/cli.md#auto-fix) lists what `--fix` changes.
 
 ## Configuration
 
-Create `.mallet.lisp` in your project root:
+Create `.mallet.lisp` in your project root; [Configuration](docs/configuration.md) covers it. For example:
 
 ```lisp
-;; Define reusable presets
-(:mallet-preset :strict
+(:mallet-config
  (:extends :default)
  (:enable :line-length :max 100)
- (:enable :consecutive-blank-lines :max 2))
-
-(:mallet-preset :ci
- (:extends :strict)
- (:enable :function-length)
- (:enable :cyclomatic-complexity :max 15))
-
-;; Project configuration
-(:mallet-config
- (:extends :strict)
-
- ;; Ignore files/directories (uses glob patterns)
- (:ignore "**/example.lisp"         ; ignore at any level
-          "**/*-generated.lisp"     ; ignore generated files
-          "vendor/**/*.lisp")       ; ignore vendor directory
-
- ;; Enable a rule with a custom severity override (wins over :set-severity)
- (:enable :cyclomatic-complexity :severity :warning)
-
- ;; Disable specific rules
- (:disable :constant-naming)
-
- ;; Override severity for all rules in a category.
- ;; Per-rule :severity (above) takes precedence over :set-severity.
- (:set-severity :metrics :info)
-
- ;; Path-specific overrides
  (:for-paths ("tests")
-   (:enable :line-length :max 120)
    (:disable :unused-variables)))
 ```
 
-**User-defined presets:**
+### Package entry rule
 
-Define named presets with `:mallet-preset` to create reusable rule sets. Presets compose via `:extends`:
+[Package entry rule](docs/configuration.md#package-entry-rule) keeps outside code on a group's entry package.
 
-```lisp
-;; Customize the default by shadowing the built-in
-(:mallet-preset :default
- (:extends :default)
- (:enable :line-length :max 120)
- (:enable :consecutive-blank-lines))
-```
+### Reader syntax
 
-A user-defined `:default` is picked automatically when no `--preset` flag is given. Use `--preset <name>` on the CLI to select any preset.
-
-**Built-in presets:**
-
-- `:default` - Only universally-accepted rules (catch mistakes, not enforce style)
-- `:all` - All rules enabled (for exploration)
-- `:none` - No rules enabled (build up from scratch)
-
-**Path overrides:**
-
-Use `:for-paths` to apply different rules to specific directories or files:
-- Directory names: `"tests"` → matches `tests/**/*.{lisp,asd}`
-- Glob patterns: `"src/**/*.lisp"` → matches pattern exactly
-
-Mallet auto-discovers `.mallet.lisp` by walking up from the current directory.
-
-**Configuration precedence:**
-
-CLI options override config files, which override presets:
-
-```
-CLI options (--enable, --disable) > .mallet.lisp > Presets (:default, :all)
-```
-
-Example: `mallet --enable line-length:max=80 src/` overrides any `:line-length` settings in `.mallet.lisp`.
+[Reader syntax](docs/reader-syntax.md) covers pythonic strings and curry-compose brackets.
 
 ## Suppressing Violations
 
-Use `#+mallet` with `declaim` or `declare` to suppress specific rules. The `#+mallet` flag makes suppressions invisible during normal code loading.
+[Suppressing Violations](docs/suppression.md) covers every form of directive. For example:
 
-**Suppress next form:**
 ```lisp
-#+mallet
-(declaim (mallet:suppress-next :missing-else))
-(defun foo () (if x (print "yes")))  ; Suppressed
-```
-
-**Suppress region:**
-```lisp
-#+mallet
-(declaim (mallet:disable :line-length))
-(defun foo () ...)  ; Rules disabled
-(defun bar () ...)  ; Rules disabled
-#+mallet
-(declaim (mallet:enable :line-length))
-```
-
-**Suppress in scope:**
-```lisp
-(defun foo ()
-  #+mallet
-  (declare (mallet:suppress :unused-variables))
-  (let ((unused 1)) ...))
-```
-
-**Suppress all rules:**
-```lisp
-#+mallet
-(declaim (mallet:suppress-next :all))
-(defun generated-code () ...)
-```
-
-### Inline Comment Directives
-
-Mallet also supports lightweight inline comment directives as an alternative to `#+mallet` forms.
-
-**Suppress the next form** (trailing same-line or standalone comment):
-```lisp
-(let* ((x (foo))) x) ; mallet:suppress needless-let*
-
 ; mallet:suppress missing-else
 (if condition (do-something))
 ```
 
-**Suppress with a reason** (using `--`):
-```lisp
-(let* ((x (foo))) x) ; mallet:suppress needless-let* -- legacy API shape
-```
+## Adopting Mallet on an Existing Project
 
-**Suppress a region** (disable/enable pair):
-```lisp
-; mallet:disable line-length
-(defun foo () (very-long-expression-that-cannot-be-shortened-for-technical-reasons))
-(defun bar () (another-long-expression))
-; mallet:enable line-length
-```
-
-**Multiple rules in one directive**:
-```lisp
-; mallet:suppress needless-let* unused-variables
-```
-
-Rule names are case-insensitive. A `; mallet:suppress` on its own line suppresses violations on the immediately following form. When placed as a trailing comment on a line of code, it suppresses violations on that same line/form.
-
-> **Note:** Trailing same-line suppress is reliable only for single-line forms. For multi-line forms, place the `; mallet:suppress` on a standalone line immediately before the form.
-
-> **Note:** Stale suppressions (directives that don't match any actual violation) are flagged by the `:stale-suppression` rule. See [RULES.md](RULES.md) for details.
+[Adopting Mallet](docs/adopting.md) starts with `mallet --init` and lists the known limitations.
 
 ## Rules
 
 See [RULES.md](RULES.md) for the complete list.
+
+## Documentation
+
+- [Migration](docs/migration.md): moving a 0.9.3 setup to 0.10.
+- [Installation](docs/installation.md): releases, source builds and the project layout.
+- [Command line](docs/cli.md): targets, options, presets, auto-fix and exit codes.
+- [Configuration](docs/configuration.md): `.mallet.lisp`, path overrides, package entry and docstring rules.
+- [Suppressing Violations](docs/suppression.md): `#+mallet` forms and comment directives.
+- [Reader syntax](docs/reader-syntax.md): the bundled reader syntaxes.
+- [Adopting Mallet](docs/adopting.md): an existing project and the known limitations.
+- [Using Mallet](docs/agent-guide.md): the guide for coding agents.
 
 ## License
 

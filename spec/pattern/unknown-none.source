@@ -1,0 +1,4 @@
+(:pattern "(:tag (:none (:_ _)))" :packages-present t)
+  (:tag (:_ #+feature x))
+;;^^^^^^^^^^^^^^^^^^^^^^^ unknown
+  (:tag (:_ #+feature x) (:_ y))

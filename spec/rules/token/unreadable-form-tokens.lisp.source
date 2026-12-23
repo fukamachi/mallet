@@ -1,0 +1,5 @@
+(list pk::ignored 1.0 a:b:c
+ )
+(list pk::visible 2e0)
+;     ^^^^^^^^^^^ double-colon-access warning
+;                 ^^^ bare-float-literal info

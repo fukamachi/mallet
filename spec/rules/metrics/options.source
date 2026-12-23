@@ -1,0 +1,47 @@
+(defun length-boundary ()
+  "Documentation."
+  ;; A comment
+  #| Two lines
+     of block comment |#
+  #+nil (ignored)
+  (values)
+  (values)
+  (values)
+  )
+
+(defun complexity-variant (x)
+  (case x
+    (1 1)
+    (2 2)
+    (otherwise 3)))
+
+(defun ratio-docstring ()
+  "Documentation."
+  ;; A comment
+  (values)
+  (values))
+
+(defun short-ratio ()
+  ; first
+  ; second
+  nil)
+
+(coalton:coalton-toplevel
+  (define (commented x)
+    ; first
+    ; second
+    ; third
+    ; fourth
+    ; fifth
+    ; sixth
+    (match x
+      (True 1)
+      (False 0)
+      (_ 2))))
+
+(coalton:coalton-toplevel
+  (defun not-a-coalton-define (x) (if x 1 2))
+  (define (outer x)
+    (define (inner y) (if y 1 2))
+    (lisp Int (x) (defun embedded (z) (if z 1 2)))
+    x))

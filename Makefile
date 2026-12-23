@@ -1,4 +1,4 @@
-.PHONY: all help test test-unit test-cli bundle build clean docker-build docker-publish
+.PHONY: all help test test-unit test-cli test-spec test-spec-e2e bundle build clean docker-build docker-publish
 
 VERSION ?= latest
 IMAGE_NAME ?= fukamachi/mallet
@@ -15,9 +15,11 @@ help:
 	@echo "  make bundle        - Bundle dependencies for standalone distribution"
 	@echo ""
 	@echo "Testing:"
-	@echo "  make test          - Run all tests (unit + CLI integration)"
+	@echo "  make test          - Run all tests (unit + CLI integration + core specs + core end-to-end)"
 	@echo "  make test-unit     - Run unit tests only"
 	@echo "  make test-cli      - Run CLI integration tests only"
+	@echo "  make test-spec     - Run core spec cases in one SBCL process"
+	@echo "  make test-spec-e2e - Run core end-to-end tests and lint core/ and spec/"
 	@echo ""
 	@echo "Docker:"
 	@echo "  make docker-build  - Build the mallet Docker image"
@@ -28,7 +30,7 @@ help:
 	@echo "  make help          - Show this help message"
 	@echo ""
 
-test: test-unit test-cli
+test: test-unit test-cli test-spec test-spec-e2e
 
 test-unit:
 	@echo "Running unit tests..."
@@ -40,13 +42,13 @@ test-unit:
 test-cli:
 	@echo ""
 	@echo "Running CLI integration tests..."
-	@./tests/cli-integration-test.sh
-	@./tests/cli-exit-code-test.sh
-	@./tests/cli-config-validation-errors-test.sh
-	@./tests/cli-end-of-options-separator-test.sh
-	@./tests/cli-format-fix-option-handling-test.sh
-	@./tests/cli-src-zero-violations-test.sh
-	@./tests/test-infrastructure-hygiene-test.sh
+	@sh tests/in-fresh-project-tmpdir.sh sh tests/run-cli-tests.sh
+
+test-spec:
+	@sh tests/in-fresh-project-tmpdir.sh sh tests/spec-test.sh
+
+test-spec-e2e:
+	@sh tests/in-fresh-project-tmpdir.sh sh tests/spec-e2e-test.sh
 
 bundle:
 	@qlot bundle --exclude mallet/tests

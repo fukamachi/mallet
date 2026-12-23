@@ -1,0 +1,2 @@
+(:pattern "(:and (:tag _) (:kind :number))" :packages-present t)
+  (:tag #+feature x)

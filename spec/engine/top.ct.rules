@@ -1,0 +1,11 @@
+(define-rule dialect
+  (:match (coalton:define _ _))
+  (:dialect :coalton)
+  (:message "Coalton definition")
+  (:severity :info))
+(define-rule excluded
+  (:match (coalton:define _ _))
+  (:dialect :coalton)
+  (:files "*.lisp")
+  (:message "Excluded")
+  (:severity :info))

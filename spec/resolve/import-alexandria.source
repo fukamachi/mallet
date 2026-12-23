@@ -1,0 +1,9 @@
+(cl:defpackage #:a (:use #:cl #:alexandria))
+(cl:in-package #:a)
+ flatten
+;^^^^^^^ ALEXANDRIA:FLATTEN yes
+(cl:import 'other:thing)
+ flatten
+;^^^^^^^ ALEXANDRIA:FLATTEN yes
+ alexandria:flatten
+;^^^^^^^^^^^^^^^^^^ ALEXANDRIA:FLATTEN yes

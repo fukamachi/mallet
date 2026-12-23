@@ -1,0 +1,15 @@
+(uiop:define-package #:example
+  (:local-nicknames (#:q #:quoted) (#:ty #:types) (#:r #:reader) (#:m #:macros)
+                    (#:spare-nick #:missing))
+;                   ^^^^^^^^^^^^^^^^^^^^^^^^ unused-local-nicknames warning
+  (:import-from #:library #:quoted #:typed #:guarded #:expanded #:forwarded
+                #:spare-symbol)
+;               ^^^^^^^^^^^^^^ unused-imported-symbols warning
+  (:export #:forwarded))
+'(unused:value unused)
+(in-package #:example)
+#-test '(unused:value unused)
+'(q:value quoted)
+(declaim (ftype (function (ty:arg typed) t) example))
+#+test (list r:value guarded)
+(defmacro example () '(m:value expanded))

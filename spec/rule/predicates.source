@@ -1,0 +1,30 @@
+  (list keep extra)
+;;^^^^^^^^^^^^^^^^^ list-args info: Kept keep extra
+  (values keep)
+;;^^^^^^^^^^^^^ list-args info: Kept keep
+  (list skip)
+  (values)
+  (list)
+;;^^^^^^ empty info: Empty
+  (identity skip)
+  (identity keep)
+;;^^^^^^^^^^^^^^^ shared info: Shared
+  (print keep stream)
+;;^^^^^^^^^^^^^^^^^^^ shared info: Shared
+  #'eval
+;;^^^^^^ reference info: Reference
+  (defun f (&key keep) keep)
+;          ^^^^^^^^^^^ lambda-keys info: [context=defun]
+(defun f (&key skip) skip)
+  (defmacro f (&key keep) keep)
+;             ^^^^^^^^^^^ lambda-keys info: [context=defmacro]
+  (defmethod (setf f) :before (&key keep) keep)
+;                             ^^^^^^^^^^^ lambda-keys info: [context=defmethod]
+  (lambda (&key keep) keep)
+;         ^^^^^^^^^^^ lambda-keys info: [context=lambda]
+  (flet ((f (&key keep) keep)) (f))
+;           ^^^^^^^^^^^ lambda-keys info: [context=flet/labels function]
+  (labels ((f (&key keep) keep)) (f))
+;             ^^^^^^^^^^^ lambda-keys info: [context=flet/labels function]
+  (destructuring-bind (&key keep) args keep)
+;                     ^^^^^^^^^^^ lambda-keys info: [context=destructuring-bind]

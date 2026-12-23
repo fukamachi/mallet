@@ -1,0 +1,13 @@
+(defsystem #:asdf-component-strings
+;          ^^^^^^^^^^^^^^^^^^^^^^^^ asdf-component-strings warning: System name should be string "asdf-component-strings", instead of symbol #:asdf-component-strings
+  :depends-on ("good" (:feature :unix (:require :module)) (:version pkg:Lib "1"))
+;                                               ^^^^^^^ asdf-component-strings warning: Module name should be string "module", instead of symbol :module
+;                                                                   ^^^^^^^ asdf-component-strings warning: System name should be string "lib", instead of symbol lib
+  :components ((:module "dir" :components ((:file #:MAIN) (:file "utils"))))
+;                                                 ^^^^^^ asdf-component-strings warning: Component name should be string "main", instead of symbol #:main
+  :in-order-to ((test-op (test-op :asdf-component-strings/tests))))
+;                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ asdf-component-strings warning: System name should be string "asdf-component-strings/tests", instead of symbol :asdf-component-strings/tests
+(defsystem "asdf-component-strings/guards"
+  :depends-on (#+sbcl "guarded" #-sbcl ignored))
+;              ^^ asdf-reader-conditional info: Reader conditional #+ found in defsystem; use :if-feature or (:feature ...) instead
+;                               ^^ asdf-reader-conditional info: Reader conditional #- found in defsystem; use :if-feature or (:feature ...) instead

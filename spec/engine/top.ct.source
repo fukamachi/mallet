@@ -1,0 +1,2 @@
+  (coalton:define x 1)
+;;^^^^^^^^^^^^^^^^^^^^ dialect info: Coalton definition

@@ -1,0 +1,17 @@
+(defun remove-symbols (s p)
+  (unintern s)
+; ^^^^^^^^^^^^ runtime-unintern warning: Avoid calling cl:unintern at runtime
+  (cl:unintern s p)
+; ^^^^^^^^^^^^^^^^^ runtime-unintern warning: Avoid calling cl:unintern at runtime
+  (funcall #'cl:unintern s p)
+; ^^^^^^^^^^^^^^^^^^^^^^^^^^^ runtime-unintern warning: Avoid calling cl:unintern via funcall at runtime
+  (apply #'cl:unintern args)
+; ^^^^^^^^^^^^^^^^^^^^^^^^^^ runtime-unintern warning: Avoid calling cl:unintern via apply at runtime
+  (funcall 'cl:unintern s p)
+; ^^^^^^^^^^^^^^^^^^^^^^^^^^ runtime-unintern warning: Avoid calling cl:unintern via funcall at runtime
+  (apply 'cl:unintern args)
+; ^^^^^^^^^^^^^^^^^^^^^^^^^ runtime-unintern warning: Avoid calling cl:unintern via apply at runtime
+  (eval-when (:execute) (unintern s))
+;                       ^^^^^^^^^^^^ runtime-unintern warning: Avoid calling cl:unintern at runtime
+  (eval-when (:load-toplevel) (unintern s))
+  nil)

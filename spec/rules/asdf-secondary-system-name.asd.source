@@ -1,0 +1,6 @@
+(defsystem "ASDF-SECONDARY-SYSTEM-NAME")
+(defsystem "asdf-secondary-system-name/tests")
+(asdf:defsystem "unrelated")
+;               ^^^^^^^^^^^ asdf-secondary-system-name warning: Secondary system "unrelated" should be named "asdf-secondary-system-name" or follow "asdf-secondary-system-name/suffix" convention
+(other:defsystem "asdf-secondary-system-name/")
+;                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ asdf-secondary-system-name warning: Secondary system "asdf-secondary-system-name/" should be named "asdf-secondary-system-name" or follow "asdf-secondary-system-name/suffix" convention

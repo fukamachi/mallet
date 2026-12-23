@@ -1,0 +1,14 @@
+(:pattern "(:or (:tag) (:tag _) (cl:quote (:tag ?item)) (cl:function cl:if))" :packages-present t)
+  '(:tag 7)
+;;^^^^^^^^^ m
+;;       ^ m/?ITEM
+  (cl:quote (:tag 8))
+;;^^^^^^^^^^^^^^^^^^^ m
+;;                ^ m/?ITEM
+  #'cl:if
+;;^^^^^^^ m
+  (cl:function cl:if)
+;;^^^^^^^^^^^^^^^^^^^ m
+  '(:tag)
+  #'cl:when
+  (cl:quote (:tag) extra)

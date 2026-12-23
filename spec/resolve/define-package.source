@@ -1,0 +1,84 @@
+(uiop:define-package #:mix (:use #:cl) (:mix #:cl))
+(in-package #:mix)
+ eval
+;^^^^ CL,COMMON-LISP:EVAL yes
+(uiop:define-package #:reexport (:use #:cl) (:reexport #:cl))
+(in-package #:reexport)
+ eval
+;^^^^ CL,COMMON-LISP:EVAL yes
+(uiop:define-package #:use-reexport (:use #:cl) (:use-reexport #:cl))
+(in-package #:use-reexport)
+ eval
+;^^^^ CL,COMMON-LISP:EVAL yes
+(uiop:define-package #:mix-reexport (:use #:cl) (:mix-reexport #:cl))
+(in-package #:mix-reexport)
+ eval
+;^^^^ CL,COMMON-LISP:EVAL yes
+(uiop:define-package #:recycle (:use #:cl) (:recycle #:cl))
+(in-package #:recycle)
+ eval
+;^^^^ CL,COMMON-LISP:EVAL yes
+(cl:defpackage #:uiop-cl (:use #:uiop/common-lisp))
+(cl:in-package #:uiop-cl)
+ eval
+;^^^^ CL,COMMON-LISP:EVAL yes
+(cl:defpackage #:foreign (:use) (:export #:eval))
+(cl:defpackage #:empty (:use))
+(uiop:define-package #:mixed-foreign (:mix #:foreign #:cl))
+(cl:in-package #:mixed-foreign)
+ eval
+;^^^^ CL:EVAL unknown
+(uiop:define-package #:mixed-empty (:mix #:empty #:cl))
+(cl:in-package #:mixed-empty)
+ eval
+;^^^^ CL:EVAL yes
+(uiop:define-package #:mixed-missing (:mix #:unreadable #:cl))
+(cl:in-package #:mixed-missing)
+ eval
+;^^^^ CL:EVAL unknown
+(uiop:define-package #:shadowed (:mix #:cl) (:shadow #:eval))
+(cl:in-package #:shadowed)
+ eval
+;^^^^ CL:EVAL no
+(uiop:define-package #:imported (:mix #:cl) (:shadowing-import-from #:foreign #:eval))
+(cl:in-package #:imported)
+ eval
+;^^^^ CL:EVAL unknown
+(uiop:define-package #:mixed-nickname (:mix #:empty-alias #:cl))
+(cl:defpackage #:empty/with-slash (:use) (:nicknames #:empty-alias))
+(cl:in-package #:mixed-nickname)
+ eval
+;^^^^ UIOP,CL:EVAL yes
+(uiop:define-package #:mixed-guard-after-cl (:mix #:cl #+feature #:unreadable))
+(cl:in-package #:mixed-guard-after-cl)
+ eval
+;^^^^ CL:EVAL yes
+(uiop:define-package #:mixed-guard-before-cl (:mix #+feature #:unreadable #:cl))
+(cl:in-package #:mixed-guard-before-cl)
+ eval
+;^^^^ CL:EVAL unknown
+(cl:defpackage #:foreign-package-operator (:use) (:export #:in-package))
+(uiop:define-package #:package-operator-client (:mix #:foreign-package-operator #:cl))
+(cl:in-package #:package-operator-client)
+(in-package #:shadowed)
+ eval
+;^^^^ CL:EVAL yes
+(uiop:define-package #:reexport-without-use (:use) (:reexport #:cl))
+(cl:in-package #:reexport-without-use)
+ eval
+;^^^^ CL:EVAL no
+(uiop:define-package #:cl-wrapper (:use-reexport #:common-lisp))
+(uiop:define-package #:wrapped-client (:use-reexport #:cl-wrapper))
+(cl:in-package #:wrapped-client)
+ eval
+;^^^^ CL:EVAL yes
+(uiop:define-package #:second-wrapper (:use-reexport #:cl-wrapper))
+(uiop:define-package #:chained-client (:use #:second-wrapper))
+(cl:in-package #:chained-client)
+ eval
+;^^^^ CL:EVAL yes
+(uiop:define-package #:shadowing-wrapper (:use-reexport #:cl) (:shadow #:eval))
+(uiop:define-package #:shadowing-wrapper-client (:use-reexport #:shadowing-wrapper))
+(cl:in-package #:shadowing-wrapper-client)
+ eval
+;^^^^ CL:EVAL unknown

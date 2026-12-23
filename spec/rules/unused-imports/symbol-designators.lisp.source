@@ -1,0 +1,6 @@
+(defpackage #:example
+  (:local-nicknames (lib #:library))
+  (:import-from #:library used #:exported)
+  (:export exported))
+(in-package #:example)
+(list used lib:used)

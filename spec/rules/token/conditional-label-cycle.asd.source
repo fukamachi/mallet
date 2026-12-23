@@ -1,0 +1,2 @@
+(list #1=#+sbcl #1# asdf:seen)
+;                   ^^^^^^^^^ asdf-redundant-package-prefix info

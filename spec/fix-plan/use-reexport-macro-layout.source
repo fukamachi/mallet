@@ -1,0 +1,11 @@
+(uiop:define-package #:p (:use #:cl) (:use-reexport #:probe-origin))
+(uiop:define-package #:probe-facade (:use-reexport #:p))
+(in-package #:p)
+(defmacro deflocal (&whole whole first &optional (second nil) &environment env &body body)
+  (error "Never evaluate linted code."))
+(cl:progn
+  0)
+(cl:progn
+  1)
+(cl:progn
+  2)

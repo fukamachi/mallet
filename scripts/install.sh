@@ -3,11 +3,11 @@
 #
 # Usage:
 #     curl -fsSL https://raw.githubusercontent.com/fukamachi/mallet/main/scripts/install.sh | sh
-#     curl -fsSL https://raw.githubusercontent.com/fukamachi/mallet/main/scripts/install.sh | MALLET_VERSION=v0.9.1 sh
+#     curl -fsSL https://raw.githubusercontent.com/fukamachi/mallet/main/scripts/install.sh | MALLET_VERSION=0.9.3 sh
 #     curl -fsSL https://raw.githubusercontent.com/fukamachi/mallet/main/scripts/install.sh | MALLET_INSTALL_DIR=/usr/local/bin sh
 #
 # Environment variables:
-#     MALLET_VERSION       Tag to install (e.g. v0.9.1). Defaults to the latest release.
+#     MALLET_VERSION       Tag to install (e.g. 0.9.3). Defaults to the latest release.
 #     MALLET_INSTALL_DIR   Where to drop the binary. Defaults to ~/.local/bin.
 #     MALLET_REPO          GitHub repo slug. Defaults to fukamachi/mallet.
 #     MALLET_BASE_URL      Root for download URLs. Defaults to https://github.com.

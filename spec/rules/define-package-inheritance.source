@@ -1,0 +1,40 @@
+(cl:defpackage #:foreign (:use) (:export #:eval))
+(uiop:define-package #:recycle (:recycle #:cl))
+(cl:in-package #:recycle)
+  (eval x)
+; ^^^^^^^^ no-eval warning
+(uiop:define-package #:mix (:mix #:cl))
+(cl:in-package #:mix)
+  (eval x)
+; ^^^^^^^^ no-eval warning
+(uiop:define-package #:reexport (:reexport #:cl))
+(cl:in-package #:reexport)
+  (eval x)
+; ^^^^^^^^ no-eval warning
+(uiop:define-package #:mix-reexport (:mix-reexport #:cl))
+(cl:in-package #:mix-reexport)
+  (eval x)
+; ^^^^^^^^ no-eval warning
+(uiop:define-package #:use-reexport (:use-reexport #:cl))
+(cl:in-package #:use-reexport)
+  (eval x)
+; ^^^^^^^^ no-eval warning
+(uiop:define-package #:uiop-cl (:use #:uiop/common-lisp))
+(cl:in-package #:uiop-cl)
+  (eval x)
+; ^^^^^^^^ no-eval warning
+  (defun f (&key x &allow-other-keys) x)
+;          ^^^^^^^^^^^^^^^^^^^^^^^^^^ no-allow-other-keys warning
+(uiop:define-package #:shadowed (:mix #:cl) (:shadow #:eval))
+(cl:in-package #:shadowed)
+  (eval x)
+(uiop:define-package #:mixed-missing (:mix #:unreadable #:cl))
+(cl:in-package #:mixed-missing)
+  (eval x)
+  (defun f (&key x &allow-other-keys) x)
+(uiop:define-package #:mixed-foreign (:mix #:foreign #:cl))
+(cl:in-package #:mixed-foreign)
+  (eval x)
+(uiop:define-package #:imported (:mix #:cl) (:shadowing-import-from #:foreign #:eval))
+(cl:in-package #:imported)
+  (eval x)

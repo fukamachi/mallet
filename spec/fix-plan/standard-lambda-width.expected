@@ -1,0 +1,4 @@
+(defun work (a &optional
+                 (b
+                  long-default-name))
+  (values a b 917))

@@ -1,0 +1,57 @@
+(loop for a in l collect 2)
+;         ^ unused-loop-variables info: Variable 'a' is unused
+  (loop for (a . b) in l collect a)
+; ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unused-loop-variables info: Variable 'b' is unused
+(loop with a = 1 and b = 2 return 3)
+;          ^ unused-loop-variables info: Variable 'a' is unused
+;                    ^ unused-loop-variables info: Variable 'b' is unused
+(loop for _a in l collect 2)
+(loop for a from 1 to 3 and b = 0 then a collect b)
+(loop as a in l collect (#+sbcl list #-sbcl vector a))
+ (let* ((a 1) (b 2)) (list a b))
+;^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ needless-let* warning
+ (let* ((a 1)) a)
+;^^^^^^^^^^^^^^^^ needless-let* warning
+ (let* ((a 1) (b 2)))
+;^^^^^^^^^^^^^^^^^^^^ needless-let* warning
+ (let* ((a 1) (b (let ((a 2)) a))) (list a b))
+;^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ needless-let* warning
+(let* ((a 1) (b a)) b)
+(let* ((a 1) (b a)))
+(let* () 1)
+(let* ((a 1) (b (#+sbcl list #-sbcl vector a))) b)
+(defun dotted-loop ()
+  (loop for (a . b) in l collect a)
+; ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unused-loop-variables info: Variable 'b' is unused
+  nil)
+(loop for |camel Case| in l collect 2)
+;         ^^^^^^^^^^^^ unused-loop-variables info: Variable 'camel Case' is unused
+ (loop for ((a . b) (c d)) in rows collect a)
+;^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unused-loop-variables info: Variable 'b' is unused
+;^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unused-loop-variables info: Variable 'c' is unused
+;^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unused-loop-variables info: Variable 'd' is unused
+(let* ((*print-base* 16) (s (princ-to-string 10))) s)
+ (let* ((*x* 1) (y 2)) (list *x* y))
+;^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ needless-let* warning
+ (let* ((x 1) (y 2)) (declare (special x)) (list x y))
+;^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ needless-let* warning
+(let* ((x 1) (y (locally (declare (special x)) (symbol-value 'x)))) (list x y))
+(let* ((x 1) (x 2)) x)
+;       ^ unused-variables warning: Variable 'x' is unused
+ (defmacro m () `(let* ((a 1) (b 2)) (list a b)))
+;                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ needless-let* warning
+ (defmacro m () `(let* ((a 1) (b 'a)) (list a b)))
+;                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ needless-let* warning
+ (defmacro m () `(let* ((a 1) (b 2)) (list ,a ,@b)))
+;                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ needless-let* warning
+(defmacro m (x) `(let* ((a 1) (b ,x)) b))
+(defmacro m (&rest more) `(let* ((a 1) ,@more) a))
+(defmacro m (v) `(let* ((,v 1) (b 2)) b))
+(defmacro m (x) `(let* ((a 1) (b (list ,x))) b))
+(defmacro m () `(let* ((a 1) (b #(,x))) b))
+(defmacro m () `(let* ((a 1) (b a)) b))
+(defmacro m () `'(let* ((a 1) (b 2)) b))
+(defmacro m () '`(let* ((a 1) (b 2)) b))
+ (defmacro m () `(let* ((*x* 1) (y 2)) y))
+;                ^^^^^^^^^^^^^^^^^^^^^^^^ needless-let* warning
+(defmacro m () `(let* () 1))

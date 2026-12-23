@@ -1,10 +1,10 @@
 # Expected violations for redundant-progn.lisp
 # Rule detects PROGN forms with exactly one body form
 
-4:0 redundant-progn warning
-6:0 redundant-progn warning
-8:0 redundant-progn warning
-11:2 redundant-progn warning
-14:2 redundant-progn warning
-17:2 redundant-progn warning
-23:4 redundant-progn warning
+4:1 redundant-progn warning
+6:1 redundant-progn warning
+8:1 redundant-progn warning
+11:3 redundant-progn warning
+14:3 redundant-progn warning
+17:3 redundant-progn warning
+23:5 redundant-progn warning

@@ -1,0 +1,9 @@
+(defpackage #:interpolation-example
+  (:local-nicknames (#:literal-nick #:library))
+;                   ^^^^^^^^^^^^^^^^^^^^^^^^^^ unused-local-nicknames warning
+  (:import-from #:library #:variable #:call #:other #:literal #:nested #:angle #:parens))
+;;                                                  ^^^^^^^^^ unused-imported-symbols warning
+;;                                                            ^^^^^^^^ unused-imported-symbols warning
+(in-package #:interpolation-example)
+#?"literal literal-nick:f ${variable} @{(list (call) "nested")}"
+#?"$[other] $<angle> @(parens)"

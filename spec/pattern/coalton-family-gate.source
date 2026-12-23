@@ -1,0 +1,4 @@
+(:pattern "(cl:if _ _ _)")
+(defpackage #:p (:use #:coalton #:coalton-prelude))
+(in-package #:p)
+(coalton-toplevel (define x (if a b c)))

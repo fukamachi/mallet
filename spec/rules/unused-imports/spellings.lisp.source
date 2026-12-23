@@ -1,0 +1,17 @@
+(uiop:define-package #:spellings
+  (:local-nicknames (:kw #:library) (plain #:library) (#:str "LIBRARY") ("quoted" :library)
+                    (:gone #:library))
+;                   ^^^^^^^^^^^^^^^^^ unused-local-nicknames warning
+  (:import-from #:library :by-keyword by-symbol "by-string" #:by-gensym
+                :sent "shared" #:absent :no-keyword no-symbol "no-string")
+;                              ^^^^^^^^ unused-imported-symbols warning
+;                                       ^^^^^^^^^^^ unused-imported-symbols warning
+;                                                   ^^^^^^^^^ unused-imported-symbols warning
+;                                                             ^^^^^^^^^^^ unused-imported-symbols warning
+  (:import-from #:selfname #:selfname)
+;                          ^^^^^^^^^^ unused-imported-symbols warning
+  (:export sent :shared))
+(in-package #:spellings)
+(list (by-keyword) (by-symbol) (by-string) (by-gensym) kw:a plain:b str:c quoted:d)
+"gone absent no-keyword"
+;; gone absent no-symbol

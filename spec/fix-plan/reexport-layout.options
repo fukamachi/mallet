@@ -1,0 +1,11 @@
+(100 nil
+ ("(defpackage #:lib (:use #:cl) (:export #:defsample))
+   (defpackage #:facade (:use #:cl)
+     (:import-from #:lib #:defsample)
+     (:import-from #:alexandria #:when-let)
+     (:export #:defsample #:when-let))
+   (defpackage #:consumer (:use #:cl #:facade))
+   (uiop:define-package #:mixed-client (:mix #:cl #:alexandria))
+   (in-package #:lib)
+   (defmacro defsample (first second &body body)
+     (error \"Never evaluate linted code.\"))"))

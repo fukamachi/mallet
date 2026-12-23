@@ -1,0 +1,87 @@
+runtime-unintern.lisp 5:3 runtime-intern warning old runtime-intern-unintern
+runtime-unintern.lisp 9:3 runtime-intern warning old runtime-intern-unintern
+
+# Fix differences use the fixture filename, fix, and the difference class.
+unused-imported-symbols.lisp fix old-fixer-damages-source
+unused-local-nicknames.lisp fix old-fixer-damages-source
+
+# Approved differences from the retired unit suite.
+# no-eval-test.lisp: bare EVAL in a FUNCALL argument is a variable, not a
+# function reference (eval-variable-designator).
+# closing-paren-on-own-line-test.lisp: a stray close parenthesis is a parse
+# error rather than a closing-paren-on-own-line diagnostic.
+# runtime-intern-test.lisp: the core reports an unqualified CL:INTERN call
+# (unqualified-intern) and reports CL:UNINTERN only through runtime-unintern.
+# unused-local-nicknames-test.lisp: the fixer preserves the trailing comment
+# after removing a nickname (old-fixer-damages-source).
+# Across files, --fix skips removing an unused nickname when another package
+# uses the same nickname for a different target. Follow-up: use the owning
+# package when checking whether a cross-file reference blocks removal.
+
+# Approved differences from the old engine outside the retired unit suite.
+# Comment directives: a mallet:disable without a mallet:enable applies to the
+# end of the file in form rules too, as it does in text rules. This hides more
+# than the old engine did; one region behavior for every rule kind is kept.
+
+# Comment directives inside a form: a standalone mallet:suppress covers only the
+# next element of the list that holds it, and a mallet:suppress after code covers
+# only its line. The old engine hid the rule from the comment to the end of the
+# top-level form, so more is reported than before.
+# A comment, declaim or declare directive that names no loaded rule is reported
+# by stale-suppression. The old engine ignored the name.
+# A declaim disable also hides text and token rules, as a comment disable does.
+# The old engine did not hide them.
+# Whether a rule is off follows the last disable or enable that names it or all,
+# so disable all then enable x reports x, disable x then enable all reports
+# everything, and one enable ends repeated disables. The old engine differed.
+# Every directive reads a rule name as a keyword, string, symbol, uninterned or
+# package-qualified symbol, alias or all, and the comment words in any case. The
+# old engine ignored some of these spellings in some directives.
+# stale-suppression reports a directive written where it is not applied or naming
+# no rule, and every disable that hides nothing, comment or declaim, of any kind
+# of rule. The old engine was silent, except for some comment disables.
+
+# Docstring rules: missing-docstring, missing-variable-docstring and
+# missing-struct-docstring are info however :exported-only is given. The old
+# engine reported them as warnings with :exported-only t. :exported-only is also
+# on by default, so the fixture comparison sets it to nil, the old default.
+
+# Bindings: a parameter or supplied-p variable that the init form of a later &aux
+# variable reads is used. The old engine reported it.
+
+# Configuration and file arguments.
+# A :mallet-config without :extends starts from :default; the old engine started
+# from no rules. (:extends :none) keeps that start.
+# Mistakes in a config file are errors (exit 3): an unknown severity or :disable
+# name, extra :disable arguments, a directive that is not a list or has no effect
+# where it stands. The old engine ignored them. :set-severity works in :for-paths.
+# Different preset flags conflict, and --none runs only the rules the command line
+# enables, with the settings the config gives them.
+# A rule enabled again keeps the options and severity of earlier levels, a
+# :for-paths applies over the whole :mallet-config, and enabling and disabling one
+# rule at one level is an error. The old engine reset the settings, ignored what
+# followed a :for-paths and let one side win silently.
+# A quoted glob argument is expanded. The old engine read it as a literal path,
+# linted nothing and succeeded; a glob that matches nothing is now an error.
+#
+# A file that ends before a form or block comment is complete, or has a reader
+# conditional with no form after it, is a parse-error. After syntax the reader
+# does not know, such a break or an unmatched closing parenthesis is not reported;
+# --verbose lists the code that was not read. --fix fixes a file whose only reader
+# problems are feature expressions, and leaves one with dropped code unchanged.
+#
+# Sibling rules have the same scope and exemptions, unlike the old engine:
+# no-eval, runtime-intern, runtime-unintern and no-ignore-errors skip defmacro
+# bodies and eval-when forms without :execute or eval. mixed-optional-and-key and
+# no-allow-other-keys check defgeneric lambda lists. wrong-otherwise checks ccase
+# and ctypecase. unused-variables checks flet and labels parameters. No rule but
+# the text and token rules and closing-paren-on-own-line, which checks the source
+# layout, reports under a feature expression that is never true.
+# bare-float-literal skips Coalton code. Naming rules report a nested definition
+# at its name.
+
+# Output, unlike the old engine: columns start at 1 (the .expected files and the
+# entries here count them that way), missing-final-newline is on the last line, not
+# the line before it (line 0 for a one-line file), the violations of a file are in
+# line, then column order, JSON strings are escaped as JSON requires, and --all
+# exits by the --fail-on threshold, warning by default.

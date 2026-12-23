@@ -1,0 +1,19 @@
+(defpackage #:first-package
+  (:local-nicknames (#:lib-one #:first-library)))
+;                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^ unused-local-nicknames warning
+(in-package #:first-package)
+(cl:list 1)
+(defpackage #:second-package
+  (:local-nicknames (#:lib #:second-library)))
+(in-package #:second-package)
+(lib:run)
+
+(defpackage #:third-package
+  (:local-nicknames (#:other-one #:third-library)))
+;                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unused-local-nicknames warning
+(defpackage #:fourth-package
+  (:local-nicknames (#:other #:fourth-library)))
+(in-package #:third-package)
+(cl:list 2)
+(in-package #:fourth-package)
+(other:run)

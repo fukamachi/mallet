@@ -1,0 +1,7 @@
+(:pattern "(:tag (:none :bad))" :packages-present t)
+  (:tag)
+;;^^^^^^ m
+  (:tag :other)
+;;^^^^^^^^^^^^^ m
+  (:tag :bad)
+  (:tag :other :bad)

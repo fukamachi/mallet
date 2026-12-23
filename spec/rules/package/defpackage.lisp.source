@@ -1,0 +1,13 @@
+(progn (defpackage #:nested (:use #:nested-use)))
+  (other:in-package #:before)
+; ^^^^^^^^^^^^^^^^^^^^^^^^^^^ one-package-per-file info
+  (other:defpackage #:example)
+; ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ missing-package-docstring info
+(in-package #:example)
+(defpackage #:documented
+  (:documentation "A package.")
+  (:use #:cl #:rove #:alexandria #:cl-ppcre))
+;                   ^ no-package-use warning
+(defpackage #:escaped-documentation
+  (#:|example:documentation| "A package."))
+(#:|:defpackage| #:no-docstring-check)

@@ -5,12 +5,12 @@ set -e
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-CLI="$PROJECT_DIR/bin/mallet"
+CLI="${MALLET_TEST_CORE:-$PROJECT_DIR/bin/mallet}"
 TEMP_DIR=$(mktemp -d)
 _cache="$PROJECT_DIR/.cache"
 export ASDF_OUTPUT_TRANSLATIONS="(:output-translations (t (\"$_cache/\" :implementation)) :ignore-inherited-configuration)"
 
-trap "rm -rf $TEMP_DIR" EXIT
+trap 'rm -rf "$TEMP_DIR"' EXIT
 
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -45,7 +45,7 @@ write_fixable_file() {
 
 # Strip a leading SBCL/Quicklisp diagnostic preamble from captured output.
 #
-# CI runs the CLI through roswell's `ros run` shim, which bootstraps roswell's
+# When invoked through bin/mallet in CI, the `ros run` shim bootstraps roswell's
 # global Quicklisp before mallet runs. That emits noise ahead of the program's
 # own output — compiler notes on a cold cache (`; note: ...`, `; compilation
 # unit finished`) and, on every run, a `WARNING:` block ("redefining

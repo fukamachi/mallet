@@ -1,0 +1,17 @@
+;; Only packages present in the spec image.
+(define-rule |calls|
+  (:function-reference cl:eval)
+  (:match (cl:eval ?reference))
+  (:message "Saw ?Reference?")
+  (:help "Check ?reference.")
+  (:severity :warning)
+  (:dialect :coalton :common-lisp)
+  (:files "spell*"))
+(define-rule ARGUMENT-HEAD
+  (:match (cl:list ?head . _)
+          (cl:values ?head . _))
+  (:inside (cl:progn . _))
+  (:not-inside (cl:locally . _))
+  (:at ?head)
+  (:message "Argument ?head")
+  (:severity :info))

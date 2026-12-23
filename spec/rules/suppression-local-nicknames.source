@@ -1,0 +1,12 @@
+(defpackage #:fixture
+  (:documentation "Package with local nicknames for another library.")
+  (:use #:cl)
+  (:local-nicknames (#:current #:library) (#:other #:library)))
+(in-package #:fixture)
+
+(current:declaim (mallet:suppress-next :no-eval))
+  (eval x)
+; ^^^^^^^^ no-eval warning
+(other:declaim (mallet:suppress-next :no-eval))
+  (eval x)
+; ^^^^^^^^ no-eval warning

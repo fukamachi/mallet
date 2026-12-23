@@ -1,0 +1,2 @@
+  (defsystem "example")
+;;^^^^^^^^^^^^^^^^^^^^^ default-package info: ASDF system

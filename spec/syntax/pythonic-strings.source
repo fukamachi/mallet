@@ -1,0 +1,6 @@
+(f """a "b" c""")
+(in-readtable :pythonic-string-syntax)
+(f """a "b)" \""" "" "(")
+(f """""")" """""")
+(in-readtable :standard)
+(f """d""")

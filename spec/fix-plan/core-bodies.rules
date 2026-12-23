@@ -1,0 +1,98 @@
+(define-rule probe-1
+  (:match (cl:progn 1))
+  (:message "probe")
+  (:severity :info)
+  (:fix (dolist (x xs) (a x) (b x))))
+(define-rule probe-2
+  (:match (cl:progn 2))
+  (:message "probe")
+  (:severity :info)
+  (:fix (dotimes (x 10) (a x) (b x))))
+(define-rule probe-3
+  (:match (cl:progn 3))
+  (:message "probe")
+  (:severity :info)
+  (:fix (do ((alpha 0 (1+ alpha)) (beta 0 (1+ beta))) ((done)) (a alpha) (b beta))))
+(define-rule probe-4
+  (:match (cl:progn 4))
+  (:message "probe")
+  (:severity :info)
+  (:fix (do* ((alpha 0 (1+ alpha)) (beta alpha (1+ beta))) ((done)) (a alpha) (b beta))))
+(define-rule probe-5
+  (:match (cl:progn 5))
+  (:message "probe")
+  (:severity :info)
+  (:fix (symbol-macrolet ((one (first xs)) (two (second xs))) (a one) (b two))))
+(define-rule probe-6
+  (:match (cl:progn 6))
+  (:message "probe")
+  (:severity :info)
+  (:fix (macrolet ((m (x y) (expand-first x) (expand-second y)) (n (x) x)) (m x y) (n x))))
+(define-rule probe-7
+  (:match (cl:progn 7))
+  (:message "probe")
+  (:severity :info)
+  (:fix (multiple-value-bind (x y) (pair) (a x) (b y))))
+(define-rule probe-8
+  (:match (cl:progn 8))
+  (:message "probe")
+  (:severity :info)
+  (:fix (destructuring-bind (x y) xs (a x) (b y))))
+(define-rule probe-9
+  (:match (cl:progn 9))
+  (:message "probe")
+  (:severity :info)
+  (:fix (with-slots (x) instance (a x) (b x))))
+(define-rule probe-10
+  (:match (cl:progn 10))
+  (:message "probe")
+  (:severity :info)
+  (:fix (with-accessors ((x get-x)) instance (a x) (b x))))
+(define-rule probe-11
+  (:match (cl:progn 11))
+  (:message "probe")
+  (:severity :info)
+  (:fix (with-open-file (s path) (a s) (b s))))
+(define-rule probe-12
+  (:match (cl:progn 12))
+  (:message "probe")
+  (:severity :info)
+  (:fix (defmacro m (x) (a x) (b x))))
+(define-rule probe-13
+  (:match (cl:progn 13))
+  (:message "probe")
+  (:severity :info)
+  (:fix (define-compiler-macro m (x) (a x) (b x))))
+(define-rule probe-14
+  (:match (cl:progn 14))
+  (:message "probe")
+  (:severity :info)
+  (:fix (handler-bind ((error #'handle-error) (warning #'warn-user)) (a x) (b x))))
+(define-rule probe-15
+  (:match (cl:progn 15))
+  (:message "probe")
+  (:severity :info)
+  (:fix (restart-case (a x) (retry () (retry-first x) (retry-second x)) (skip () nil))))
+(define-rule probe-16
+  (:match (cl:progn 16))
+  (:message "probe")
+  (:severity :info)
+  (:fix (defgeneric g (x) (:documentation "generic") (:method (x) x))))
+(define-rule probe-17
+  (:match (cl:progn 17))
+  (:message "probe")
+  (:severity :info)
+  (:fix (defstruct s (x 1) (y 2))))
+(define-rule probe-18
+  (:match (cl:progn 18))
+  (:message "probe")
+  (:severity :info)
+  (:fix (multiple-value-bind (x y) ;; values
+    (values 1 2)
+  (a x)
+  (b y))))
+(define-rule probe-19
+  (:match (cl:progn 19))
+  (:message "probe")
+  (:severity :info)
+  (:fix (dolist (x xs) (a x) (b x))))

@@ -1,0 +1,64 @@
+  (eval x)
+; ^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+  (cl:eval x)
+; ^^^^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+  (common-lisp:eval x)
+; ^^^^^^^^^^^^^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+  (funcall #'eval x)
+; ^^^^^^^^^^^^^^^^^^ no-eval warning: Avoid using cl:eval via funcall at runtime for safety
+  (funcall 'eval x)
+; ^^^^^^^^^^^^^^^^^ no-eval warning: Avoid using cl:eval via funcall at runtime for safety
+  (apply #'eval args)
+; ^^^^^^^^^^^^^^^^^^^ no-eval warning: Avoid using cl:eval via apply at runtime for safety
+  (apply 'eval args)
+; ^^^^^^^^^^^^^^^^^^ no-eval warning: Avoid using cl:eval via apply at runtime for safety
+  (mapcar #'eval forms)
+;         ^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+  (mapcar 'eval forms)
+;         ^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+  (eval)
+; ^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+  (eval x)
+; ^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+(foo:eval x)
+(sb-ext:eval x)
+(funcall eval x)
+(let ((eval 1)) eval)
+(list 'eval)
+'(eval x)
+(funcall "eval" x)
+(flet ((eval (y) y)) (eval 1))
+(labels ((eval (y) y)) (eval 1))
+(defpackage #:shadowed (:use #:cl) (:shadow #:eval))
+(in-package #:shadowed)
+(eval x)
+(defpackage #:fixture (:use))
+(in-package #:fixture)
+  (coalton-toplevel (lisp Object () (cl:eval x)) (cl:eval x))
+;                                   ^^^^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+(in-package #:cl-user)
+  (defun f (forms) (apply (function eval) forms))
+;                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no-eval warning: Avoid using cl:eval via apply at runtime for safety
+  (funcall (quote eval) x)
+; ^^^^^^^^^^^^^^^^^^^^^^^^ no-eval warning: Avoid using cl:eval via funcall at runtime for safety
+  (funcall (cl:function cl:eval) x)
+; ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no-eval warning: Avoid using cl:eval via funcall at runtime for safety
+  (mapcar (function eval) forms)
+;         ^^^^^^^^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+  (mapcar (quote eval) forms)
+;         ^^^^^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+  (setf x (function eval))
+;         ^^^^^^^^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+'(funcall (quote eval) x)
+'((function eval) (quote eval))
+(list (quote eval))
+(defun g (function eval) (list function eval))
+(let ((function eval)) function)
+(case x ((function eval) 1) ((quote eval) 2) (otherwise nil))
+(funcall (quote eval x) y)
+(funcall (function) y)
+(flet ((eval (y) y)) (funcall (function eval) 1))
+(in-package #:cl-user)
+(defun g (eval) (declare (function eval)) eval)
+(declaim (type (function eval) *x*))
+(funcall (quote . eval) x)

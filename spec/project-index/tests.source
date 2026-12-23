@@ -1,0 +1,3 @@
+(defpackage #:sample/tests (:use #:cl "framework:rove"))
+(uiop:define-package #:sample/import-tests (:import-from #:fiveam #:test))
+(defpackage #:sample/ordinary (:import-from #:somewhere #:rove))

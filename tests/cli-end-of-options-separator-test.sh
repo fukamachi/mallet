@@ -8,12 +8,13 @@ set -e
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-CLI="$PROJECT_DIR/bin/mallet"
+source "$SCRIPT_DIR/cli-test-command.sh"
+CLI=$(resolve_test_cli "${MALLET_TEST_CORE:-$PROJECT_DIR/bin/mallet}") || exit $?
 TEMP_DIR=$(mktemp -d)
 _cache="$PROJECT_DIR/.cache"
-export ASDF_OUTPUT_TRANSLATIONS="(:output-translations (t (\"$_cache/\" :implementation)) :ignore-inherited-configuration)"
+export ASDF_OUTPUT_TRANSLATIONS="${ASDF_OUTPUT_TRANSLATIONS:-(:output-translations (t (\"$_cache/\" :implementation)) :ignore-inherited-configuration)}"
 
-trap "rm -rf $TEMP_DIR" EXIT
+trap 'rm -rf "$TEMP_DIR"' EXIT
 
 RED='\033[0;31m'
 GREEN='\033[0;32m'

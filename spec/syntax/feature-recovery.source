@@ -1,0 +1,12 @@
+before
+(a #+x)
+(a #+)
+(a #-x)
+#+(foo x) a
+#+"s" a
+#+(cl:and x) a
+#+(and #+x y) a
+#+ccl #$foo
+#+nil (a . b . c)
+#+x #.(error "y")
+after

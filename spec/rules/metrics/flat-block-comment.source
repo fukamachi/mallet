@@ -1,0 +1,8 @@
+(defun flat-block ()
+  #|
+  first
+  second
+  third
+  fourth
+  |#
+  nil)

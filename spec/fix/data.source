@@ -1,0 +1,17 @@
+ (progn (f a))
+;^^^^^^^^^^^^^ unwrap info: Unwrap
+;^^^^^^^^^^^^^ edit: (f a)
+ (if a (progn b  c))
+;^^^^^^^^^^^^^^^^^^^ splice info: Splice
+;^^^^^^^^^^^^^^^^^^^ edit: (WHEN a b  c)
+ (if a (progn))
+;^^^^^^^^^^^^^^ splice info: Splice
+;^^^^^^^^^^^^^^ edit: (WHEN a)
+ (identity MIXED)
+;          ^^^^^ layout info: Layout
+;          ^^^^^ edit: (LIST MIXED "?x" ; ?missing\n              MIXED)
+ (car a)
+;^^^^^^^ literal info: Literal
+;^^^^^^^ edit: "x"
+ (cdr a)
+;^^^^^^^ plain info: Plain

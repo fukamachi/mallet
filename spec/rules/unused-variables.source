@@ -1,0 +1,518 @@
+(cl:let ((unused 1)) nil)
+;         ^^^^^^ unused-variables warning: Variable 'unused' is unused
+(cl:let ((used 1)) used)
+(foreign:let ((unused 1)) nil)
+(foreign:with-resource (unused 1) nil)
+(cl:let () nil)
+(cl:let* ((seed 1) (result seed)) result)
+(cl:let* ((same 1) (same 2)) same)
+;          ^^^^ unused-variables warning: Variable 'same' is unused
+(cl:let ((outer 1)) (cl:let ((outer 2)) outer))
+;         ^^^^^ unused-variables warning: Variable 'outer' is unused
+(cl:let ((ignored 1) (optional 2) (loose 3))
+;                                  ^^^^^ unused-variables warning: Variable 'loose' is unused
+  (cl:declare (cl:ignore ignored) (cl:ignorable optional))
+  nil)
+(cl:defun test-args (used unused &optional (default used supplied) &aux (aux 1))
+;                         ^^^^^^ unused-variables warning: Variable 'unused' is unused
+;                                           ^^^^^^^ unused-variables warning: Variable 'default' is unused
+  (cl:declare (cl:ignore supplied))
+  aux)
+(cl:lambda (unused used) used)
+;           ^^^^^^ unused-variables warning: Variable 'unused' is unused
+(cl:destructuring-bind ((unused used) . rest) '((1 2)) (list used rest))
+;                        ^^^^^^ unused-variables warning: Variable 'unused' is unused
+(cl:multiple-value-bind (unused used) (values 1 2) used)
+;                        ^^^^^^ unused-variables warning: Variable 'unused' is unused
+(cl:do ((unused 0 (1+ unused)) (used 1)) ((zerop used)))
+;        ^^^^^^ unused-variables warning: Variable 'unused' is unused
+(cl:do* ((unused 0) (base 1) (used base)) ((zerop used)))
+;         ^^^^^^ unused-variables warning: Variable 'unused' is unused
+(cl:dolist (unused nil) nil)
+;           ^^^^^^ unused-variables warning: Variable 'unused' is unused
+(cl:dotimes (index 1) nil)
+(cl:loop for unused in nil for used in nil collect used)
+(cl:with-open-file (unused "example") nil)
+;                   ^^^^^^ unused-variables warning: Variable 'unused' is unused
+(cl:with-open-stream (stream *standard-input*) (read stream))
+(cl:with-input-from-string (unused "") nil)
+;                           ^^^^^^ unused-variables warning: Variable 'unused' is unused
+(cl:with-output-to-string (stream) (write-char #\x stream))
+(cl:with-slots (unused (used slot)) object used)
+;               ^^^^^^ unused-variables warning: Variable 'unused' is unused
+(cl:with-accessors ((unused accessor)) object nil)
+;                    ^^^^^^ unused-variables warning: Variable 'unused' is unused
+(cl:symbol-macrolet ((macro-var value)) nil)
+(cl:handler-case (error "bad") (error (unused) nil))
+;                                      ^^^^^^ unused-variables warning: Variable 'unused' is unused
+(cl:restart-case nil (retry (unused) nil))
+;                            ^^^^^^ unused-variables warning: Variable 'unused' is unused
+(cl:let ((outer 1)) (foreign:let ((untouched 2)) outer))
+(coalton:coalton-toplevel
+  (coalton:lisp Integer () (cl:let ((unused 1)) 2)))
+;                                    ^^^^^^ unused-variables warning: Variable 'unused' is unused
+(cl:let ((incomplete 1)))
+(cl:multiple-value-bind (used unused) (values 1 2) used)
+(cl:defun until-end (end) (cl:loop for i below end collect i))
+(cl:defun interpolate (name) #?"Hello, ${name}!")
+(cl:defun interpolate-unused (name) #?"Hello, name!")
+;                             ^^^^ unused-variables warning: Variable 'name' is unused
+(cl:defun conditional (file)
+  #+sbcl (print file)
+  #-sbcl nil)
+(cl:let* ((first-copy 1) (first-copy 2)) nil)
+;          ^^^^^^^^^^ unused-variables warning: Variable 'first-copy' is unused
+;                         ^^^^^^^^^^ unused-variables warning: Variable 'first-copy' is unused
+(cl:let ((bound 4)) (cl:loop for bound from 1 to 2 collect bound))
+;         ^^^^^ unused-variables warning: Variable 'bound' is unused
+(cl:let ((bound 4)) (cl:loop for bound from 1 to bound collect bound))
+(cl:let ((bound 4)) (cl:loop for bound from 1 to 2 and other from 1 to bound collect other))
+(cl:let ((bound 4)) (cl:loop for bound from 1 to 2 for other from 1 to bound collect other))
+;         ^^^^^ unused-variables warning: Variable 'bound' is unused
+(cl:with-hash-table-iterator (next table) nil)
+;                             ^^^^ unused-variables warning: Variable 'next' is unused
+(cl:with-package-iterator (next packages :external) nil)
+;                          ^^^^ unused-variables warning: Variable 'next' is unused
+(cl:with-hash-table-iterator (next table) (next))
+(cl:prog ((unused 1)) nil)
+(cl:let ((list 1)) #'list)
+(cl:let ((value 1))
+  (cl:symbol-macrolet ((alias value)) alias))
+(cl:let ((outer-unused 1))
+;         ^^^^^^^^^^^^ unused-variables warning: Variable 'outer-unused' is unused
+  (foreign:with-open-file (inner-unused "never-opened") nil))
+(cl:defpackage #:binding-spec
+  (:use #:cl)
+  (:local-nicknames (#:known #:common-lisp) (#:other #:foreign)))
+(cl:in-package #:binding-spec)
+(known:let ((report-me 1)) nil)
+;            ^^^^^^^^^ unused-variables warning: Variable 'report-me' is unused
+(other:let ((do-not-report 1)) nil)
+(cl:let ((dynamic 1)) (cl:declare (cl:special dynamic)) nil)
+#+sbcl (cl:let ((guarded 1)) nil)
+;                ^^^^^^^ unused-variables warning: Variable 'guarded' is unused
+(#+sbcl let #-sbcl let* ((unused 1)) nil)
+(#-sbcl let* #+sbcl let ((second-unused 1)) nil)
+(unknown-syntax (#+sbcl let #-sbcl let* ((macro-local 1)) nil))
+(#+#. :sbcl let ((uncertain-operator 1)) nil)
+#-sbcl (cl:let ((inactive 1)) nil)
+(cl:let ((name 1)) (cl:let ((name 2)) #?"${name}"))
+;         ^^^^ unused-variables warning: Variable 'name' is unused
+
+(defun conditional-use (value) #-ccl (print value))
+(defun compound-conditional-use (value)
+  #-(or ccl (and ecl (not sbcl))) (print value))
+(destructuring-bind (&optional ((source &optional (fallback source)) '(1)))
+    nil
+  fallback)
+(let ((outer 1))
+  (destructuring-bind (&optional ((&optional (inner outer)) nil)) nil inner))
+(restart-case nil
+  (retry (&optional (unused 2) &key ((:key unused-key) 3)) nil))
+;                    ^^^^^^ unused-variables warning: Variable 'unused' is unused
+;                                          ^^^^^^^^^^ unused-variables warning: Variable 'unused-key' is unused
+(let ((x 1)) (defstruct foo (slot x)))
+(let ((x 1)) (defclass foo () ((slot :initform x))))
+(defun interpolate-literal (name) #?"${(print "name")}")
+;                           ^^^^ unused-variables warning: Variable 'name' is unused
+(defmacro with-binding ((operator ((variable initial-value)) options) &body body)
+  (declare (ignore operator options))
+  `(let ((,variable ,initial-value)) ,@body))
+(with-binding (cl:let ((used-by-body 42)) nil) used-by-body)
+(unknown-macro (cl:let ((body-unused 42)) nil))
+;                        ^^^^^^^^^^^ unused-variables warning: Variable 'body-unused' is unused
+(let ((outer 1))
+;      ^^^^^ unused-variables warning: Variable 'outer' is unused
+  (loop for outer = 2 and result = outer repeat 1 collect result))
+(defun negative-compound-scope (callback)
+  #-(or ecl clasp win32) (funcall callback))
+(defmacro nested-template (predicate)
+  `(macrolet ((run (value) `(funcall ,',predicate ,value)))
+     (run 1)))
+(defun handler-shadow (value)
+;                      ^^^^^ unused-variables warning: Variable 'value' is unused
+  (handler-case nil (error (value) value)))
+(defun restart-shadow (value)
+;                      ^^^^^ unused-variables warning: Variable 'value' is unused
+  (restart-case nil (retry (value) value)))
+(defun local-function-shadow (value)
+;                             ^^^^^ unused-variables warning: Variable 'value' is unused
+  (flet ((local (value) value)) (local 2)))
+(defun slot-shadow (value)
+;                   ^^^^^ unused-variables warning: Variable 'value' is unused
+  (with-slots (value) object value))
+(let ((outer 1))
+  (do ((outer outer)) (outer)))
+(let ((outer 1))
+  (loop with outer = 2 and result = outer repeat 1 collect result))
+(defun conditional-declaration (ignored)
+  #-ccl (declare (ignore ignored))
+  nil)
+#-(or) (let ((active-unused 1)) nil)
+;             ^^^^^^^^^^^^^ unused-variables warning: Variable 'active-unused' is unused
+(let ((default 1))
+  (defstruct (child (:include parent (slot default)))))
+(let ((default 1))
+  (defclass with-default () ()
+    (:default-initargs :slot default)))
+
+(defun platform-value (#+sbcl sbcl-value) :ready)
+;                             ^^^^^^^^^^ unused-variables warning: Variable 'sbcl-value' is unused
+(let (#+sbcl (sbcl-value 1)) :ready)
+;             ^^^^^^^^^^ unused-variables warning: Variable 'sbcl-value' is unused
+(defun guarded-alternative (#+sbcl active #-sbcl inactive) active)
+(defun guarded-required #-ccl (used unused) used)
+;                                   ^^^^^^ unused-variables warning: Variable 'unused' is unused
+(defun guarded-optional (&optional (#-sbcl absent #+sbcl option 1 #+sbcl supplied))
+  nil)
+(defun guarded-key (seed &key ((:option #+sbcl option) #-sbcl 0 #+sbcl seed))
+;                                              ^^^^^^ unused-variables warning: Variable 'option' is unused
+  nil)
+(defun guarded-aux (&aux #+sbcl (aux 1) #-sbcl (absent 2)) nil)
+;                                ^^^ unused-variables warning: Variable 'aux' is unused
+(let ((excluded 1) (active 2))
+;      ^^^^^^^^ unused-variables warning: Variable 'excluded' is unused
+  (let* (#-sbcl (absent excluded) #+sbcl (copy active)) copy))
+(do (#+sbcl (#+sbcl unused 0) (used 1 #+sbcl (1- used))) ((zerop used)))
+;                   ^^^^^^ unused-variables warning: Variable 'unused' is unused
+(do* ((#+sbcl unused #-sbcl 1 #+sbcl 0 #+sbcl (1+ unused))) ((random 2)))
+;             ^^^^^^ unused-variables warning: Variable 'unused' is unused
+(destructuring-bind (#+sbcl (used unused) #-sbcl absent) '((1 2)) used)
+;                                 ^^^^^^ unused-variables warning: Variable 'unused' is unused
+(destructuring-bind (&optional (#+sbcl (used unused) '(1 2))) nil used)
+;                                            ^^^^^^ unused-variables warning: Variable 'unused' is unused
+(defmacro guarded-macro (#+sbcl (used unused) &body body) `(list ,used ,@body))
+;                                     ^^^^^^ unused-variables warning: Variable 'unused' is unused
+(loop for #+sbcl (value #-sbcl absent) in '((1)) collect value)
+(let ((shadow 1)) (loop with #+sbcl shadow = 2 return shadow))
+;      ^^^^^^ unused-variables warning: Variable 'shadow' is unused
+(let ((shadow 1)) (loop for value in '(1) sum value into #+sbcl shadow finally (return shadow)))
+;      ^^^^^^ unused-variables warning: Variable 'shadow' is unused
+(loop for key being the hash-keys in table using #+sbcl (hash-value #+sbcl value)
+      collect (list key value))
+(with-open-file #+sbcl (#+sbcl stream "example") nil)
+;                              ^^^^^^ unused-variables warning: Variable 'stream' is unused
+(with-input-from-string (#+sbcl stream #-sbcl "inactive" "") (read stream))
+(dolist #+sbcl (#+sbcl item #-sbcl :inactive nil) nil)
+;                      ^^^^ unused-variables warning: Variable 'item' is unused
+(dolist (#+sbcl item '(1)) (print item))
+(with-hash-table-iterator (#+sbcl next table) nil)
+;                                 ^^^^ unused-variables warning: Variable 'next' is unused
+(with-package-iterator (#+sbcl next packages :external) (next))
+(multiple-value-bind (#+sbcl first #-sbcl absent second) (values 1 2) second)
+;                            ^^^^^ unused-variables warning: Variable 'first' is unused
+(multiple-value-bind #+sbcl (first #-sbcl absent #+sbcl second) (values 1 2) first)
+(with-slots (#+sbcl unused (#+sbcl used slot)) object used)
+;                   ^^^^^^ unused-variables warning: Variable 'unused' is unused
+(with-accessors (#+sbcl (unused accessor) (#-sbcl absent #+sbcl used other))
+;                        ^^^^^^ unused-variables warning: Variable 'unused' is unused
+    object used)
+(let ((outer 1) (target 2))
+;      ^^^^^ unused-variables warning: Variable 'outer' is unused
+  (symbol-macrolet (#+sbcl (alias target) #-sbcl (absent outer)) alias))
+(defun guarded-local (value)
+;                     ^^^^^ unused-variables warning: Variable 'value' is unused
+  (flet (#+sbcl (local #+sbcl (#+sbcl value) value)
+         #-sbcl (absent () value))
+    (local 1)))
+(let ((unused 1) (ignored 2) (ignorable 3))
+;      ^^^^^^ unused-variables warning: Variable 'unused' is unused
+  (declare #+sbcl (ignore #+sbcl ignored #-sbcl unused)
+           (ignorable #+sbcl ignorable))
+  nil)
+(handler-case nil #+sbcl (error #+sbcl (#+sbcl condition) nil))
+;                                              ^^^^^^^^^ unused-variables warning: Variable 'condition' is unused
+(restart-case nil (retry (#+sbcl value) nil))
+;                                ^^^^^ unused-variables warning: Variable 'value' is unused
+
+(macrolet ((with-binding ((operator ((variable initial-value)) options) &body body)
+             (declare (ignore operator options))
+             `(let ((,variable ,initial-value)) ,@body)))
+  (with-binding (cl:let ((used-by-body 42)) nil) used-by-body))
+(macrolet ((local-binding ((marker &rest spec)) (declare (ignore marker spec)) nil))
+  (local-binding (cl:let ((data 42)) nil))
+  (flet ((local-binding (code) code))
+    (local-binding (cl:let ((flet-unused 42)) nil)))
+;                            ^^^^^^^^^^^ unused-variables warning: Variable 'flet-unused' is unused
+  (labels ((local-binding (code) code))
+    (local-binding (cl:let ((labels-unused 42)) nil)))
+;                            ^^^^^^^^^^^^^ unused-variables warning: Variable 'labels-unused' is unused
+  (macrolet ((local-binding (code) code))
+    (local-binding (cl:let ((macrolet-unused 42)) nil))))
+;                            ^^^^^^^^^^^^^^^ unused-variables warning: Variable 'macrolet-unused' is unused
+(local-binding (cl:let ((outside-unused 42)) nil))
+;                        ^^^^^^^^^^^^^^ unused-variables warning: Variable 'outside-unused' is unused
+(macrolet ((with-binding (code) code))
+  (with-binding (cl:let ((local-unused 42)) nil)))
+;                         ^^^^^^^^^^^^ unused-variables warning: Variable 'local-unused' is unused
+(defmacro optional-binding (&optional ((marker &rest spec)) plain)
+  (declare (ignore marker spec))
+  plain)
+(optional-binding (cl:let ((data 42)) nil) (cl:let ((optional-unused 42)) nil))
+;                                                    ^^^^^^^^^^^^^^^ unused-variables warning: Variable 'optional-unused' is unused
+(defmacro key-binding (&key ((:pattern (marker &rest spec))) plain)
+  (declare (ignore marker spec))
+  plain)
+(key-binding :plain (cl:let ((key-unused 42)) nil) :pattern (cl:let ((data 42)) nil))
+;                             ^^^^^^^^^^ unused-variables warning: Variable 'key-unused' is unused
+(defmacro rest-binding (&rest ((marker &rest spec) plain))
+  (declare (ignore marker spec))
+  plain)
+(rest-binding (cl:let ((data 42)) nil) (cl:let ((rest-unused 42)) nil))
+;                                                ^^^^^^^^^^^ unused-variables warning: Variable 'rest-unused' is unused
+(macrolet ((body-binding (&body ((marker &rest spec) plain))
+             (declare (ignore marker spec))
+             plain))
+  (body-binding (cl:let ((data 42)) nil) (cl:let ((body-unused 42)) nil)))
+;                                                  ^^^^^^^^^^^ unused-variables warning: Variable 'body-unused' is unused
+(macrolet (#+sbcl (conditional-binding (#-sbcl absent #+sbcl (marker &rest spec) plain)
+                    (declare (ignore marker spec))
+                    plain))
+  (conditional-binding #-sbcl :absent (cl:let ((data 42)) nil)
+                       (cl:let ((guarded-call-unused 42)) nil)))
+;                                ^^^^^^^^^^^^^^^^^^^ unused-variables warning: Variable 'guarded-call-unused' is unused
+(defmacro mixed-rest-key (&rest (key value &rest other) &key ((:shape (marker &rest spec))))
+  (declare (ignore key value other marker spec))
+  nil)
+(mixed-rest-key keyword:shape (cl:let ((data 42)) nil))
+(macrolet ((local-binding ((marker &rest spec)) (declare (ignore marker spec)) nil))
+  (foreign:local-binding (cl:let ((foreign-call-unused 42)) nil)))
+;                                  ^^^^^^^^^^^^^^^^^^^ unused-variables warning: Variable 'foreign-call-unused' is unused
+
+(let ((o 1)) (defun f (&optional (a o))))
+(let ((o 1)) (lambda (&optional (a o))))
+(let ((o 1)) (defmacro f (&optional (a o))))
+(let ((o 1)) (destructuring-bind (&optional (a o)) nil))
+(defmacro f (&optional (a e) &environment e) a)
+(let ((o 1)) (defmethod f ((a (eql o))) a))
+(let ((o 1) (k 2) (u 3)) (defstruct (s (:constructor make-s (&optional (a o) &key (b k) &aux (c u)))) a b c))
+(let ((o 1)) (defstruct (s (:print-object (lambda (s out) (print (list s o) out)))) a))
+(let ((o 1)) (defstruct (s (:print-function (lambda (s out level) (print (list s o level) out)))) a))
+(define-condition c () () (:report (lambda (c s) (let ((unused 1)) (print c s)))))
+;                                                       ^^^^^^ unused-variables warning: Variable 'unused' is unused
+(let ((o 1)) (define-condition c () () (:report (lambda (unused-param s) (print o s)))))
+;                                                        ^^^^^^^^^^^^ unused-variables warning: Variable 'unused-param' is unused
+(let ((o 1)) (deftype f () o))
+(let ((o 1)) (define-setf-expander f () o))
+(let ((o 1)) (defsetf f () (new) (list new o)))
+(let ((o 1)) (define-modify-macro f (&optional (a o)) +))
+(let ((o 1)) (mymacro o . rest))
+(let ((o 1)) (mymacro (o . 1)))
+(defmacro dotted-call (input . tail) (list input tail))
+(let ((o 1)) (dotted-call o . rest))
+(let ((o 1)) (mymacro (let o)))
+(defmacro dotted-template (&rest args) (declare (ignore args)) '(identity dotted-value))
+(defun dotted-template-caller (dotted-value) (dotted-template nil . rest))
+(defun f (x) #.`(car x))
+(defun f (x) #.'x)
+(defun f (x) #(#.'x))
+(defun f (x) (case nil (#.'x nil) (otherwise nil)))
+(defun f (path) #+#.(p::q) (a path) nil)
+(defun f (path) #-#.(p::q) (a path) nil)
+(defun f (path) #+(unrecognized sbcl) (a path) nil)
+(defmacro searcher () `(find chr "abc")) (defun f (chr) (declare #.*s*) (searcher))
+(defun f (chr) (declare #.*s*) (macrolet ((searcher () `(find chr "abc"))) (searcher)))
+(defun f (chr) (macrolet ((searcher () `(find chr "abc"))) nil))
+(defun f (chr) (macrolet ((literal () `(quote chr))) (literal)))
+(defun f (find) (macrolet ((literal () `(find #\a "abc"))) (literal)))
+(let ((|x| 1) (|X| 2)) |x|)
+;              ^^^ unused-variables warning: Variable 'X' is unused
+(let ((|| 1)) nil)
+;      ^^ unused-variables warning: Variable '' is unused
+(defmacro unused-rest (a . dotted-rest) a)
+;                          ^^^^^^^^^^^ unused-variables warning: Variable 'dotted-rest' is unused
+(defmacro patterns (&key ((:k (used key-unused)))) used)
+;                                   ^^^^^^^^^^ unused-variables warning: Variable 'key-unused' is unused
+(defmacro patterns (&rest (used rest-unused)) used)
+;                               ^^^^^^^^^^^ unused-variables warning: Variable 'rest-unused' is unused
+(defmacro patterns (&body (used body-unused)) used)
+;                               ^^^^^^^^^^^ unused-variables warning: Variable 'body-unused' is unused
+(defmacro patterns (&optional ((used optional-unused) nil unused-supplied)) used)
+;                                    ^^^^^^^^^^^^^^^ unused-variables warning: Variable 'optional-unused' is unused
+;                                                         ^^^^^^^^^^^^^^^ unused-variables warning: Variable 'unused-supplied' is unused
+(destructuring-bind (&aux (aux-unused 1)) nil nil)
+;                          ^^^^^^^^^^ unused-variables warning: Variable 'aux-unused' is unused
+(let ((outer 1)) (handler-case nil (:no-error (&optional (arg outer)) arg)))
+(let ((outer 1)) (restart-case nil (retry (&optional (arg outer)) arg)))
+(defclass c () ((slot :initform (let ((class-unused 1)) nil))))
+;                                      ^^^^^^^^^^^^ unused-variables warning: Variable 'class-unused' is unused
+(defstruct s (slot (let ((struct-unused 1)) nil)))
+;                         ^^^^^^^^^^^^^ unused-variables warning: Variable 'struct-unused' is unused
+(cond ((let ((test-unused 1)) t)))
+;             ^^^^^^^^^^^ unused-variables warning: Variable 'test-unused' is unused
+(handler-bind ((error (lambda (handler-unused) nil))) nil)
+;                              ^^^^^^^^^^^^^^ unused-variables warning: Variable 'handler-unused' is unused
+(restart-bind ((retry (lambda (restart-unused) nil))) nil)
+;                              ^^^^^^^^^^^^^^ unused-variables warning: Variable 'restart-unused' is unused
+((lambda (direct-unused) nil) 1)
+;         ^^^^^^^^^^^^^ unused-variables warning: Variable 'direct-unused' is unused
+(handler-bind ((error #'(lambda (quoted-unused) nil))) nil)
+;                                ^^^^^^^^^^^^^ unused-variables warning: Variable 'quoted-unused' is unused
+(let ((outer-boa 1)) (defstruct (s (:constructor make-s (&optional (outer-boa 2) (arg outer-boa)))) arg))
+;      ^^^^^^^^^ unused-variables warning: Variable 'outer-boa' is unused
+(let ((outer-labels 1)) (labels ((f (outer-labels) outer-labels)) (f 1)))
+;      ^^^^^^^^^^^^ unused-variables warning: Variable 'outer-labels' is unused
+(let ((outer-macrolet 1)) (macrolet ((f (outer-macrolet) outer-macrolet)) (f 1)))
+(let ((outer-method 1)) (defmethod f (outer-method) outer-method))
+;      ^^^^^^^^^^^^ unused-variables warning: Variable 'outer-method' is unused
+(let ((source 1)) (destructuring-bind (&optional ((source &optional (value source)) nil)) nil (list source value)))
+;      ^^^^^^ unused-variables warning: Variable 'source' is unused
+(let ((value 1)) (with-open-file (value "example") (read value)))
+;      ^^^^^ unused-variables warning: Variable 'value' is unused
+(labels ((f () (let ((labels-local 1)) nil))) (f))
+;                     ^^^^^^^^^^^^ unused-variables warning: Variable 'labels-local' is unused
+(macrolet ((f () (let ((macrolet-local 1)) nil))) (f))
+;                       ^^^^^^^^^^^^^^ unused-variables warning: Variable 'macrolet-local' is unused
+(symbol-macrolet ((f (let ((symbol-macrolet-local 1)) nil))) f)
+;                           ^^^^^^^^^^^^^^^^^^^^^ unused-variables warning: Variable 'symbol-macrolet-local' is unused
+(handler-bind ((error (let ((handler-local 1)) nil))) nil)
+;                            ^^^^^^^^^^^^^ unused-variables warning: Variable 'handler-local' is unused
+(let ((type-name 1)) (defstruct s (slot nil :type type-name)))
+;      ^^^^^^^^^ unused-variables warning: Variable 'type-name' is unused
+(let ((declared-type 1)) (locally (declare (type declared-type other)) other))
+;      ^^^^^^^^^^^^^ unused-variables warning: Variable 'declared-type' is unused
+(let ((loop-type 1)) (loop for item of-type loop-type in nil collect item))
+;      ^^^^^^^^^ unused-variables warning: Variable 'loop-type' is unused
+(let ((meta 1)) (defclass c () () (:metaclass meta)))
+;      ^^^^ unused-variables warning: Variable 'meta' is unused
+(let ((ctor 1)) (defstruct (s (:constructor ctor)) slot))
+;      ^^^^ unused-variables warning: Variable 'ctor' is unused
+(let ((f 1)) (macrolet ((f () 1)) (f)))
+;      ^ unused-variables warning: Variable 'f' is unused
+(defmacro template () ``(let ,(let ((future-binding 1)) nil) nil))
+(defmacro keyed ((seed &key (result seed))) result)
+(defmacro starts-with-lambda (lambda (value) tail) (list lambda value tail))
+((#-sbcl lambda #+sbcl lambda (conditional-lambda-unused) nil) 1)
+(let ((flet-shadow 1)) (#+sbcl flet ((local (flet-shadow) flet-shadow)) (local 2)))
+; Limitation: a called same-file macro template mentions an unused parameter as quoted data.
+(defmacro named-template () '(quote same-file-name))
+(defun called (same-file-name) (named-template))
+(defun guarded-call (same-file-name) (#-sbcl list #+sbcl named-template))
+; Limitation: the uncalled macrolet definition mentions unused-value only as quoted data.
+(defun uncalled-template (unused-value) (macrolet ((marker () '(unused-value))) nil))
+; Limitation: an enclosing uncalled macrolet definition mentions keys in its template.
+(defun g (data) (macrolet ((mix (x) `(aref keys ,x))) (let ((keys data)) data)))
+(defun h (data)
+  (macrolet ((mix (x) `(aref keys ,x)))
+    (macrolet ((m2 () `(mix 0))) (let ((keys data)) (m2)))))
+(defun f (k)
+  (let ((offs 4))
+    (macrolet ((ref (i) `(aref k (+ offs ,i))))
+      (do ((i 0 (1+ i))) ((> i 3)) (ref i)))))
+(defun g (data) (macrolet ((mix (x) `(aref keys ,x))) (let ((keys data)) (mix 0))))
+(macrolet ((marker (lambda-name) (declare (ignore lambda-name)) '(loop-name do-name deep-name)))
+  (defun enclosing-lambda (lambda-name) nil)
+  (loop for loop-name in nil do (identity nil))
+  (do ((do-name nil)) (t))
+  (block outer
+    (when (identity t)
+      (locally (let ((deep-name nil)) nil)))))
+(defun sibling-templates ()
+  (macrolet ((before () 'sibling-name)) nil)
+  (let ((sibling-name nil)) nil)
+;        ^^^^^^^^^^^^ unused-variables warning: Variable 'sibling-name' is unused
+  (macrolet ((after () 'sibling-name)) nil))
+(defun f (n)
+  (macrolet ((r (x) `(a (+ ,x off))))
+    (do ((i 0 (1+ i)) (off 4 (+ 4 off))) ((>= i n))
+      (declare (type x off))
+      (r 0))))
+(defun template-caller (caller-value)
+  (macrolet ((read-caller () `(identity caller-value))) (read-caller)))
+(with-hash-table-iterator (next table) (macrolet ((advance () `(next))) (advance)))
+(with-package-iterator (next package :internal) (macrolet ((advance () `(next))) nil))
+(defun docstring-only (doc-name) (macrolet ((m () "doc-name")) nil))
+;                      ^^^^^^^^ unused-variables warning: Variable 'doc-name' is unused
+(defun j (data) (let ((keys data)) (macrolet ((mix () :keys)) data)))
+;                      ^^^^ unused-variables warning: Variable 'keys' is unused
+(let ((bound 4))
+;      ^^^^^ unused-variables warning: Variable 'bound' is unused
+  (loop for i = 1 then bound for bound = 2 repeat 3 collect (list i bound)))
+(defpackage #:binding-uiop-spec (:use #:uiop/common-lisp))
+(in-package #:binding-uiop-spec)
+(defun f (p) (let ((z p)) 1))
+;                   ^ unused-variables warning: Variable 'z' is unused
+(uiop/common-lisp:let ((qualified-unused 1)) nil)
+;                       ^^^^^^^^^^^^^^^^ unused-variables warning: Variable 'qualified-unused' is unused
+(defun conditional-designator (x)
+  (funcall (#+sbcl function #+ccl identity #-(or sbcl ccl) function (lambda () x))))
+(defun conditional-let () (let ((o 1)) (#-ccl let #+ccl let* ((x o)) x)))
+(defun empty-let () (let ((a 1))))
+(defun single-conditional-head (x) (#+sbcl identity x))
+(defun single-conditional-binding () (#+sbcl let ((a 1)) nil))
+(cl:let ((|camel Case| 1)) nil)
+;         ^^^^^^^^^^^^ unused-variables warning: Variable 'camel Case' is unused
+(let ((value 1)) (loop for key being each hash-key of table using (hash-value value) collect value))
+;      ^^^^^ unused-variables warning: Variable 'value' is unused
+(cl:let ((used 1)) (coalton:coalton (coalton:lisp Integer () used)))
+(cl:let ((unused 1)) (coalton:coalton (coalton:lisp Integer () 2)))
+;         ^^^^^^ unused-variables warning: Variable 'unused' is unused
+(cl:let ((unused 1)) (coalton:coalton (coalton:lisp Integer (unused) unused)))
+;         ^^^^^^ unused-variables warning: Variable 'unused' is unused
+(cl:let ((used 1)) (coalton:coalton #+sbcl (coalton:lisp Integer () used)))
+(cl:let ((used 1)) (coalton:coalton (coalton:lisp #+sbcl Integer () used)))
+(cl:let ((used 1)) (coalton:coalton (#+sbcl coalton:lisp Integer () used)))
+(cl:let ((unused 1)) (coalton:coalton (coalton:lisp Integer (#+sbcl unused) unused)))
+;         ^^^^^^ unused-variables warning: Variable 'unused' is unused
+(cl:let ((unused 1)) (coalton:coalton #-sbcl (coalton:lisp Integer () unused)))
+;         ^^^^^^ unused-variables warning: Variable 'unused' is unused
+(defpackage #:coalton-interop-variables (:use #:cl) (:local-nicknames (#:c #:coalton)))
+(in-package #:coalton-interop-variables)
+(let ((used 1)) (c:coalton (c:lisp Integer () used)))
+(let ((unused 1)) (c:coalton (c:lisp Integer (unused) unused)))
+;      ^^^^^^ unused-variables warning: Variable 'unused' is unused
+(cl:defun aux-reads (x &optional (y 1 y-p) &key (z 2 z-p) &aux (a (list x y y-p)) (b (list z z-p)))
+  (list a b))
+(cl:lambda (x &aux (y x)) y)
+(cl:flet ((f (x &aux (y x)) y)) (f 1))
+(cl:labels ((f (x &aux (y x)) y)) (f 1))
+(cl:defun aux-shadows (x &aux (x 1)) x)
+;                      ^ unused-variables warning: Variable 'x' is unused
+(cl:defun aux-reads-first (x &aux (x x)) x)
+(cl:defun aux-unread (x unread &aux (y x))
+;                       ^^^^^^ unused-variables warning: Variable 'unread' is unused
+  y)
+(defun f (z) (declare #.*s*) (car nil))
+(cl:let ((o 1)) #.(foo) (print 2))
+(cl:let ((o 1)) (print #.+k+))
+(cl:let ((o 1)) '#.(foo))
+(cl:let ((o 1)) #(#.(foo)))
+(cl:let ((o 1)) (case nil (#.+k+ nil)))
+(cl:let ((o 1)) `(a #.(foo)))
+(cl:let ((o 1)) #.`(car ,(foo)))
+(cl:let ((o 1)) #?"${#.(foo)}")
+(cl:let ((o 1)) (flet ((g () #.(foo))) (g)))
+(cl:defun f (z &optional (y #.*d*)) nil)
+;                         ^ unused-variables warning: Variable 'y' is unused
+(cl:let ((p 1) (o 1)) #.(quote o) o)
+;         ^ unused-variables warning: Variable 'p' is unused
+(cl:let ((p 1) (o 1)) #.'o)
+;         ^ unused-variables warning: Variable 'p' is unused
+(cl:let ((p 1) (o 1)) #.1)
+;         ^ unused-variables warning: Variable 'p' is unused
+;               ^ unused-variables warning: Variable 'o' is unused
+(cl:let ((p 1) (o 1)) #."s")
+;         ^ unused-variables warning: Variable 'p' is unused
+;               ^ unused-variables warning: Variable 'o' is unused
+(cl:let ((p 1) (o 1)) #.:k)
+;         ^ unused-variables warning: Variable 'p' is unused
+;               ^ unused-variables warning: Variable 'o' is unused
+(cl:let ((p 1) (o 1)) #.nil)
+;         ^ unused-variables warning: Variable 'p' is unused
+;               ^ unused-variables warning: Variable 'o' is unused
+(cl:let ((p 1) (o 1)) #.t)
+;         ^ unused-variables warning: Variable 'p' is unused
+;               ^ unused-variables warning: Variable 'o' is unused
+(cl:let ((p 1) (o 1)) #.#'car)
+;         ^ unused-variables warning: Variable 'p' is unused
+;               ^ unused-variables warning: Variable 'o' is unused
+(cl:let ((p 1) (o 1)) #.`(car o))
+;         ^ unused-variables warning: Variable 'p' is unused
+(cl:let ((p 1) (o 1)) #+#.(foo) (a) nil)
+;         ^ unused-variables warning: Variable 'p' is unused
+;               ^ unused-variables warning: Variable 'o' is unused
+(cl:let () #.(foo) (cl:let ((after 1)) nil))
+;                            ^^^^^ unused-variables warning: Variable 'after' is unused
+(cl:let ((o 1)) (loop for x #.(foo) collect 1))
+(cl:let* ((o 1) #.(foo)) nil)
+(cl:defun f (z #.*more*) (car nil))

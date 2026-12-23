@@ -1,0 +1,3 @@
+(define-rule probe (:match (cl:progn ?x)) (:message "probe") (:severity :info)
+  (:fix '(a
+           ?x)))

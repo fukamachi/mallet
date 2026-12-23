@@ -1,0 +1,8 @@
+;; unchecked:
+#-sbcl (defpackage :p (:use :cl))
+(in-package :p)
+(defun f (x)
+  (eval x)
+; ^^^^^^^^ no-eval warning
+  (if x 1))
+; ^^^^^^^^ missing-else warning

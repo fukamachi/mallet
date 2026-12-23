@@ -1,0 +1,6 @@
+;; unchecked: 4
+(defpackage :p (:use :bar #+foo :cl))
+(in-package :p)
+(defun f (x)
+  (eval x)
+  (if x 1))

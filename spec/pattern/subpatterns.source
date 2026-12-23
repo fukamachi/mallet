@@ -1,0 +1,7 @@
+(:pattern "(:or (:tag) (:tag _) (cl:case _ ((:tag) _)) (cl:let ((:tag _)) _))" :packages-present t)
+  (cl:case key ((:tag) 1))
+;;^^^^^^^^^^^^^^^^^^^^^^^^ m
+  (cl:let ((:tag 1)) var)
+;;^^^^^^^^^^^^^^^^^^^^^^^ m
+  (cl:case key ((:other) 1))
+  (cl:let ((:other 1)) var)

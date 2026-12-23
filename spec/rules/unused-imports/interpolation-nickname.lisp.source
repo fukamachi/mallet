@@ -1,0 +1,4 @@
+(defpackage #:nickname-interpolation
+  (:local-nicknames (#:nick #:library)))
+(in-package #:nickname-interpolation)
+#?"${nick:f}"

@@ -1,0 +1,13 @@
+(defpackage #:example
+  (:local-nicknames (#:nickname #:other) (#:|nick:part| #:other)
+                    (#:|bad:nick| #:other) (#:unused-nick #:other))
+;                                          ^^^^^^^^^^^^^^^^^^^^^^^ unused-local-nicknames warning
+  (:import-from #:other #:used #:other #:nested #:|escaped:part|
+                #:|bad:part| "a:b" #:unused))
+;                                  ^^^^^^^^ unused-imported-symbols warning
+(in-package #:example)
+(list #h(#|used|# #|other|# #|nickname:item|# nil))
+(list #h(#|#|nested|#|# |escaped:part| |nick:part|:key "a:b"))
+(progn #h(1 . 2 3)
+  ; |bad:nick|:key
+  "|bad:part|")

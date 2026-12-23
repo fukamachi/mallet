@@ -1,0 +1,6 @@
+;; dialect common-lisp
+  (coalton-toplevel (term) (lisp T () (cl:let ((x 1)) x)))
+;;                  ^^^^^^ coalton uncertain form
+;;                                    ^^^^^^^^^^^^^^^^^^ common-lisp certain form
+  (coalton (term))
+;;         ^^^^^^ coalton uncertain form

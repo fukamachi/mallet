@@ -1,0 +1,5 @@
+(defpackage #:docstring-public
+  (:use #:cl)
+  (:export #:public #:*public*))
+(defpackage #:docstring-private
+  (:use #:cl))

@@ -7,11 +7,16 @@ Rules are organized by category. Each rule shows its severity and default preset
 **Presets**: Rules belong to one or more built-in presets.
 - `:default` — low-noise rules suitable for existing codebases
 - `:strict` — extends `:default` with opinionated best-practice rules; good for new projects and AI-assisted coding
-- `:all` — every rule, including metrics and style preferences
+- `:all` — every rule that needs no configuration (all but `:package-entry`), including metrics and style preferences
 
 The **Default** column below reflects `:default` preset membership. Rules marked as "strict" are off in `:default` but enabled in `:strict`.
 
-**Suppressing violations**: Any rule can be suppressed using `#+mallet (declaim (mallet:suppress-next :rule-name))`. See the README for details.
+**Disabled code**: Code under a reader conditional that no set of features includes, such as `#+nil`, `#+(or)` or `#-(and)`, is reported only by the rules that check the source text itself (the [Format](#format) rules, `:double-colon-access` and `:bare-float-literal`).
+
+**Suppressing violations**: Any rule can be suppressed using `#+mallet (declaim (mallet:suppress-next :rule-name))`. See [Suppressing Violations](docs/suppression.md) for details.
+
+Built-in rule definitions and preset membership live in `core/rules/`. Rule
+specifications in `spec/rules/` exercise the reader and engine that the CLI uses.
 
 ## Rule List
 
@@ -19,7 +24,7 @@ The **Default** column below reflects `:default` preset membership. Rules marked
 
 | Rule | Description | Severity | Default | Options |
 |------|-------------|----------|---------|---------|
-| [`:wrong-otherwise`](#wrong-otherwise) | `ecase`/`etypecase` with `otherwise`/`t` clause | error | on | |
+| [`:wrong-otherwise`](#wrong-otherwise) | `ecase`/`etypecase`/`ccase`/`ctypecase` with `otherwise`/`t` clause | error | on | |
 | [`:mixed-optional-and-key`](#mixed-optional-and-key) | Mixing `&optional` and `&key` parameters | error | on | |
 | [`:asdf-if-feature-keyword`](#asdf-if-feature-keyword) | Feature expressions must use keywords in defsystem | warning | on | |
 | [`:asdf-secondary-system-name`](#asdf-secondary-system-name) | Secondary systems must use `primary/suffix` name | warning | on | |
@@ -47,6 +52,7 @@ The **Default** column below reflects `:default` preset membership. Rules marked
 | [`:asdf-reader-conditional`](#asdf-reader-conditional) | `#+`/`#-` reader conditionals in defsystem | info | strict | |
 | [`:bare-float-literal`](#bare-float-literal) | Float literals should have explicit type markers | info | strict | |
 | [`:coalton-missing-declare`](#coalton-missing-declare) | Coalton function `define` missing `declare` type signature | warning | off | |
+| [`:package-entry`](#package-entry) | Outside code naming a package below a private group | error | off | `:packages` (nil) |
 
 ### [Cleanliness](#cleanliness) — Dead code and unused definitions
 
@@ -72,10 +78,10 @@ The **Default** column below reflects `:default` preset membership. Rules marked
 | [`:special-variable-naming`](#special-variable-naming) | Special variables should be named `*foo*` | info | off | |
 | [`:constant-naming`](#constant-naming) | Constants should be named `+foo+` | info | off | |
 | [`:asdf-redundant-package-prefix`](#asdf-redundant-package-prefix) | Redundant package prefixes in `.asd` files | info | strict | |
-| [`:missing-docstring`](#missing-docstring) | Top-level definitions missing docstrings | info | off | |
+| [`:missing-docstring`](#missing-docstring) | Top-level definitions missing docstrings | info | off | `:exported-only` (t) |
 | [`:missing-package-docstring`](#missing-package-docstring) | Package definitions missing docstrings | info | off | |
-| [`:missing-variable-docstring`](#missing-variable-docstring) | Variable definitions missing docstrings | info | off | |
-| [`:missing-struct-docstring`](#missing-struct-docstring) | Struct definitions missing docstrings | info | off | |
+| [`:missing-variable-docstring`](#missing-variable-docstring) | Variable definitions missing docstrings | info | off | `:exported-only` (t) |
+| [`:missing-struct-docstring`](#missing-struct-docstring) | Struct definitions missing docstrings | info | off | `:exported-only` (t) |
 | [`:redundant-progn`](#redundant-progn) | `progn` with a single body form is redundant | warning | strict | |
 
 ### [Format](#format) — Whitespace and file formatting
@@ -94,7 +100,7 @@ The **Default** column below reflects `:default` preset membership. Rules marked
 | Rule | Description | Severity | Default | Options |
 |------|-------------|----------|---------|---------|
 | [`:function-length`](#function-length) | Function exceeds maximum line count | info | off | `:max` (50) |
-| [`:cyclomatic-complexity`](#cyclomatic-complexity) | Function has high cyclomatic complexity | info | off | `:max` (20), `:variant` (standard) |
+| [`:cyclomatic-complexity`](#cyclomatic-complexity) | Function has high cyclomatic complexity | info | off | `:max` (15), `:variant` (modified) |
 | [`:comment-ratio`](#comment-ratio) | Function has too many comments | info | off | `:max` (0.5), `:min-lines` (5), `:include-docstrings` (nil) |
 
 ## Correctness
@@ -103,7 +109,7 @@ Rules that catch objectively wrong code — constructs that defeat language sema
 
 ### `:wrong-otherwise`
 
-`ecase` and `etypecase` should not have `otherwise` or `t` clauses.
+`ecase`, `etypecase`, `ccase` and `ctypecase` should not have `otherwise` or `t` clauses.
 
 ```lisp
 ;; Bad: defeats exhaustiveness checking
@@ -122,7 +128,7 @@ Rules that catch objectively wrong code — constructs that defeat language sema
 
 ### `:mixed-optional-and-key`
 
-Don't mix `&optional` and `&key` in lambda lists.
+Don't mix `&optional` and `&key` in lambda lists. The lambda list of `defgeneric` is checked too; the lambda lists of its `:method` options are not.
 
 ```lisp
 ;; Bad: ambiguous parameter binding
@@ -228,7 +234,7 @@ Avoid using `cl:eval` at runtime. Runtime evaluation of arbitrary code is a comm
 
 **Exclusions**:
 - `defmacro` bodies are skipped (macro expansion code is not runtime)
-- `eval-when` bodies are only checked when `:execute` is in the situation list
+- `eval-when` bodies are only checked when `:execute` (or `eval`) is in the situation list
 
 **Severity**: warning | **Default**: enabled
 
@@ -237,9 +243,11 @@ Avoid using `cl:eval` at runtime. Runtime evaluation of arbitrary code is a comm
 Avoid using symbol-interning functions at runtime. Runtime interning causes symbol table side effects, makes code harder to reason about, and is often a sign that a macro or compile-time mechanism should be used instead.
 
 Detected functions:
-- `cl:intern`, `cl:unintern`
+- `cl:intern`
 - `uiop:intern*`
 - `alexandria:symbolicate`, `alexandria:format-symbol`, `alexandria:make-keyword`
+
+`cl:unintern` is not reported by this rule; see [`:runtime-unintern`](#runtime-unintern).
 
 ```lisp
 ;; Bad
@@ -253,7 +261,7 @@ Detected functions:
 
 **Exclusions**:
 - `defmacro` bodies are skipped (macro expansion code is not runtime)
-- `eval-when` bodies are only checked when `:execute` is in the situation list
+- `eval-when` bodies are only checked when `:execute` (or `eval`) is in the situation list
 
 **Severity**: warning | **Default**: disabled
 
@@ -271,6 +279,7 @@ Avoid calling `cl:unintern` at runtime. `unintern` mutates the live package stru
 
 **Exclusions**:
 - `defmacro` bodies are skipped (macro expansion code is not runtime)
+- `eval-when` bodies are only checked when `:execute` (or `eval`) is in the situation list
 
 **Severity**: warning | **Default**: disabled
 
@@ -339,6 +348,7 @@ Avoid using `cl:ignore-errors` at runtime. `ignore-errors` silently swallows all
 
 **Exclusions**:
 - `defmacro` bodies are skipped (macro expansion code is not runtime)
+- `eval-when` bodies are only checked when `:execute` (or `eval`) is in the situation list
 
 **Severity**: warning | **Default**: enabled
 
@@ -346,7 +356,7 @@ Avoid using `cl:ignore-errors` at runtime. `ignore-errors` silently swallows all
 
 > **Deprecated alias**: `:allow-other-keys` (use `:no-allow-other-keys`)
 
-Avoid `&allow-other-keys` in lambda lists. It disables keyword argument checking, hiding typos and invalid arguments that would otherwise be caught at call sites.
+Avoid `&allow-other-keys` in lambda lists. It disables keyword argument checking, hiding typos and invalid arguments that would otherwise be caught at call sites. The lambda list of `defgeneric` is checked too; the lambda lists of its `:method` options are not.
 
 ```lisp
 ;; Bad: silently accepts any keyword
@@ -358,7 +368,7 @@ Avoid `&allow-other-keys` in lambda lists. It disables keyword argument checking
   ...)
 ```
 
-**Severity**: warning | **Default**: enabled
+**Severity**: warning | **Default**: disabled (`:strict` and above)
 
 ### `:double-colon-access`
 
@@ -434,7 +444,7 @@ ASDF systems, components, and dependencies should use strings not symbols. Appli
 
 ### `:bare-float-literal`
 
-Float literals should have explicit type markers (`f`, `d`, `s`, `l`). Without a marker, the type depends on `*read-default-float-format*`, which can vary.
+Float literals should have explicit type markers (`f`, `d`, `s`, `l`). Without a marker, the type depends on `*read-default-float-format*`, which can vary. Floats in `coalton-toplevel` are not reported, except inside `(lisp ...)` bodies.
 
 ```lisp
 ;; Bad: depends on *read-default-float-format*
@@ -469,13 +479,57 @@ Every function `define` inside `coalton-toplevel` should have a preceding `decla
 
 **Severity**: warning | **Default**: disabled (available via `--all` or `--enable coalton-missing-declare`)
 
+### `:package-entry`
+
+A project says of each package group that has children whether code outside it may name them. The
+rule reads only the linted file and the configuration.
+
+```lisp
+(:enable :package-entry
+ :packages (("app/part/*" :private :entry "app/part")
+            ("app/lang/*" :public :reason "app/language names each language's entry")))
+```
+
+`:packages` takes two line forms:
+
+- `("a/b/*" :private :entry "a/b/api")`: code outside `a/b` names only the entry. The entry is
+  `a/b` or a package below it, and you write it even when it is `a/b`.
+- `("a/b/*" :public :reason "why")`: code outside may name the packages below. The line causes no
+  report of its own and lifts none: a private line above it still applies.
+
+`a/b/*` means every package below `a/b`, at any depth, and not `a/b` itself. Code in `a/b` or below
+it may name any of them. Package names are compared ignoring case.
+
+The rule reports two things, as errors:
+
+- A reference to a package below a private group, other than its entry, from outside the group.
+  References are the `:use`, `:import-from`, `:shadowing-import-from`, `:local-nicknames`, `:mix`,
+  `:reexport`, `:use-reexport` and `:mix-reexport` clauses of `defpackage` and
+  `uiop:define-package`, and qualified symbols (`pkg:sym`, `pkg::sym`). A clause counts as its own
+  package, a qualified symbol as the package of the `in-package` in effect, and code with no package
+  as outside. A file gets one report for each pair of referring and referenced package.
+- A file that defines `a/b/c` while `:packages` has no line `"a/b/*"`, even when a line higher up
+  covers it. A package with one slash or none needs no line. Without `:packages`, every group counts
+  as having no line.
+
+Not checked: package names written outside `defpackage` clauses and qualified symbols (strings,
+keywords and quoted names, such as the arguments of `uiop:symbol-call` or a `:depends-on` in an
+`.asd` file), global nicknames of packages defined elsewhere, and lines for groups with no packages
+below them, a misspelled group name among them.
+
+`:for-paths` can disable the rule or give it another whole `:packages` list. Only the first
+`:for-paths` that matches a file applies.
+
+**Severity**: error | **Default**: disabled (not in `:default`, `:strict` or `:all`; enable with
+`--enable package-entry` or in the config file, where `:packages` is set)
+
 ## Cleanliness
 
 Rules that detect dead code and unused definitions.
 
 ### `:unused-variables`
 
-Variables should be used or explicitly ignored with `(declare (ignore ...))` or underscore prefix.
+Variables should be used or explicitly ignored with `(declare (ignore ...))` or underscore prefix. This includes the parameters of `flet` and `labels` functions.
 
 ```lisp
 ;; Bad
@@ -567,11 +621,21 @@ Loop variables should be used within the loop body.
 
 ### `:stale-suppression`
 
-A suppression directive (inline comment or `#+mallet` form) has no effect because no matching violation was found at the suppressed location.
+A suppression directive (inline comment or `#+mallet` form) has no effect.
 
 This rule fires when:
-- A `; mallet:suppress rule-name` comment is present but the named rule produces no violation on that form.
-- A `; mallet:disable` / `; mallet:enable` region contains no violations for the listed rules.
+- A `suppress`, `suppress-next` or `suppress-function` directive names a rule that hides no violation there.
+- A `disable`, comment or `declaim`, names an enabled rule or `all` and hides no violation while it is the directive in force, that is, up to the next `disable` or `enable` naming the rule or `all`. A `disable` of a rule that is turned off, or of `stale-suppression`, is not reported.
+- A directive names a rule when no rule of that name is loaded. `all` is valid, and a rule that exists but is turned off is not reported.
+- A `mallet:` comment or `declaim` directive names no rule.
+- A directive is written where Mallet does not apply it, so that it hides nothing:
+  - `(declaim (mallet:suppress ...))` or a top-level `(declare (mallet:...))`
+  - `disable`, `enable`, `suppress-next` or `suppress-function` inside `declare`
+  - `disable`, `enable` or `suppress-function` in a `declaim` inside another form
+  - `disable`, `enable` or `suppress-function` in the same `declaim` as `suppress-next`
+  - `(declare (mallet:suppress ...))` in a form where Mallet does not apply it, such as `dolist` or `when`, or after a docstring
+
+Every directive reads a rule name alike, in any case: `:no-eval`, `"no-eval"`, `no-eval`, `#:no-eval`, a package-qualified symbol, a deprecated alias such as `eval-usage`, or `all`.
 
 Enable this rule to catch outdated suppression comments left behind after code changes.
 
@@ -781,7 +845,7 @@ Package prefixes `asdf:`, `cl:`, `common-lisp:`, and `uiop:` are redundant in `.
 
 ### `:missing-docstring`
 
-Top-level definitions should have docstrings. Applies to `defun`, `defmacro`, `defgeneric`, and `defclass` forms. `defmethod` is exempt because methods inherit documentation from the generic function.
+Exported top-level definitions should have docstrings. Applies to `defun`, `defmacro`, `defgeneric`, `defclass` and `define-condition` forms, and to `deftype` forms whose body has two or more forms. `defmethod` is exempt because methods inherit documentation from the generic function.
 
 ```lisp
 ;; Bad: no docstring
@@ -802,6 +866,9 @@ Top-level definitions should have docstrings. Applies to `defun`, `defmacro`, `d
    (y :initarg :y))
   (:documentation "A two-dimensional point."))
 ```
+
+**Options**:
+- `:exported-only` (default: `t`) - Report only exported definitions. Set it to `nil` to report every definition. See [Exported definitions](#exported-definitions). The severity is `info` either way.
 
 **Severity**: info | **Default**: disabled
 
@@ -826,7 +893,7 @@ Package definitions should have a `:documentation` string. Applies to `defpackag
 
 ### `:missing-variable-docstring`
 
-Variable definitions should have docstrings. Applies to `defvar` and `defparameter` forms. `defvar` without an initial value is exempt (cannot place a docstring there).
+Exported variable definitions should have docstrings. Applies to `defvar` and `defparameter` forms. `defvar` without an initial value is exempt (cannot place a docstring there).
 
 ```lisp
 ;; Bad: no docstring
@@ -840,11 +907,14 @@ Variable definitions should have docstrings. Applies to `defvar` and `defparamet
   "Number of times to retry a failed connection.")
 ```
 
+**Options**:
+- `:exported-only` (default: `t`) - Report only exported definitions. Set it to `nil` to report every definition. See [Exported definitions](#exported-definitions). The severity is `info` either way.
+
 **Severity**: info | **Default**: disabled
 
 ### `:missing-struct-docstring`
 
-Struct definitions should have docstrings. Checks both the body string position (like `defun`) and the `(:documentation ...)` option in name-and-options. Applies to `defstruct` forms.
+Exported struct definitions should have docstrings. Checks both the body string position (like `defun`) and the `(:documentation ...)` option in name-and-options. Applies to `defstruct` forms.
 
 ```lisp
 ;; Bad: no docstring
@@ -860,7 +930,21 @@ Struct definitions should have docstrings. Checks both the body string position 
   x y)
 ```
 
+**Options**:
+- `:exported-only` (default: `t`) - Report only exported definitions. Set it to `nil` to report every definition. See [Exported definitions](#exported-definitions). The severity is `info` either way.
+
 **Severity**: info | **Default**: disabled
+
+### Exported definitions
+
+For `:missing-docstring`, `:missing-variable-docstring` and `:missing-struct-docstring`, a definition is exported when the `in-package` form above it in the same file names a package whose `defpackage` or `define-package` form lists the name in `:export`. A `(setf name)` function counts as exported when `name` is. Those package forms are read from the `.lisp` files of the project.
+
+When Mallet cannot tell that a name is exported, the rules do not report the definition unless `:exported-only` is `nil`. This includes:
+
+- a file with no `in-package` form
+- a package with no `defpackage` or `define-package` form in those files, such as one made at run time with `make-package`
+- a name exported by an `export` form or by an option other than `:export`, such as `:reexport`
+- an `in-package` form that uses a nickname of the package
 
 ### `:redundant-progn`
 
@@ -910,7 +994,7 @@ Files must end with a newline.
 
 ### `:closing-paren-on-own-line`
 
-Closing parentheses should follow the last expression on the same line, not appear alone on their own line. This is the idiomatic Common Lisp style, unlike Algol-family languages.
+In balanced forms, closing parentheses should follow the last expression on the same line. An unmatched closing parenthesis is reported as a parse error.
 
 ```lisp
 ;; Bad
@@ -982,8 +1066,8 @@ Nested `flet`/`labels` functions are counted separately.
 Functions should not exceed maximum cyclomatic complexity.
 
 **Options**:
-- `:max` (default: 20) - Maximum allowed complexity
-- `:variant` (default: `:standard`) - `:standard` or `:modified`
+- `:max` (default: 15) - Maximum allowed complexity
+- `:variant` (default: `:modified`) - `:standard` or `:modified`
 
 **Complexity calculation** (`:standard` variant):
 - **Base**: 1 per function

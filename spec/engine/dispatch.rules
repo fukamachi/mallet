@@ -1,0 +1,29 @@
+(define-rule z-last
+  (:match ((:and) :inside))
+  (:inside (cl:locally . _))
+  (:message "Fallback")
+  (:severity :info))
+(define-rule same
+  (:match (cl:eval ?reference) (?reference :inside))
+  (:function-reference cl:eval)
+  (:inside (cl:locally . _))
+  (:message "Z ?reference")
+  (:severity :warning))
+(define-rule same
+  (:match (cl:eval ?item))
+  (:inside (cl:locally . _))
+  (:message "A ?item")
+  (:severity :info))
+(define-rule quoted
+  (:match ':x)
+  (:message "Quote form")
+  (:severity :info))
+(define-rule quoted
+  (:match #'cl:eval)
+  (:message "Function form")
+  (:severity :info))
+(define-rule comment
+  (:match (:kind :comment))
+  (:inside (cl:list . _))
+  (:message "List comment")
+  (:severity :info))

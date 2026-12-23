@@ -14,7 +14,7 @@
   (testing "mallet:lint-file actually returns violation objects for a file with known violations"
     (let ((file (%violation-fixture "closing-paren-on-own-line.lisp"))
           (config (mallet:make-config
-                   :rules (list (mallet:make-rule :closing-paren-on-own-line)))))
+                   :rules '(:closing-paren-on-own-line))))
       (let ((violations (mallet:lint-file file :config config)))
         (ok (< 0 (length violations))
             "mallet:lint-file must return at least one violation for closing-paren-on-own-line.lisp")
@@ -26,7 +26,7 @@
   (testing "mallet:lint-files actually returns an alist of (file . violations) for files with known violations"
     (let ((file (%violation-fixture "closing-paren-on-own-line.lisp"))
           (config (mallet:make-config
-                   :rules (list (mallet:make-rule :closing-paren-on-own-line)))))
+                   :rules '(:closing-paren-on-own-line))))
       (let ((result (mallet:lint-files (list file) :config config)))
         (ok (consp result)
             "mallet:lint-files must return a non-empty alist")
@@ -42,12 +42,11 @@
 
 (deftest load-config-returns-config
   (testing "mallet:load-config actually returns a non-nil config object from a valid config file"
-    (uiop:with-temporary-file (:stream out
-                               :pathname path
-                               :direction :output
-                               :prefix "mallet-pubapi-test"
-                               :type "lisp")
-      (write-string "(:mallet-config (:enable :closing-paren-on-own-line))" out)
-      (force-output out)
-      (ok (not (null (mallet:load-config path)))
-          "mallet:load-config must return a non-nil config object"))))
+    (let ((directory (mallet/tests/docstring-test-utils:make-temp-dir "pubapi")))
+      (unwind-protect
+           (let ((path (mallet/tests/docstring-test-utils:write-temp-file
+                        directory "config.lisp"
+                        "(:mallet-config (:enable :closing-paren-on-own-line))")))
+             (ok (not (null (mallet:load-config path)))
+                 "mallet:load-config must return a non-nil config object"))
+        (mallet/tests/docstring-test-utils:cleanup-temp-dir directory)))))

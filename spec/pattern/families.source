@@ -1,0 +1,9 @@
+(:pattern "(:or (cl:if _ _ _) (common-lisp:if _ _ _) (uiop:intern* . _) (asdf:operate . _))" :packages-present t)
+  (cl:if a b c)
+;;^^^^^^^^^^^^^ m
+  (uiop/package:intern* x y)
+;;^^^^^^^^^^^^^^^^^^^^^^^^^^ m
+  (asdf/operate:operate x)
+;;^^^^^^^^^^^^^^^^^^^^^^^^ m
+  (cl:if a)
+  (uiop:find-symbol* a)

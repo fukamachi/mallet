@@ -1,0 +1,2 @@
+Error: Failed to parse config file: <work>/config.lisp
+Cause: Unknown rule name: UNKNOWN-ONE

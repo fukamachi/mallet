@@ -1,0 +1,3 @@
+(list asdf:foo . cl:foo)
+;     ^^^^^^^^ asdf-redundant-package-prefix info
+;                ^^^^^^ asdf-redundant-package-prefix info

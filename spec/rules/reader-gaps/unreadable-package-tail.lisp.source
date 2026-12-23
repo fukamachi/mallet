@@ -1,0 +1,4 @@
+(progn #h(1 . 2 3)
+  #+(and) (cl:defpackage #:broken)
+  (eval :in-region))
+(in-package #:broken)

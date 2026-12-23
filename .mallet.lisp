@@ -12,11 +12,9 @@
  (:disable :missing-package-docstring)
  (:disable :missing-variable-docstring)
  (:disable :missing-struct-docstring)
- (:for-paths ("/src/parser.lisp")
-  (:disable :unused-local-nicknames))
  (:for-paths ("src/main.lisp")
   (:enable :cyclomatic-complexity :max 25)
-  (:enable :no-package-use :allow ("mallet/violation" "mallet/parser" "mallet/rules")))
+  (:enable :no-package-use))
  (:for-paths ("tests/rules/text-formatting-test.lisp")
   (:disable :consecutive-blank-lines)))
 

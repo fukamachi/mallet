@@ -1,0 +1,12 @@
+  (eval :inside)
+  (locally (eval :inside))
+;;         ^^^^^^^^^^^^^^ same info: A :inside
+;;         ^^^^^^^^^^^^^^ same warning: Z :inside
+;;         ^^^^^^^^^^^^^^ z-last info: Fallback
+  (quote :x)
+;;^^^^^^^^^^ quoted info: Quote form
+  (function eval)
+;;^^^^^^^^^^^^^^^ quoted info: Function form
+  (#+feature eval :conditional)
+  (list #|comment|# :argument)
+;;      ^^^^^^^^^^^ comment info: List comment

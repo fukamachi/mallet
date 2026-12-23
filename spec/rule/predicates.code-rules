@@ -1,0 +1,31 @@
+(define-rule LIST-ARGS
+  (:match (cl:list . ?args) (cl:values . ?args))
+  (:when (and ?args (string= (node-name (first ?args)) "KEEP")))
+  (:message "Kept ?args")
+  (:severity :info))
+(define-rule EMPTY
+  (:match (cl:list . ?args))
+  (:when (null ?args))
+  (:message "Empty")
+  (:severity :info))
+(define-rule NEVER
+  (:match (cl:identity _))
+  (:when nil)
+  (:message "Never")
+  (:severity :info))
+(let ((?partial :outside))
+  (define-rule SHARED
+    (:match (cl:print ?shared ?partial) (cl:identity ?shared))
+    (:when (and (eq ?partial :outside) (string= (node-name ?shared) "KEEP")))
+    (:message "Shared")
+    (:severity :info)))
+(define-rule REFERENCE
+  (:function-reference cl:eval)
+  (:when (string= (node-text ?reference) "#'eval"))
+  (:message "Reference")
+  (:severity :info))
+(define-rule LAMBDA-KEYS
+  (:lambda-list ("&key") :including-destructuring)
+  (:when (search " keep" (node-text ?lambda-list)))
+  (:message "[context=?context]")
+  (:severity :info))

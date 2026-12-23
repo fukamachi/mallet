@@ -1,0 +1,119 @@
+(defpackage #:a (#+x :use #:cl)) (in-package #:a)
+ eval
+;^^^^ CL,COMMON-LISP:EVAL unknown
+(defpackage #:b (:use #-x #:cl)) (in-package #:b)
+ eval
+;^^^^ CL,COMMON-LISP:EVAL unknown
+(defpackage #:c (:use #:cl) #+x (:shadow #:eval)) (in-package #:c)
+ eval
+;^^^^ CL,COMMON-LISP:EVAL unknown
+(defpackage #:d (:use #:cl) (:import-from #:other #-x #:eval)) (in-package #:d)
+ eval
+;^^^^ CL,COMMON-LISP:EVAL unknown
+(progn (eval-when (:compile-toplevel) (in-package #:fresh)))
+ eval
+;^^^^ CL,COMMON-LISP:EVAL yes
+#+x (in-package #:c)
+ eval
+;^^^^ CL,COMMON-LISP:EVAL unknown
+ cl:eval
+;^^^^^^^ CL,COMMON-LISP:EVAL yes
+(in-package #:fresh)
+ eval
+;^^^^ CL,COMMON-LISP:EVAL yes
+(in-package #-x #:fresh)
+ eval
+;^^^^ CL,COMMON-LISP:EVAL unknown
+(in-package #:fresh) (in-package 123)
+ eval
+;^^^^ CL,COMMON-LISP:EVAL unknown
+(in-package #:fresh)
+(defpackage #:no-cl (:use))
+(#+x progn (in-package #:no-cl))
+ eval
+;^^^^ CL,COMMON-LISP:EVAL unknown
+(in-package #:fresh)
+(in-package)
+ eval
+;^^^^ CL,COMMON-LISP:EVAL unknown
+(cl:defpackage #:import-from-plus (:use)
+  (:import-from #:cl #:eval #+ac-flag #:car))
+(cl:in-package #:import-from-plus)
+ eval
+;^^^^ CL:EVAL yes
+(cl:defpackage #:import-from-minus (:use)
+  (:import-from #:cl #:eval #-ac-flag #:car))
+(cl:in-package #:import-from-minus)
+ eval
+;^^^^ CL:EVAL yes
+(cl:defpackage #:shadowing-import-from-plus (:use)
+  (:shadowing-import-from #:cl #:eval #+ac-flag #:car))
+(cl:in-package #:shadowing-import-from-plus)
+ eval
+;^^^^ CL:EVAL yes
+(cl:defpackage #:shadowing-import-from-minus (:use)
+  (:shadowing-import-from #:cl #:eval #-ac-flag #:car))
+(cl:in-package #:shadowing-import-from-minus)
+ eval
+;^^^^ CL:EVAL yes
+(cl:defpackage #:shadow-plus (:use #:cl)
+  (:shadow #:eval #+ac-flag #:car))
+(cl:in-package #:shadow-plus)
+ eval
+;^^^^ CL:EVAL no
+(cl:defpackage #:shadow-minus (:use #:cl)
+  (:shadow #:eval #-ac-flag #:car))
+(cl:in-package #:shadow-minus)
+ eval
+;^^^^ CL:EVAL no
+(cl:defpackage #:guarded-source (:use #:cl) (:import-from #+x #:cl #:eval))
+(cl:in-package #:guarded-source)
+ eval
+;^^^^ CL:EVAL unknown
+(cl:defpackage #:guarded-option (:use #:cl) #-x (:shadowing-import-from #:cl #:eval))
+(cl:in-package #:guarded-option)
+ eval
+;^^^^ CL:EVAL yes
+(cl:defpackage #:invalid-entry (:use #:cl) (:shadow #:eval 123))
+(cl:in-package #:invalid-entry)
+ eval
+;^^^^ CL:EVAL unknown
+(cl:defpackage #:guarded-extra-use (:use #:cl #+sbcl #:sb-ext))
+(cl:in-package #:guarded-extra-use)
+ eval
+;^^^^ COMMON-LISP:EVAL yes
+(cl:defpackage #:guarded-first-use (:use #-x #:foo "COMMON-LISP"))
+(cl:in-package #:guarded-first-use)
+ eval
+;^^^^ COMMON-LISP:EVAL yes
+(cl:defpackage #:separate-uses #+x (:use #:foo) (:use #:cl) (:use #-x #:bar))
+(cl:in-package #:separate-uses)
+ eval
+;^^^^ COMMON-LISP:EVAL yes
+(cl:defpackage #:guarded-only-use (:use #+x #:foo))
+(cl:in-package #:guarded-only-use)
+ eval
+;^^^^ COMMON-LISP:EVAL unknown
+(uiop:define-package #:guarded-uiop-use (:use #+x #:foo))
+(cl:in-package #:guarded-uiop-use)
+ eval
+;^^^^ COMMON-LISP:EVAL unknown
+(uiop:define-package #:guarded-uiop-option #+x (:use #:foo))
+(cl:in-package #:guarded-uiop-option)
+ eval
+;^^^^ COMMON-LISP:EVAL unknown
+(cl:defpackage #:shadow-with-guarded-use (:use #:cl #+sbcl #:sb-ext)
+  (:shadow #:eval))
+(cl:in-package #:shadow-with-guarded-use)
+ eval
+;^^^^ COMMON-LISP:EVAL no
+(cl:defpackage #:import-with-guarded-use (:use #:cl #-sbcl #:ccl)
+  (:import-from #:cl #:eval))
+(cl:in-package #:import-with-guarded-use)
+ eval
+;^^^^ COMMON-LISP:EVAL yes
+(cl:defpackage #:shadowing-import-with-guarded-use #+sbcl (:use #:sb-ext)
+  (:shadowing-import-from #:cl #:eval))
+(cl:in-package #:shadowing-import-with-guarded-use)
+ eval
+;^^^^ COMMON-LISP:EVAL yes

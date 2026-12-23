@@ -1,0 +1,6 @@
+(:pattern "(cl:if _ (cl:progn . _) _)" :dialects (:common-lisp :coalton))
+(defpackage #:p (:use #:coalton #:coalton-prelude))
+(in-package #:p)
+(coalton-toplevel
+  (define x (if a (progn b c) d)))
+;;          ^^^^^^^^^^^^^^^^^^^^ m

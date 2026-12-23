@@ -1,0 +1,2 @@
+(list #+sbcl "asdf:bar" |asdf:ignored| #+sbcl asdf:foo)
+;                                      ^^ asdf-redundant-package-prefix info

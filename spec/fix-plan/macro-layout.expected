@@ -1,0 +1,32 @@
+(in-package #:consumer)
+(defmacro deflocal (a b &body body) (error "Never evaluate linted code."))
+(defmacro defdemo (&whole whole first &optional second (x 1) &environment env &body body)
+  (error "Never evaluate linted code."))
+(deflocal head ;; second distinguished argument
+    (arg)
+  (work))
+(defremote (head) arg opt
+  (work))
+(a:when-let ((x (work)))
+  (use x)
+  (finish x))
+(other:defremote (head)
+  arg
+  (work))
+(defprivate head
+  arg
+  (work))
+(lib:defwrap first second
+  (work))
+(lib:defflet first second
+  (work))
+(lib:defquoted first
+  second
+  (work))
+(lib:deftemplate first
+  second
+  (work))
+(defdemo first second 3
+  (work))
+(lib::defdemo first second 3
+  (work))

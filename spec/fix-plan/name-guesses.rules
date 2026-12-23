@@ -1,0 +1,8 @@
+(define-rule probe (:match (cl:progn ?x)) (:message "probe") (:severity :info)
+  (:fix (progn (deftest sample (first-step ?x) (second-step ?x))
+               (with-demo binding (first-step ?x) (second-step ?x))
+               (without-demo binding (first-step ?x) (second-step ?x))
+               (do-demo binding (first-step ?x) (second-step ?x))
+               (default-demo a b c d e f g h i j)
+               (definition-demo a b c d e f g h i j)
+               (definer-demo a b c d e f g h i j))))

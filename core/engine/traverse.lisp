@@ -1,0 +1,73 @@
+(defpackage #:mallet/core/engine/traverse
+  (:use #:cl)
+  (:local-nicknames (#:node #:mallet/core/syntax/node)
+                    (#:rule #:mallet/core/rule/rule)
+                    (#:uses #:mallet/core/analysis/symbol-use)
+                    (#:index #:mallet/core/engine/index))
+  (:export #:walk-rules))
+(in-package #:mallet/core/engine/traverse)
+
+(defun disabled-ranges (tree)
+  (let ((ranges nil))
+    (labels ((visit (node)
+               (if (rule:disabled-conditional-p node)
+                   ;; A rule reports a guarded form at its outermost guard.
+                   (let ((outer node))
+                     (loop while (eq :feature (node:node-kind (node:node-parent outer)))
+                           do (setf outer (node:node-parent outer)))
+                     (push (cons (node:node-start outer) (node:node-end node)) ranges))
+                   (mapc #'visit (node:node-children node)))))
+      (visit tree))
+    ranges))
+
+(defun outside-ranges (diagnostics ranges)
+  (remove-if (lambda (diagnostic)
+               (let ((start (rule:diagnostic-start diagnostic)))
+                 (some (lambda (range) (and (<= (car range) start) (< start (cdr range))))
+                       ranges)))
+             diagnostics))
+
+(defun walk-rules (tree source resolver analysis rules path &optional project-index)
+  (let ((index (index:build-index rules tree resolver analysis))
+        (diagnostics (make-hash-table :test #'eq))
+        (count 0))
+    (dolist (rule rules)
+      (when (rule:rule-match rule)
+        (setf (gethash rule diagnostics) (make-hash-table :test #'equal))))
+    (flet ((check-node (node &optional (candidates (index:candidates index node)))
+             (let ((matched-rule nil))
+               (dolist (candidate candidates)
+                 (let ((rule (index:candidate-rule candidate)))
+                   (when (and (not (eq rule matched-rule))
+                              (rule:try-alternative
+                               (index:candidate-matcher candidate)
+                               (index:candidate-prepared candidate) rule node resolver analysis
+                               (gethash rule diagnostics) (index:candidate-priority candidate)
+                               source project-index))
+                     (setf matched-rule rule)))))))
+      (let* ((deferred (index:rule-index-deferred index))
+             (uses (uses:walk-nodes tree (lambda (node)
+                                          (incf count)
+                                          (check-node node))
+                                    :visit-interpolation
+                                    (lambda (node)
+                                      (check-node node (index:interpolation-candidates index node)))
+                                    :resolver resolver
+                                    :collect-symbol-uses deferred)))
+        (mapc #'check-node (node:tree-comments tree))
+        (dolist (candidate deferred)
+          (let ((rule (index:candidate-rule candidate)))
+            (rule:finish-package-matcher
+             (index:candidate-matcher candidate) (index:candidate-prepared candidate)
+             rule uses (gethash rule diagnostics) (index:candidate-priority candidate))))))
+    (values (loop with ranges = (disabled-ranges tree)
+                  for rule in rules
+                  for found = (if (rule:rule-match rule)
+                                  (rule:collected-diagnostics (gethash rule diagnostics))
+                                  (rule:run-file-check rule tree source path project-index))
+                  ;; Text, token and layout rules check the source itself, disabled code included.
+                  nconc (if (or (rule:rule-text-check rule) (rule:rule-token-check-p rule)
+                                (rule:rule-disabled-code-p rule))
+                            found
+                            (outside-ranges found ranges)))
+            count)))

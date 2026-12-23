@@ -1,0 +1,12 @@
+(defpackage #:sample (:export #:first "prefix:Second"))
+(uiop:define-package "external:sample" (:export #:|part:Third|) (:reexport #:elsewhere))
+(other::defpackage #:sample (:export other::fourth))
+#+anything (defpackage #:sample (:export #:conditional))
+#-anything (defpackage #:sample (:export #:negative))
+(defpackage #:sample (:export #+anything #:positive #-anything #:skipped))
+#+mallet (defpackage #:sample (:export #:mallet-guarded))
+(|:defpackage| #:sample (:export #:from-escaped-head) (":export" #:from-string-option))
+(export 'runtime-only :sample)
+(progn (defpackage #:sample (:export #:nested)))
+(defpackage #:sample (:export #:before-error))
+(

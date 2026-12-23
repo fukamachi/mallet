@@ -1,0 +1,45 @@
+  (defun f (&optional x &key y))
+;          ^^^^^^^^^^^^^^^^^^^^ mixed-optional-and-key error
+  (defmacro f (&optional x &key y))
+;             ^^^^^^^^^^^^^^^^^^^^ mixed-optional-and-key error
+  (defmethod (setf f) :before (&optional x &key y))
+;                             ^^^^^^^^^^^^^^^^^^^^ mixed-optional-and-key error
+  (lambda (&optional x &key y))
+;         ^^^^^^^^^^^^^^^^^^^^ mixed-optional-and-key error
+  (flet ((f (&optional x &key y))) (f))
+;           ^^^^^^^^^^^^^^^^^^^^ mixed-optional-and-key error
+  (labels ((f (&optional x &key y))) (f))
+;             ^^^^^^^^^^^^^^^^^^^^ mixed-optional-and-key error
+  (destructuring-bind (&optional x &key y) args nil)
+;                     ^^^^^^^^^^^^^^^^^^^^ mixed-optional-and-key error
+;                                ^ unused-variables warning
+;                                       ^ unused-variables warning
+  (defun f (&key x &allow-other-keys))
+;          ^^^^^^^^^^^^^^^^^^^^^^^^^^ no-allow-other-keys warning
+  (defmacro f (&key x &allow-other-keys))
+;             ^^^^^^^^^^^^^^^^^^^^^^^^^^ no-allow-other-keys warning
+  (defmethod (setf f) :before (&key x &allow-other-keys))
+;                             ^^^^^^^^^^^^^^^^^^^^^^^^^^ no-allow-other-keys warning
+  (lambda (&key x &allow-other-keys))
+;         ^^^^^^^^^^^^^^^^^^^^^^^^^^ no-allow-other-keys warning
+  (flet ((f (&key x &allow-other-keys))) (f))
+;           ^^^^^^^^^^^^^^^^^^^^^^^^^^ no-allow-other-keys warning
+  (labels ((f (&key x &allow-other-keys))) (f))
+;             ^^^^^^^^^^^^^^^^^^^^^^^^^^ no-allow-other-keys warning
+(defgeneric f (&optional x &key y &allow-other-keys)
+;             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ mixed-optional-and-key error
+;             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no-allow-other-keys warning
+  (:method (&optional x &key y &allow-other-keys) nil))
+(macrolet ((f (&optional x &key y &allow-other-keys))) (f))
+'(defun f (&optional x &key y &allow-other-keys))
+(defun f (&optional x &key y &allow-other-keys . rest))
+(defun f)
+(destructuring-bind (&key x &allow-other-keys) args x)
+(coalton:coalton-toplevel (defun f (&optional x &key y &allow-other-keys)))
+
+(defmethod f () (quote &allow-other-keys))
+
+(progn
+  (defun f (&key x &allow-other-keys) x)
+;          ^^^^^^^^^^^^^^^^^^^^^^^^^^ no-allow-other-keys warning
+  nil)

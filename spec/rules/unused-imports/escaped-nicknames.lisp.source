@@ -1,0 +1,6 @@
+(defpackage #:nicknames
+  (:local-nicknames (#:foo #:library) (#:|foo:bar| #:library)
+                    ("FOO:BAR" "LIBRARY"))
+  (:import-from #:library #:value))
+(in-package #:nicknames)
+(list |foo:bar|:value)

@@ -1,0 +1,13 @@
+(defmacro with-options (options)
+  (flet ((process-option (option)
+           `(handle ,option))
+         (other-option (option)
+           (handle option)))
+    (handle options)
+    (finish ())))
+
+(test-cases
+  (labels ((run-case (input)
+             (handle input)))
+    (run-case input))
+  '(("input" ())))

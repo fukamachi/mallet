@@ -5,7 +5,8 @@ set -u
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-CLI="$PROJECT_DIR/bin/mallet"
+source "$SCRIPT_DIR/cli-test-command.sh"
+CLI=$(resolve_test_cli "${MALLET_TEST_CORE:-$PROJECT_DIR/bin/mallet}") || exit $?
 
 TESTS_RUN=0
 TESTS_FAILED=0
@@ -27,7 +28,7 @@ run_test() {
     echo "Test $TESTS_RUN: $1"
 }
 
-run_test "./bin/mallet src/ exits 0 with no violation diagnostics"
+run_test "mallet src/ exits 0 with no violation diagnostics"
 EXIT_CODE=0
 OUTPUT=$("$CLI" "$PROJECT_DIR/src/" 2>&1) || EXIT_CODE=$?
 DIAGNOSTIC_OUTPUT=$(printf '%s\n' "$OUTPUT" |
@@ -39,7 +40,7 @@ else
          "exit=$EXIT_CODE output=$(printf '%s' "$OUTPUT" | tr '\n' ' ' | sed 's/[[:space:]][[:space:]]*/ /g')"
 fi
 
-run_test "./bin/mallet --fail-on info src/ exits 0"
+run_test "mallet --fail-on info src/ exits 0"
 EXIT_CODE=0
 OUTPUT=$("$CLI" --fail-on info "$PROJECT_DIR/src/" 2>&1) || EXIT_CODE=$?
 if [ "$EXIT_CODE" -eq 0 ] &&
@@ -82,7 +83,7 @@ cat > "$KNOWN_BAD_FILE" <<'EOF'
     (+ x y)))
 EOF
 
-run_test "./bin/mallet can still detect a known needless-let* violation"
+run_test "mallet can still detect a known needless-let* violation"
 EXIT_CODE=0
 OUTPUT=$("$CLI" --none --enable "needless-let*" "$KNOWN_BAD_FILE" 2>&1) || EXIT_CODE=$?
 if [ "$EXIT_CODE" -ne 0 ] &&
@@ -99,12 +100,12 @@ EXIT_CODE=0
 OUTPUT=$("$CLI" --none \
                --enable "needless-let*" \
                --enable "cyclomatic-complexity:max=25" \
-               "$PROJECT_DIR/src/config.lisp" \
-               "$PROJECT_DIR/src/init.lisp" \
+               "$PROJECT_DIR/core/app/config.lisp" \
+               "$PROJECT_DIR/core/app/init.lisp" \
                "$PROJECT_DIR/src/main.lisp" 2>&1) || EXIT_CODE=$?
 SUPPRESSION_OUTPUT=$(grep -En 'mallet:(suppress|disable)[^[:space:]]*[[:space:]]+(:)?(needless-let\*|cyclomatic-complexity)\b|mallet:(suppress|disable)[^[:space:]]*[[:space:]]+(:)?ALL\b' \
-    "$PROJECT_DIR/src/config.lisp" \
-    "$PROJECT_DIR/src/init.lisp" \
+    "$PROJECT_DIR/core/app/config.lisp" \
+    "$PROJECT_DIR/core/app/init.lisp" \
     "$PROJECT_DIR/src/main.lisp" 2>/dev/null || true)
 if [ "$EXIT_CODE" -eq 0 ] &&
    ! printf '%s\n' "$OUTPUT" | grep -Eq 'needless-let\*|cyclomatic-complexity' &&
