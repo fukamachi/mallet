@@ -4,6 +4,7 @@
                     (#:trivia #:mallet/core/syntax/trivia)
                     (#:region #:mallet/core/analysis/region)
                     (#:cl-shapes #:mallet/core/analysis/cl-shapes)
+                    (#:shape #:mallet/core/analysis/shape)
                     (#:resolve #:mallet/core/analysis/symbol-resolve))
   (:export #:build-table #:binding-node #:binding-kind #:binding-report-node
            #:binding-references #:binding-declaration #:unused-local-function-p
@@ -412,22 +413,61 @@
                (eq :special (sb-int:info :variable :kind symbol))
                (eq :yes (resolve:names-symbol-p resolver node '("COMMON-LISP") name)))))))
 
+(defun inert-value-p (value resolver)
+  "Return true when evaluating VALUE calls nothing."
+  (and value
+       (or (member (node:node-kind value) '(:symbol :vector))
+           (known-value-p value resolver))))
+
+(defun later-specs-allow-let-p (specs table resolver)
+  "Return true when no initializer among SPECS, guarded ones included, can see a
+special binding made before it, or names an earlier binding in one of several values."
+  (let ((earlier nil)
+        (special-p nil))
+    (dolist (spec specs t)
+      (let* ((form (shape:operand-node spec))
+             (parts (list-elements form))
+             (name (if parts (shape:operand-node (first parts)) form))
+             (values (rest parts)))
+        (dolist (value (mapcar #'shape:operand-node values))
+          (when (or (and special-p (not (inert-value-p value resolver)))
+                    ;; The binding table misses a value that no reader takes.
+                    (and value (or special-p (rest values))
+                         (some (lambda (binding) (macrolet-mentions-p (list value) binding))
+                               earlier)))
+            (return-from later-specs-allow-let-p nil)))
+        (when (and name (variable-node-p name))
+          (let ((binding (or (gethash name table) (make-binding name :variable))))
+            (push binding earlier)
+            (when (possibly-dynamic-binding-p binding resolver)
+              (setf special-p t))))))))
+
+(defun single-value-p (parts)
+  "Return true when PARTS, a binding's children, never hold two values.  Values
+that are all guarded are alternatives."
+  (let ((values (rest parts)))
+    (or (null (rest values))
+        (every (lambda (value) (eq :feature (node:node-kind value))) values))))
+
 (defun independent-let-star-p (form table comment-ends resolver)
   (let* ((binding-list (second (form-elements form)))
          (specs (syntax-elements binding-list))
          (entries nil))
     (and specs
          (not (node:dotted-list-dot specs comment-ends))
+         (later-specs-allow-let-p (list-elements (region:selected-form binding-list))
+                                  table resolver)
          (loop for spec in specs
                for name = (binding-name-node spec)
                for entry = (gethash name table)
+               for written = (list-elements (region:selected-form spec))
                for parts = (syntax-elements spec)
                for initializer = (second parts)
                always (and entry
                            (or (eq :symbol (node:node-kind spec))
-                               (and (<= 1 (length parts) 2)
+                               (and written
+                                    (single-value-p written)
                                     (not (node:dotted-list-dot parts comment-ends))))
-                           (not (possibly-dynamic-binding-p entry resolver))
                            (not (find (node:node-name name) entries
                                       :key (lambda (earlier)
                                              (node:node-name (binding-node earlier)))
