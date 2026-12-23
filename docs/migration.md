@@ -272,7 +272,9 @@ Keep: there is no way. Fix or suppress the new ones, and remove the stale suppre
 
 JSON output stays valid when a message or path holds a control character. To find exports and test packages,
 and before `--fix`, Mallet reads the project up to 100,000 directory entries, 4 MiB per file and
-64 MiB of source; it no longer runs `rg` or `grep`.
+64 MiB of source; it no longer runs `rg` or `grep`. For exports and test packages,
+[Configuration](configuration.md#which-files-are-read-for-package-definitions) says which
+files that is.
 
 ## Command line
 

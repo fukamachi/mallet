@@ -109,6 +109,23 @@ and disabling the same rule is an error (exit 3): remove one of the two.
 Example: `mallet --enable line-length:max=80 src/` overrides the `:max` that `.mallet.lisp` gives
 `:line-length` and keeps its severity.
 
+## Which files are read for package definitions
+
+Some rules need the package definitions of other files: which symbols a package exports and
+which packages are test packages. Mallet reads them from the `.lisp` files of the linted
+file's project. The project root is the nearest directory, at or above the file, that holds
+`.git/`, `.hg/`, `.qlot/` or `qlfile`. Only when there is none, it is the nearest one that
+holds `.mallet.lisp`, so a `.mallet.lisp` in a subdirectory of a repository does not narrow
+what is read. The `.mallet.lisp` in your home directory is your own configuration and does
+not mark a project.
+
+A file with no such directory is outside any project. Mallet then reads only the `.lisp` files
+directly in the file's directory, so it does not see package definitions in subdirectories.
+To have them read, add an empty `.mallet.lisp` at the top of the tree. Mallet may then use it
+as the run's config file, which with no directives keeps the defaults.
+
+`--fix` also scans a wider set of files before it removes a name that another file may use.
+
 ## Package entry rule
 
 `:package-entry` keeps code outside a group of packages on the group's entry package. It is off

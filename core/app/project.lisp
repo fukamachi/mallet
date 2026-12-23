@@ -15,19 +15,44 @@
 (defun excluded-directory-p (directory)
   (member (first (last (pathname-directory directory))) *excluded-directories* :test #'equal))
 
+(defun nearest-directory (file predicate)
+  "Return the first directory, from that of FILE upwards, that PREDICATE is true of."
+  (loop for directory = (uiop:pathname-directory-pathname file) then parent
+        for parent = (uiop:pathname-parent-directory-pathname directory)
+        when (funcall predicate directory)
+          return directory
+        when (or (null parent) (equal parent directory))
+          return nil))
+
+(defun marked-directory-p (directory file-markers)
+  (or (some (lambda (marker)
+              (uiop:directory-exists-p (merge-pathnames marker directory)))
+            '(".git/" ".hg/" ".qlot/"))
+      (some (lambda (marker) (uiop:file-exists-p (merge-pathnames marker directory)))
+            file-markers)))
+
 (defun project-root (file &optional (file-markers '("qlfile")) asdf-marker-p)
-  (let ((start (uiop:pathname-directory-pathname file)))
-    (loop for directory = start then parent
-          for parent = (uiop:pathname-parent-directory-pathname directory)
-          when (or (some (lambda (marker)
-                           (uiop:directory-exists-p (merge-pathnames marker directory)))
-                         '(".git/" ".hg/" ".qlot/"))
-                   (some (lambda (marker) (uiop:file-exists-p (merge-pathnames marker directory)))
-                         file-markers)
-                     (and asdf-marker-p (uiop:directory-files directory "*.asd")))
-            return directory
-          when (or (null parent) (equal parent directory))
-            return start)))
+  (or (nearest-directory file
+                         (lambda (directory)
+                           (or (marked-directory-p directory file-markers)
+                               (and asdf-marker-p (uiop:directory-files directory "*.asd")))))
+      (uiop:pathname-directory-pathname file)))
+
+(defun home-directory-p (directory)
+  (let ((truename (probe-file directory)))
+    (and truename (equal truename (probe-file (user-homedir-pathname))))))
+
+(defun lint-project-root (file)
+  "Return the root of the project that holds FILE, or nil when FILE is in none.
+A .mallet.lisp marks a root only when no directory at or above FILE holds another
+marker. The one of the home directory is the user's own and marks none."
+  (or (nearest-directory file
+                         (lambda (directory)
+                           (marked-directory-p directory '("qlfile"))))
+      (nearest-directory file
+                         (lambda (directory)
+                           (and (uiop:file-exists-p (merge-pathnames ".mallet.lisp" directory))
+                                (not (home-directory-p directory)))))))
 
 ;;; The limits of the --fix package scan and of the project read for an index.
 (defconstant +package-scan-entry-limit+ 100000)
@@ -60,12 +85,12 @@ signals an error, unless SKIP-UNDECODABLE-P is true: then it is passed over."
 (defun hidden-name-p (name)
   (uiop:string-prefix-p "." name))
 
-(defun walk-project (root function &key skip-unreadable-p skip-hidden-p)
+(defun walk-project (root function &key skip-unreadable-p skip-hidden-p flat-p)
   "Call FUNCTION with the path and lstat of each non-directory under ROOT.
 Symbolic links and excluded directories are not followed. An unreadable
 directory ends the walk, unless SKIP-UNREADABLE-P is true. Hidden files and
-directories are passed over when SKIP-HIDDEN-P is true. Return completeness and
-the limit hit, if any."
+directories are passed over when SKIP-HIDDEN-P is true. No directory below ROOT
+is entered when FLAT-P is true. Return completeness and the limit hit, if any."
   (let ((count 0)
         (limit nil))
     ;; Paths are built from the names as strings: a name such as "a*b" or "q?"
@@ -88,7 +113,8 @@ the limit hit, if any."
                      (cond
                        ((sb-posix:s-isdir mode)
                         (let ((child (concatenate 'string name "/")))
-                          (or (excluded-directory-p
+                          (or flat-p
+                              (excluded-directory-p
                                (uiop:parse-native-namestring child))
                               (if (plusp (logand mode #o444))
                                   (walk child)
@@ -135,7 +161,7 @@ the limit hit, if any."
       (project:index-packages
        index (reader:read-source source :syntax (funcall syntax-for file))))))
 
-(defun project-files-within-limits (root)
+(defun project-files-within-limits (root flat-p)
   "Return the files under ROOT to index and, when a limit is hit, its name."
   (let ((files nil)
         (remaining +package-scan-byte-limit+))
@@ -145,7 +171,8 @@ the limit hit, if any."
                         (when (source-file-p path stat)
                           (push (cons path (sb-posix:stat-size stat)) files)))
                       :skip-unreadable-p t
-                      :skip-hidden-p t)
+                      :skip-hidden-p t
+                      :flat-p flat-p)
       (declare (ignore complete-p))
       ;; Check every size before reading, so that nothing is parsed in vain.
       (loop for (nil . size) in files
@@ -190,11 +217,12 @@ the limit hit, if any."
         ((or file-error sb-posix:syscall-error) () nil)))
     index))
 
-(defun build-project-index (root &optional (syntax-for (constantly nil)))
-  "Index the package definitions under ROOT. SYNTAX-FOR, called with a file, gives
-the reader syntaxes to read it with. When a limit is hit, return nil and its name."
+(defun build-project-index (root &optional (syntax-for (constantly nil)) flat-p)
+  "Index the package definitions under ROOT, or only those of the files directly in
+ROOT when FLAT-P is true. SYNTAX-FOR, called with a file, gives the reader
+syntaxes to read it with. When a limit is hit, return nil and its name."
   (check-type root pathname)
-  (multiple-value-bind (files limit) (project-files-within-limits root)
+  (multiple-value-bind (files limit) (project-files-within-limits root flat-p)
     (if limit
         (values nil limit)
         (let ((index (project:make-project-index)))
@@ -212,8 +240,8 @@ the reader syntaxes to read it with. When a limit is hit, return nil and its nam
             "~&Project read for ~A exceeded the limit of ~A; only the linted file's directory is read.~%"
             (uiop:native-namestring root) limit)))
 
-(defun index-or-limit (root syntax-for)
-  (multiple-value-bind (index limit) (build-project-index root syntax-for)
+(defun index-or-limit (root syntax-for flat-p)
+  (multiple-value-bind (index limit) (build-project-index root syntax-for flat-p)
     (when limit
       (report-project-read-limit root limit))
     (or index :limited)))
@@ -226,9 +254,11 @@ the reader syntaxes to read it with. When a limit is hit, return nil and its nam
   (when (some (lambda (rule)
                 (and (rule:rule-needs-project-index-p rule) (rule:eligible-file-p rule path)))
               rules)
-    (let* ((root (project-root file))
+    (let* ((project (lint-project-root file))
+           (root (or project (uiop:pathname-directory-pathname file)))
            (index (or (gethash root indexes)
-                      (setf (gethash root indexes) (index-or-limit root syntax-for)))))
+                      (setf (gethash root indexes)
+                            (index-or-limit root syntax-for (null project))))))
       (if (eq index :limited)
           (let ((directory (uiop:pathname-directory-pathname file)))
             (or (gethash (list root directory) indexes)

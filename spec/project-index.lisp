@@ -80,9 +80,52 @@
                    (let ((target (merge-pathnames (cdr pair) root)))
                      (ensure-directories-exist target)
                      (uiop:copy-file (merge-pathnames (car pair) fixture) target)))
+                 ;; Below a qlfile, a .mallet.lisp must not narrow the index.
+                 (with-open-file (out (merge-pathnames "src/.mallet.lisp" root)
+                                      :direction :output))
                  (check-unrequested-index root)
                  (check-project-index root))
             (uiop:delete-directory-tree root :validate t :if-does-not-exist :ignore)))))))
+
+(defun call-without-markers-above (tree function)
+  "Call FUNCTION as if no project marker existed outside TREE, which may sit below one."
+  (let ((file-exists (fdefinition 'uiop:file-exists-p))
+        (directory-exists (fdefinition 'uiop:directory-exists-p)))
+    (flet ((only-inside (exists)
+             (lambda (path)
+               (and (uiop:subpathp path tree) (funcall exists path)))))
+      (unwind-protect
+           (sb-ext:without-package-locks
+             (setf (fdefinition 'uiop:file-exists-p) (only-inside file-exists)
+                   (fdefinition 'uiop:directory-exists-p) (only-inside directory-exists))
+             (funcall function))
+        (sb-ext:without-package-locks
+          (setf (fdefinition 'uiop:file-exists-p) file-exists
+                (fdefinition 'uiop:directory-exists-p) directory-exists))))))
+
+(deftest project-index-outside-a-project
+  (uiop:with-temporary-file (:pathname unique :prefix "mallet-outside-")
+    (let ((root (uiop:ensure-directory-pathname (concatenate 'string (namestring unique) "-root")))
+          (fixture (merge-pathnames "spec/project-index/" (asdf:system-source-directory "mallet/spec"))))
+      (ensure-directories-exist (merge-pathnames "sub/" root))
+      (unwind-protect
+           (let ((tree (truename root)))
+             (uiop:copy-file (merge-pathnames "packages.source" fixture)
+                             (merge-pathnames "packages.lisp" tree))
+             (uiop:copy-file (merge-pathnames "tests.source" fixture)
+                             (merge-pathnames "sub/tests.lisp" tree))
+             (ok (equal (call-without-markers-above
+                         tree
+                         (lambda ()
+                           (mapcar #'rule:diagnostic-message
+                                   (app:lint-project-source
+                                    "(print first) (print sample/import-tests)"
+                                    "consumer.lisp" (merge-pathnames "consumer.lisp" tree)
+                                    (list fixture-exports (fixture-test-packages))
+                                    (make-hash-table :test #'equal)))))
+                        '("first"))
+                 "The directory's own files are indexed, its subdirectories are not"))
+        (uiop:delete-directory-tree root :validate t :if-does-not-exist :ignore)))))
 
 (deftest colon-designators-in-project-index
   (let ((index (project:make-project-index)))

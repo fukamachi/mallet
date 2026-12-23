@@ -937,7 +937,7 @@ Exported struct definitions should have docstrings. Checks both the body string 
 
 ### Exported definitions
 
-For `:missing-docstring`, `:missing-variable-docstring` and `:missing-struct-docstring`, a definition is exported when the `in-package` form above it in the same file names a package whose `defpackage` or `define-package` form lists the name in `:export`. A `(setf name)` function counts as exported when `name` is. Those package forms are read from the `.lisp` files of the project.
+For `:missing-docstring`, `:missing-variable-docstring` and `:missing-struct-docstring`, a definition is exported when the `in-package` form above it in the same file names a package whose `defpackage` or `define-package` form lists the name in `:export`. A `(setf name)` function counts as exported when `name` is. Those package forms are read from the `.lisp` files of the project; [Configuration](docs/configuration.md#which-files-are-read-for-package-definitions) says which directory that is.
 
 When Mallet cannot tell that a name is exported, the rules do not report the definition unless `:exported-only` is `nil`. This includes:
 
