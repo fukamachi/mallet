@@ -764,7 +764,8 @@ forms start that a guarded package form leaves unchecked."
                         force-p files list-p verbose)
       (parse-args arguments)
     (setf *debug-mode* (or debug *debug-mode*)
-          formatter:*no-color* no-color)
+          formatter:*no-color* no-color
+          project:*reported-limit-roots* (make-hash-table :test #'equal))
     (cond
       (list-p (print-list-rules) 0)
       (init-p
@@ -784,7 +785,8 @@ forms start that a guarded package form leaves unchecked."
   "Lint the command-line arguments and exit with the resulting status."
   (let ((arguments (uiop:command-line-arguments))
         (*debug-mode* *debug-mode*)
-        (formatter:*no-color* nil))
+        (formatter:*no-color* nil)
+        (project:*reported-limit-roots* nil))
     (when (and (not (eq uiop:*image-dumped-p* :executable))
                (equal (first arguments) "--"))
       (pop arguments))

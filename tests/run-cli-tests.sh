@@ -25,6 +25,7 @@ sbcl --noinform --non-interactive \
 ./tests/cli-config-validation-errors-test.sh
 ./tests/cli-end-of-options-separator-test.sh
 ./tests/cli-glob-test.sh
+./tests/cli-test.sh
 ./tests/cli-unread-code-test.sh
 ./tests/cli-pythonic-string-test.sh
 ./tests/cli-curry-compose-test.sh
