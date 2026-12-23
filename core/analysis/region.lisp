@@ -1,6 +1,7 @@
 (defpackage #:mallet/core/analysis/region
   (:use #:cl)
   (:local-nicknames (#:node #:mallet/core/syntax/node)
+                    (#:platform #:mallet/core/source/platform)
                     (#:resolve #:mallet/core/analysis/symbol-resolve)
                     (#:shape #:mallet/core/analysis/shape)
                     (#:feature #:mallet/core/syntax/feature)
@@ -54,7 +55,7 @@ Data takes precedence over reader-conditional ambiguity."
                        (and (equal name (symbol-name feature))
                             (let ((home (symbol-package feature)))
                               (and home (equal package (package-name home))))))
-                     *features*))))
+                     (platform:source-features)))))
         (:and (every #'active-feature-condition-p operands))
         (:or (some #'active-feature-condition-p operands))
         (:not (not (active-feature-condition-p (first operands))))))))

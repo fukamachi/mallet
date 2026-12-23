@@ -50,3 +50,37 @@ jobs:
         run: |
           make build
           ./mallet --version
+
+  other-lisp:
+    name: miser on ubuntu-latest
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Install Roswell
+        env:
+          LISP: sbcl-bin
+        run: |
+          curl -L https://raw.githubusercontent.com/roswell/roswell/master/scripts/install-for-ci.sh | sh
+          mkdir -p "$HOME/.local/bin"
+          printf '#!/bin/sh\nexec ros run -- "$@"\n' > "$HOME/.local/bin/sbcl"
+          chmod u+x "$HOME/.local/bin/sbcl"
+
+      - name: Install Qlot
+        run: |
+          installer="$RUNNER_TEMP/qlot-installer-1.8.6.sh"
+          curl --fail --silent --show-error --location --output "$installer" \
+            https://github.com/fukamachi/qlot/releases/download/1.8.6/qlot-installer-1.8.6.sh
+          test -s "$installer"
+          QLOT_BIN_DIR="$HOME/.local/bin" sh "$installer"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Install dependencies
+        run: |
+          qlot install --no-deps
+          qlot exec ros -e '(ql:quickload :mallet/executable)'
+
+      - name: Compare Miser with SBCL
+        run: scripts/check-portability.sh

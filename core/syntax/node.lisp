@@ -24,10 +24,10 @@ states for each which uses inside it an analysis sees.")
   "The kinds other than :LIST that wrap the forms written directly in them.")
 
 (defparameter *brackets*
-  '((:curry #\{ #\}) (:compose #\[ #\]) (:join #\LEFT-POINTING_DOUBLE_ANGLE_QUOTATION_MARK
-                                               #\RIGHT-POINTING_DOUBLE_ANGLE_QUOTATION_MARK)
-    (:fork #\SINGLE_LEFT-POINTING_ANGLE_QUOTATION_MARK
-           #\SINGLE_RIGHT-POINTING_ANGLE_QUOTATION_MARK))
+  `((:curry #\{ #\}) (:compose #\[ #\])
+    ;; Not every Lisp knows the names of these characters.
+    (:join ,(code-char #xAB) ,(code-char #xBB))
+    (:fork ,(code-char #x2039) ,(code-char #x203A)))
   "The MARKER of each kind of :BRACKET node, with its opening and closing characters.")
 
 (defstruct (node (:constructor %make-node)

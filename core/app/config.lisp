@@ -1,6 +1,7 @@
 (defpackage #:mallet/core/app/config
   (:use #:cl)
   (:local-nicknames (#:glob #:trivial-glob)
+                    (#:platform #:mallet/core/source/platform)
                     (#:reader #:mallet/core/syntax/reader)
                     (#:registry #:mallet/core/rules/preset)
                     (#:rule #:mallet/core/rule/rule))
@@ -499,10 +500,10 @@ or enable :package-entry twice."
     (unless (probe-file path)
       (invalid-config :file-not-found path "Config file not found: ~A" path))
     (handler-case
-        (with-open-file (stream path)
-          (multiple-value-bind (form presets) (read-config-form stream)
-            (parse-config form (uiop:pathname-directory-pathname path)
-                          presets preset-override enable-rules disable-rules)))
+        (multiple-value-bind (form presets)
+            (platform:call-with-text-file #'read-config-form path)
+          (parse-config form (uiop:pathname-directory-pathname path)
+                        presets preset-override enable-rules disable-rules))
       ((or end-of-file reader-error stream-error type-error program-error arithmetic-error
            cell-error parse-error package-error rule:rule-error simple-error)
           (condition)

@@ -86,6 +86,8 @@ then column order.
 
 `--init` writes a config for an existing project; see [Adopting Mallet](adopting.md).
 
+`--fix`, `--fix-dry-run` and `--init` exit with `3` on [Lisps other than SBCL](installation.md#other-lisps).
+
 ## Auto-Fix
 
 Mallet can automatically fix many common violations:

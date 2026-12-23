@@ -5,7 +5,18 @@
            #:built-in-preset-names))
 (in-package #:mallet/core/rules/preset)
 
-(defvar *built-in-rules* nil)
+(defmacro built-in-rule-texts ()
+  "The texts of the built-in rule files, in the order of mallet.asd."
+  (list 'quote
+        (loop for file in (asdf:component-children
+                           (asdf:find-component (asdf:find-system "mallet/core") "core/rules"))
+              when (typep file 'asdf:static-file)
+                collect (uiop:read-file-string (asdf:component-pathname file)
+                                               :external-format :utf-8))))
+
+;; mallet.asd loads the rule files again whenever one changes.  A Lisp that builds a
+;; program from the compiled files alone runs no such step and has only these texts.
+(defvar *built-in-rules* (mapcan #'read-rules (built-in-rule-texts)))
 
 (defparameter *stale-suppression-rule*
   (mallet/rule:make-tree-rule "stale-suppression" :warning :cleanliness nil (constantly nil)))

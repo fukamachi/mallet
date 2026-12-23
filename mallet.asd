@@ -40,13 +40,14 @@
   :perform (test-op (o c) (symbol-call :rove '#:run c)))
 
 (defsystem "mallet/core"
-  :depends-on ("eclector" "trivial-glob" "sb-posix")
+  :depends-on ("eclector" "trivial-glob" (:feature :sbcl "sb-posix"))
   :components
   ((:file "core/source/text")
+   (:file "core/source/platform")
    (:file "core/syntax/trivia" :depends-on ("core/source/text"))
    (:file "core/syntax/node" :depends-on ("core/syntax/trivia"))
    (:file "core/syntax/feature" :depends-on ("core/syntax/node"))
-   (:file "core/syntax/reader" :depends-on ("core/syntax/node" "core/syntax/trivia" "core/syntax/feature"))
+   (:file "core/syntax/reader" :depends-on ("core/source/platform" "core/syntax/node" "core/syntax/trivia" "core/syntax/feature"))
    (:file "core/syntax/verify" :depends-on ("core/syntax/node" "core/syntax/trivia"))
    (:file "core/analysis/symbol-resolve" :depends-on ("core/syntax/node"))
    (:file "core/analysis/project" :depends-on ("core/syntax/node"))
@@ -58,7 +59,7 @@
    (:file "core/analysis/cl-shapes" :depends-on ("core/analysis/shape" "core/analysis/symbol-resolve"
                                                                   "core/syntax/feature"))
    (:file "core/analysis/layout" :depends-on ("core/syntax/node" "core/analysis/cl-shapes"))
-   (:file "core/analysis/region" :depends-on ("core/analysis/cl-shapes"))
+   (:file "core/analysis/region" :depends-on ("core/source/platform" "core/analysis/cl-shapes"))
    (:file "core/analysis/binding" :depends-on ("core/analysis/region"))
    (:file "core/analysis/lambda-list" :depends-on ("core/analysis/region"))
    (:file "core/analysis/function-reference" :depends-on ("core/analysis/region"))
@@ -117,12 +118,12 @@
                             (loop for child in (component-children component)
                                   when (typep child 'static-file)
                                     collect (component-pathname child)))))
-   (:file "core/app/config" :depends-on ("core/rules" "core/syntax/reader"))
+   (:file "core/app/config" :depends-on ("core/source/platform" "core/rules" "core/syntax/reader"))
    (:file "core/app/fix-plan" :depends-on ("core/analysis/cl-shapes" "core/analysis/layout"
                                          "core/rule/rule" "core/syntax/reader"))
    (:file "core/app/text-format" :depends-on ("core/source/text" "core/rule/rule"))
-   (:file "core/app/project" :depends-on ("core/analysis/project" "core/syntax/reader" "core/rule/rule"))
-   (:file "core/app/fix-files" :depends-on ("core/app/fix-plan" "core/app/project" "core/engine/lint"))
+   (:file "core/app/project" :depends-on ("core/source/platform" "core/analysis/project" "core/syntax/reader" "core/rule/rule"))
+   (:file "core/app/fix-files" :depends-on ("core/source/platform" "core/app/fix-plan" "core/app/project" "core/engine/lint"))
    (:file "core/app/dev-lint" :depends-on ("core/engine/lint"
                                           "core/app/project"))))
 

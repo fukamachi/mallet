@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-Mallet is a linter for Common Lisp (SBCL only). Key constraint: **file-based analysis only** — does not load/compile systems, just analyzes source text. Do not propose implementations that require system loading.
+Mallet is a linter for Common Lisp. It runs on SBCL; other Lisps lint only, without `--fix` and `--init`. Everything that depends on the implementation is in `core/source/platform.lisp`. Key constraint: **file-based analysis only** — does not load/compile systems, just analyzes source text. Do not propose implementations that require system loading.
 
 Rule classification criteria are in `docs/rule-classification.md`.
 
@@ -25,6 +25,7 @@ Rules must report only definite, unambiguous issues. No subjective style prefere
 command make                                  # Build standalone executable
 command make test                             # Unit, CLI and spec tests
 command make test-spec                        # Core specs only
+scripts/check-portability.sh <miser>          # Compare Miser with SBCL (needs MISER_DEPS or the network)
 ```
 
 `src/main.lisp` parses command-line arguments. `core/app/` owns configuration,
