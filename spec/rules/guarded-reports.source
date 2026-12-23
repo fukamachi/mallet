@@ -1,0 +1,40 @@
+ (let* ((*x* a)) (g))
+;^^^^^^^^^^^^^^^^^^^^ needless-let* warning: Use 'let' instead of 'let*' when bindings don't depend on each other
+ (let* ((y a) (*x* a)) (g y))
+;^^^^^^^^^^^^^^^^^^^^^^^^^^^^ needless-let* warning: Use 'let' instead of 'let*' when bindings don't depend on each other
+ (let* ((*x* 1) (y 2) (z w)) (list y z))
+;^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ needless-let* warning: Use 'let' instead of 'let*' when bindings don't depend on each other
+ (let* ((*x* 1) (y 'a) (z #'car) (u "s") (v) w) (list y z u v w))
+;^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ needless-let* warning: Use 'let' instead of 'let*' when bindings don't depend on each other
+ (let* ((*x* 1) (y #+sbcl 2 #-sbcl w)) y)
+;^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ needless-let* warning: Use 'let' instead of 'let*' when bindings don't depend on each other
+ (let* ((*x* 1) (y (f))) y)
+ (let* ((*x* 1) (y 2) (z (f))) (list y z))
+ (let* ((*x* 1) (y *x*)) y)
+ (let* ((*x* 1) #-sbcl (y (f))) y)
+ (let* ((*x* 1) #+sbcl (y (f))) y)
+ (let* ((*x* 1) (y #+sbcl 2 #-sbcl (f))) y)
+ (let ((a #+x (ignore-errors c))) a)
+;         ^^^^^^^^^^^^^^^^^^^^^ no-ignore-errors warning: Avoid using ignore-errors; use handler-case to handle specific conditions
+ (let* ((b #+x (g) #-x (h))) b)
+;^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ needless-let* warning: Use 'let' instead of 'let*' when bindings don't depend on each other
+ (let* ((a 1) (b #+x 2 #-x a)) (list a b))
+ (let ((a 1) #+x (b (typecase c (list 1)))) a)
+;                 ^ unused-variables warning: Variable 'b' is unused
+;                   ^^^^^^^^^^^^^^^^^^^^^ missing-otherwise warning: 'typecase' should have 'otherwise' clause
+ (let (#+x (b (eval c)) (d (eval c))) d)
+;           ^ unused-variables warning: Variable 'b' is unused
+;             ^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+;                          ^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
+ (let ((a #-x (eval c))) a)
+ (let (#-x (b (eval c))) b)
+ (loop (incf x) #+x (print 1) (case x (1 2)))
+;                             ^^^^^^^^^^^^^^ missing-otherwise warning: 'case' should have 'otherwise' clause
+ (loop (incf x) #-(and) (print 1) (case x (1 2)))
+;                                 ^^^^^^^^^^^^^^ missing-otherwise warning: 'case' should have 'otherwise' clause
+ (loop #+x (print 1) (case x (1 2)))
+;                    ^^^^^^^^^^^^^^ missing-otherwise warning: 'case' should have 'otherwise' clause
+ (loop for i in l do (a) #+x (print 1) (case i (1 2)))
+;                                      ^^^^^^^^^^^^^^ missing-otherwise warning: 'case' should have 'otherwise' clause
+ (loop (incf x) #-x (case x (1 2)))
+ (loop for i in l #+x (case i (1 2)) collect i)

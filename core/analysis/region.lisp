@@ -111,20 +111,24 @@ Rules read its operand as code.  A #- operand stays unread."
               (condition (when operand (node:node-feature-condition operand))))
          (and (consp condition) (feature:condition-possible-p condition)))))
 
-(defparameter *position-free-roles* '(:form :cond-clause :key-clause)
+(defparameter *position-free-roles* '(:form :cond-clause :key-clause :binding :do-binding)
   "Roles of list elements that do not depend on the number of elements before them.")
 
 (defun role-after-guard (resolver role prefix guard)
   "Return the role of the elements from GUARD on in a list of ROLE that starts
 with PREFIX, or :UNKNOWN when it depends on which features are present."
   (let ((head (first prefix)))
-    (if (or (null head)
-            (and (eq role :form)
-                 (or (cl-shapes:cl-head-p resolver head "LOOP")
-                     (cl-shapes:cl-head-p resolver head "DEFGENERIC")
-                     (and (cl-shapes:cl-head-p resolver head "DEFMETHOD")
-                          (not (cl-shapes:method-lambda-list resolver (cddr prefix)))))))
-        :unknown
+    (cond
+      ;; A binding has one place after its name, for its value.
+      ((and head (member role '(:binding :do-binding))) :form)
+      ((and (eq role :form)
+            (or (null head)
+                (cl-shapes:cl-head-p resolver head "LOOP")
+                (cl-shapes:cl-head-p resolver head "DEFGENERIC")
+                (and (cl-shapes:cl-head-p resolver head "DEFMETHOD")
+                     (not (cl-shapes:method-lambda-list resolver (cddr prefix))))))
+       :unknown)
+      (t
         ;; Stand GUARD in for more elements than any shape gives a fixed role.
         (let* ((groups (mapcar #'list (append prefix (make-list 8 :initial-element guard))))
                (roles (nthcdr (length prefix)
@@ -134,7 +138,33 @@ with PREFIX, or :UNKNOWN when it depends on which features are present."
           (if (and (member (first roles) *position-free-roles*)
                    (every (lambda (other) (eq other (first roles))) roles))
               (first roles)
-              :unknown)))))
+              :unknown))))))
+
+(defun loop-body-roles (resolver prefix rest)
+  "Return the roles of REST, the elements of a LOOP from its first reader
+conditional on, after PREFIX.  Return NIL unless that conditional stands in a
+body and every conditional in REST holds a compound form or nothing."
+  (flet ((compound-p (node)
+           (let ((operand (shape:operand-node node)))
+             (and operand (eq (node:node-kind operand) :list))))
+         (conditional-p (node)
+           (eq (node:node-kind node) :feature)))
+    (let* ((arguments (remove-if #'conditional-p (rest prefix)))
+           (word (find :symbol arguments :key #'node:node-kind :from-end t))
+           (plain (remove-if #'conditional-p rest)))
+      (when (and (every (lambda (node) (or (not (conditional-p node)) (compound-p node))) rest)
+                 (if word
+                     (member (node:node-name word) '("DO" "DOING" "INITIALLY" "FINALLY")
+                             :test #'equal)
+                     ;; A simple LOOP holds only compound forms.
+                     (every #'compound-p (append arguments plain))))
+        (let ((roles (nthcdr (length arguments)
+                             (rest (cl-shapes:form-roles
+                                    resolver
+                                    (mapcar #'list (append (list (first prefix))
+                                                           arguments plain)))))))
+          (loop for node in rest
+                collect (if (conditional-p node) :form (pop roles))))))))
 
 (defun cl-case-family-p (resolver head)
   (let ((name (when head (node:node-name head))))
@@ -202,18 +232,27 @@ with PREFIX, or :UNKNOWN when it depends on which features are present."
                       (visit-groups groups (cl-shapes:form-roles resolver groups) region)))
                    (t (visit-children prefix region :form 0)))
                  (when guard
-                   (visit-children
-                    (nthcdr guard children) region
-                    (cond
-                      ((plusp depth)
-                       (if (cl-shapes:cl-head-p resolver (first prefix) "LOOP")
-                           :unknown
-                           (role-class role)))
-                      ((and (eq (region-dialect region) :coalton)
-                            (not (cl-case-family-p resolver (first prefix))))
-                       (if prefix :form :unknown))
-                      (t (role-after-guard resolver role prefix (nth guard children))))
-                    depth nil deferred-p))))
+                   (let* ((rest (nthcdr guard children))
+                          (loop-roles
+                            (when (and (zerop depth)
+                                       (eq role :form)
+                                       (eq (region-dialect region) :common-lisp)
+                                       (cl-shapes:cl-head-p resolver (first prefix) "LOOP"))
+                              (loop-body-roles resolver prefix rest)))
+                          (guard-role
+                            (unless loop-roles
+                              (cond
+                                ((plusp depth)
+                                 (if (cl-shapes:cl-head-p resolver (first prefix) "LOOP")
+                                     :unknown
+                                     (role-class role)))
+                                ((and (eq (region-dialect region) :coalton)
+                                      (not (cl-case-family-p resolver (first prefix))))
+                                 (if prefix :form :unknown))
+                                (t (role-after-guard resolver role prefix (nth guard children)))))))
+                     (dolist (child rest)
+                       (visit child region (if loop-roles (pop loop-roles) guard-role)
+                              depth nil deferred-p))))))
              (visit-coalton-escape (children region role)
                (let ((body-region (make-region :common-lisp t))
                      (position 0))

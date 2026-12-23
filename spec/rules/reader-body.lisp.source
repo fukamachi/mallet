@@ -41,8 +41,10 @@
   (progn (a) #+sbcl (b))
   (progn (a) #-sbcl (b))
   (let (#+sbcl (x 1) (y (eval z))) (list x y))
+;                       ^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
   (defun f (&optional a #+sbcl &key (b (eval a))) "D." (list a b))
   (let (#-sbcl (x 1) (y (eval z))) (list x y))
+;                       ^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
   (defun f (&optional a #-sbcl &key (b (eval a))) "D." (list a b))
   (progn (a) #+sbcl (if x y))
 ;            ^^^^^^^^^^^^^^^ missing-else warning: Use 'when' or 'unless' instead of 'if' without else clause
@@ -67,6 +69,7 @@
   (progn (a) #+(version>= 7) (b))
   (if x #+(version>= 7) 1)
   (let (#+(version>= 7) (x 1) (y (eval z))) (list x y))
+;                                ^^^^^^^^ no-eval warning: Avoid using cl:eval at runtime for safety
   ;; A directive before a guarded form covers it.
   ;; mallet:suppress no-eval -- wanted
   #+sbcl (eval x)

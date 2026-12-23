@@ -63,11 +63,11 @@
 ;;                                    ^^^^^^ common-lisp certain data
   (let (#+e (x (first)) #-e (x (second)) (y (third))) (body))
 ;;                                                    ^^^^^^ common-lisp certain form
-;;          ^^^^^^^^^^^ common-lisp certain unknown
+;;          ^^^^^^^^^^^ common-lisp certain part
 ;;                          ^^^^^^^^^^^^ common-lisp certain unknown
-;;             ^^^^^^^ common-lisp certain unknown
+;;             ^^^^^^^ common-lisp certain form
 ;;                             ^^^^^^^^ common-lisp certain unknown
-;;                                       ^^^^^^^^^^^ common-lisp certain unknown
+;;                                       ^^^^^^^^^^^ common-lisp certain part
   (dotimes (#+e i #-e j #+e (up) #-e (down) (result)) (body))
 ;;              ^ common-lisp certain unknown
 ;;                    ^ common-lisp certain unknown
