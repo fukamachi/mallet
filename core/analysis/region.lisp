@@ -266,6 +266,17 @@ with PREFIX, or :UNKNOWN when it depends on which features are present."
                                       (t depth))
                                     quote-depth deferred-p))
                    ((eq kind :list) (visit-list children region role depth deferred-p))
+                   ;; Arguments of a call.  A name among them is read as after #'.
+                   ;; A clause of ‹› is not a call, and its elements are forms.
+                   ((member kind '(:bracket :clause))
+                    (let ((name (and (eq kind :bracket) (node:unchecked-name-operand node))))
+                      (dolist (child children)
+                        (visit child region
+                               (cond
+                                 ((eq child-role :unknown) :unknown)
+                                 ((eq child name) :part)
+                                 (t :form))
+                               depth nil deferred-p))))
                    ((and (eq kind :opaque) (eq class :form))
                     (node:map-interpolation-forms
                      (lambda (delimiter start end forms)

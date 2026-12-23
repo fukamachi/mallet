@@ -300,8 +300,10 @@
                        (let ((target (gethash reference labels)))
                          (when (and target (not (member reference references)))
                            (visit target (cons reference references))))))))
-                 ((:list :quote :backquote :unquote :unquote-splicing :function :read-eval)
-                  (unless (gethash node visited)
+                 (otherwise
+                  (when (and (member (rule:node-kind node)
+                                     (list* :list :read-eval rule:*form-wrapper-kinds*))
+                             (not (gethash node visited)))
                     (setf (gethash node visited) t)
                     (mapc #'visit (rule:node-children node)))))))
       (visit form))

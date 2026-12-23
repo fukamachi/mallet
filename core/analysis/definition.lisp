@@ -98,7 +98,7 @@
                (find #\: (legacy-string (first parts))))
       (dolist (body (cdddr parts))
         (funcall visit body))))
-  (when (member (node:node-kind form) '(:list :quote :function :backquote :unquote :unquote-splicing))
+  (when (member (node:node-kind form) (cons :list node:*form-wrapper-kinds*))
     (dolist (child (project:legacy-children form))
       (coalton-lisp-forms child visit))))
 
@@ -175,7 +175,7 @@
                                    (t complexity-p))))
                            (dolist (child (rest parts))
                              (visit child child-complexity))))))))
-                 ((:backquote :unquote :unquote-splicing :function)
+                 ((:bracket :clause :backquote :unquote :unquote-splicing :function)
                   (dolist (child (node:node-children form))
                     (visit child complexity-p))))))
       (dolist (form (project:legacy-children tree))

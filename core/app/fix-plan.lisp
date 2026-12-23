@@ -96,9 +96,11 @@
                (loop for index from (- start from) below (- end from)
                      always (member (char text index) '(#\Space #\Tab))))))))
 
-(defun token-constituent-p (character)
+(defun token-constituent-p (character syntax)
   (and character (not (trivia:whitespace-p character))
-       (not (find character "()\"';`,"))))
+       (not (find character "()\"';`,"))
+       (not (and (member :curry-compose syntax)
+                 (some (lambda (pair) (member character (rest pair))) node:*brackets*)))))
 
 (defun symbol-ends-at-p (node end)
   (and (< (node:node-start node) end)
@@ -109,26 +111,26 @@
 
 (defun token-tail (text end &key tree syntax)
   (let ((last (char text (1- end))))
-    (if (and (not (token-constituent-p last))
+    (if (and (not (token-constituent-p last syntax))
              (< 1 end)
              (char= #\\ (char text (- end 2)))
              (symbol-ends-at-p (or tree (reader:read-source text :syntax syntax)) end))
         #\\
         last)))
 
-(defun joins-token-p (left right)
-  (or (and (token-constituent-p left) (token-constituent-p right))
+(defun joins-token-p (left right syntax)
+  (or (and (token-constituent-p left syntax) (token-constituent-p right syntax))
       (and (eql left #\#) right (find right "(\"'"))
       (and (eql left #\,) (eql right #\@))))
 
 (defun separate-tokens (replacement left right syntax)
   (if (zerop (length replacement))
-      (if (joins-token-p left right) " " "")
+      (if (joins-token-p left right syntax) " " "")
       (concatenate 'string
-                   (when (joins-token-p left (char replacement 0)) " ")
+                   (when (joins-token-p left (char replacement 0) syntax) " ")
                    replacement
                    (when (joins-token-p (token-tail replacement (length replacement) :syntax syntax)
-                                    right)
+                                    right syntax)
                      " "))))
 
 (defun separate-edit-tokens (edit source replacement left right syntax)
@@ -138,9 +140,9 @@
         (separate-tokens replacement left right syntax)
         (separate-tokens replacement
                          (unless (and (plusp start)
-                                      (joins-token-p (char source (1- start)) (char source start)))
+                                      (joins-token-p (char source (1- start)) (char source start) syntax))
                            left)
-                         (unless (joins-token-p (char source (1- end)) right)
+                         (unless (joins-token-p (char source (1- end)) right syntax)
                            right)
                          syntax))))
 
@@ -199,7 +201,9 @@ Also return the applied ranges and replacement lengths in source order."
                when (and (<= position start end (length source))
                          (not (eql start previous-start))
                          (every (lambda (node) (preserves-node-p edit node)) protected))
-                 do (let* ((left (if (< position start) (token-tail source start :tree tree) previous-character))
+                 do (let* ((left (if (< position start) (token-tail source start :tree tree
+                                                                                   :syntax (reader:syntax-at changes start))
+                                     previous-character))
                            (syntax (reader:syntax-at changes start))
                            (right (when (< end (length source)) (char source end)))
                            (start-column (column-after source position start column))

@@ -136,6 +136,11 @@
                                 (trivia:preserved-token-name text start colon) offset))))
 
 (defun record-raw-uses (table node text)
+  (when (eq :brackets (node:node-marker node))
+    (setf text (substitute-if #\Space (lambda (char)
+                                       (some (lambda (pair) (member char (rest pair)))
+                                             node:*brackets*))
+                              text)))
   (loop with limit = (length text)
         with start = 0
         with block-depth = 0
@@ -161,8 +166,9 @@
 
 (defun operands-visible-p (node)
   (case (node:node-kind node)
-    ((:root :list :quote :function :backquote :unquote :unquote-splicing :feature) t)
-    (:dispatch (node:node-label-number node #\=))))
+    ((:root :list :feature) t)
+    (:dispatch (node:node-label-number node #\=))
+    (otherwise (member (node:node-kind node) node:*form-wrapper-kinds*))))
 
 (defun map-interpolated-nodes (function node)
   (node:map-interpolation-forms

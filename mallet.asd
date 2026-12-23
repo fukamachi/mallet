@@ -133,6 +133,7 @@
    (:file "spec/config")
    (:file "spec/file-cases")
    (:file "spec/syntax" :depends-on ("spec/file-cases"))
+   (:file "spec/brackets")
    (:file "spec/layer-check")
    (:file "spec/resolve" :depends-on ("spec/file-cases"))
    (:file "spec/region" :depends-on ("spec/file-cases"))

@@ -26,8 +26,8 @@
   (or (string-equal "TO-BOOLEAN" (walk:base-name node))
       (case (rule:node-kind node)
         (:list (some #'contains-to-boolean-p (walk:form-elements node)))
-        ((:quote :backquote :unquote :unquote-splicing :function)
-         (some #'contains-to-boolean-p (rule:node-children node))))))
+        (otherwise (when (member (rule:node-kind node) rule:*form-wrapper-kinds*)
+                     (some #'contains-to-boolean-p (rule:node-children node)))))))
 
 (defun missing-to-boolean (rule root comment-ends)
   (let ((findings nil))

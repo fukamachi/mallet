@@ -255,7 +255,7 @@ HEAD-COUNT defaults to the number of distinguished arguments in INDENT-SPEC."
                  ((:unquote :unquote-splicing)
                   (when (plusp depth)
                     (visit-children children (1- depth))))
-                 (:function (visit-children children depth))
+                 ((:bracket :clause :function) (visit-children children depth))
                  ((:quote :vector)
                   (when (plusp depth)
                     (visit-children children depth)))))))

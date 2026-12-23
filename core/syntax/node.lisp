@@ -8,12 +8,33 @@
            #:map-interpolation-forms #:map-interpolation-tokens
            #:tree-comments #:nested-block-comment-p #:node-comment-placement #:node-comment-attachment
            #:node-prefix-end #:node-close-start #:node-start-column #:node-text-before
-           #:node-text-before-close #:node-feature-condition #:dotted-list-dot #:tree-comment-ends))
+           #:node-text-before-close #:node-feature-condition
+           #:*kinds* #:*form-wrapper-kinds* #:*brackets* #:bracket-name-operand #:unchecked-name-operand
+           #:mark-clauses #:dotted-list-dot #:tree-comment-ends))
 (in-package #:mallet/core/syntax/node)
+
+(defparameter *kinds*
+  '(:root :list :bracket :clause :symbol :string :number :character :quote :function
+    :backquote :unquote :unquote-splicing :vector :feature :read-eval :pathname
+    :dispatch :opaque :comment)
+  "Every kind a node can have.  MAKE-NODE accepts no other, and spec/brackets.lisp
+states for each which uses inside it an analysis sees.")
+
+(defparameter *form-wrapper-kinds*
+  '(:bracket :clause :quote :backquote :unquote :unquote-splicing :function)
+  "The kinds other than :LIST that wrap the forms written directly in them.")
+
+(defparameter *brackets*
+  '((:curry #\{ #\}) (:compose #\[ #\]) (:join #\LEFT-POINTING_DOUBLE_ANGLE_QUOTATION_MARK
+                                               #\RIGHT-POINTING_DOUBLE_ANGLE_QUOTATION_MARK)
+    (:fork #\SINGLE_LEFT-POINTING_ANGLE_QUOTATION_MARK
+           #\SINGLE_RIGHT-POINTING_ANGLE_QUOTATION_MARK))
+  "The MARKER of each kind of :BRACKET node, with its opening and closing characters.")
 
 (defstruct (node (:constructor %make-node)
                  (:print-object print-node))
-  (kind :opaque :type keyword :read-only t)
+  ;; Written again only by MARK-CLAUSES.
+  (kind :opaque :type keyword)
   (start 0 :type (integer 0) :read-only t)
   (end 0 :type (integer 0) :read-only t)
   (parent nil :type (or null node))
@@ -50,7 +71,7 @@
 (defun opening-end (kind text start end children)
   (case kind
     (:root start)
-    ((:list :quote :backquote :unquote) (1+ start))
+    ((:list :bracket :clause :quote :backquote :unquote) (1+ start))
     (:unquote-splicing (+ start 2))
     ((:vector :function :feature :read-eval :pathname :dispatch :number)
      (when (or children (eq kind :vector))
@@ -58,6 +79,7 @@
 
 (defun make-node (kind source start end &key children prefix marker name value feature-condition interpolation
                                              recovery-start recovery-end recovery-heads)
+  (assert (member kind *kinds*))
   (let* ((text (text:source-text source))
          (opening-end (opening-end kind text start end children))
          (node (%make-node :kind kind :source source :start start :end end
@@ -65,7 +87,7 @@
                            :name name :value value :prefix-end opening-end
                            :recovery-start recovery-start :recovery-end recovery-end :recovery-heads recovery-heads
                            :feature-condition feature-condition
-                           :close-start (when (member kind '(:list :vector)) (1- end))
+                           :close-start (when (member kind '(:list :vector :bracket :clause)) (1- end))
                            :comment-placement
                            (when (eq kind :comment)
                              (trivia:comment-placement source start)))))
@@ -75,6 +97,35 @@
                    (node-before-start child) before
                    before (node-end child)))
     node))
+
+(defun bracket-name-operand (node)
+  "The element of the :BRACKET node NODE that names a function or operator rather
+than being evaluated, or NIL."
+  (let ((children (node-children node)))
+    (case (node-marker node)
+      (:curry (let ((first (first children)))
+                (if (and first (eq :number (node-kind first)) (typep (node-value first) '(integer 0)))
+                    (second children)
+                    first)))
+      ((:join :fork) (first children)))))
+
+(defun unchecked-name-operand (node)
+  "The BRACKET-NAME-OPERAND of NODE when it is a list other than a LAMBDA
+expression, whose contents are not calls."
+  (let* ((name (bracket-name-operand node))
+         (head (when (and name (eq :list (node-kind name)))
+                 (first (node-children name)))))
+    (when (and name (eq :list (node-kind name))
+               (not (and head (equal "LAMBDA" (node-name head)))))
+      name)))
+
+(defun mark-clauses (nodes)
+  "Make each list among NODES, one under a reader conditional included, a :CLAUSE,
+which is not a call."
+  (dolist (node nodes)
+    (case (node-kind node)
+      (:list (setf (node-kind node) :clause))
+      (:feature (mark-clauses (rest (node-children node)))))))
 
 (defun attach-comment (comment parent previous next)
   (setf (node-parent comment) parent

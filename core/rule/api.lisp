@@ -32,7 +32,7 @@
                 #:node-children #:node-parent #:node-marker #:node-prefix-end
                 #:keyword-named-p #:dotted-list-dot #:tree-comment-ends #:tree-comments
                 #:node-close-start #:node-feature-condition #:node-recovery-text #:node-label-number
-                #:map-interpolation-forms)
+                #:map-interpolation-forms #:unchecked-name-operand #:*form-wrapper-kinds*)
   (:export #:make-rule #:make-text-rule #:make-package-rule #:make-definition-rule #:make-tree-rule #:define-rule #:pattern
            #:map-metric-definitions #:metric-line-counts #:metric-complexity
            #:definition-form #:definition-kind #:definition-name
@@ -50,7 +50,7 @@
            #:node-children #:node-parent #:node-marker #:node-prefix-end
            #:keyword-named-p #:dotted-list-dot #:tree-comment-ends #:tree-comments
            #:node-close-start #:node-feature-condition #:node-recovery-text #:node-label-number
-           #:map-interpolation-forms #:disabled-conditional-p
+           #:map-interpolation-forms #:unchecked-name-operand #:*form-wrapper-kinds* #:disabled-conditional-p
            #:package-references
            #:diagnostic #:make-diagnostic #:diagnostic-rule-name #:diagnostic-severity
            #:diagnostic-message #:diagnostic-help #:diagnostic-start #:diagnostic-end

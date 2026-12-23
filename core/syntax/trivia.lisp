@@ -5,6 +5,7 @@
            #:comment-placement #:escaped-text-end #:raw-package-marker #:preserved-token-name
            #:character-literal-end #:triple-quote-position
            #:pythonic-string-opening-p #:pythonic-string-end
+           #:unmatched-bracket-position
            #:map-source-names #:source-name-occurs-p
            #:name-bounded-p #:map-bounded-words #:bounded-word-p #:blank-ranges))
 (in-package #:mallet/core/syntax/trivia)
@@ -138,6 +139,51 @@ Their quotes and contents are then passed over, unless one is never closed."
                   (setf index (or (block-comment-end text (1+ index) end) end)))
                  (t (incf index)))))))
 
+(defun opaque-text-end (text index end pythonic-p)
+  "The offset after the comment, string, escaped name, escape or character literal
+that starts at INDEX, or NIL when none does."
+  (let ((char (char text index))
+        (next (when (< (1+ index) end) (char text (1+ index)))))
+    (case char
+      (#\\ (+ index 2))
+      (#\; (line-comment-end text index))
+      (#\# (case next
+             (#\| (or (block-comment-end text (1+ index) end) end))
+             (#\\ (+ index 3))))
+      (#\" (or (and (funcall pythonic-p index)
+                    (pythonic-string-end text index end))
+               (escaped-text-end text index end char)))
+      (#\| (escaped-text-end text index end char)))))
+
+(defun unmatched-bracket-position (text brackets brackets-p pythonic-p)
+  "The offset of the first of BRACKETS in TEXT that does not pair with another, or
+NIL.  BRACKETS holds (ID OPEN CLOSE) entries.  BRACKETS-P and PYTHONIC-P, called with
+an offset, say whether brackets and pythonic strings are read there.  Comments,
+strings, escaped names and character literals are passed over."
+  (let ((end (length text))
+        (index 0)
+        (open nil))
+    (loop while (< index end)
+          do (let ((char (char text index))
+                   (skip (opaque-text-end text index end pythonic-p)))
+               (cond
+                 (skip (setf index skip))
+                 (t
+                  (when (funcall brackets-p index)
+                    (let ((closed (find char brackets :key #'third)))
+                      (cond
+                        ((find char brackets :key #'second)
+                         (push (cons char index) open))
+                        ((null closed))
+                        ((and open (eql (car (first open)) (second closed)))
+                         (pop open))
+                        (t
+                         (return-from unmatched-bracket-position
+                           (if open (cdr (first open)) index))))))
+                  (incf index)))))
+    ;; The outermost bracket never closed.
+    (cdr (car (last open)))))
+
 (defun name-delimiter-p (char)
   (or (token-delimiter-p char) (char= char #\:)))
 
@@ -207,7 +253,7 @@ Their quotes and contents are then passed over, unless one is never closed."
                 (setf index limit))))))
 
 (defun name-border-p (char)
-  (or (whitespace-p char) (find char "()[]{}<>\"'`,;:#|@$!.")))
+  (or (whitespace-p char) (find char "()[]{}<>«»‹›\"'`,;:#|@$!.")))
 
 (defun bounded-word-p (name)
   "True when NAME holds no border character, so MAP-BOUNDED-WORDS yields it."
