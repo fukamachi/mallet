@@ -664,6 +664,32 @@
         (ok (eq :unchanged (files:fix-result-status result))))
       (ok (string= definition-text (uiop:read-file-string definition))))))
 
+;; A name with a border character in it is searched for only in a text that has all its bounded words.
+(deftest file-fix-package-punctuated-names
+  (with-fix-directory (directory)
+    (let* ((project (merge-pathnames "package-punctuated/" directory))
+           (file (merge-pathnames "definition.lisp" project))
+           (other (merge-pathnames "use.lisp" project))
+           (rules (mallet/core/rules/preset:find-built-in-rules "unused-imported-symbols")))
+      (ensure-directories-exist file)
+      (write-source (merge-pathnames "qlfile" project) "")
+      (loop for (name text status) in '(("foo.bar" "; see FOO.Bar" :unchanged)
+                                        ("foo.bar" "(print \"x Foo.BAR y\")" :unchanged)
+                                        ("foo.bar" "#| x.foo.bar! |#" :unchanged)
+                                        ("..a..b" "; ..A..B" :unchanged)
+                                        ("!$" "; !$" :unchanged)
+                                        ("!$" "(print \"a !$ b\")" :unchanged)
+                                        ("foo.bar" "; bar foo, bar.foo, foo bar and foo.barx" :fixed)
+                                        ("foo.bar" "; only foo" :fixed)
+                                        ("!$" "; $! and x!$" :fixed))
+            for source = (format nil "(defpackage #:probe (:use #:cl) (:import-from #:lib #:~A))~%~
+                                      (in-package #:probe)~%(defun marker () nil)~%" name)
+            do (write-source file source)
+               (write-source other (format nil "~A~%" text))
+               (ok (eq status (files:fix-result-status (first (files:fix-files (list file) rules))))
+                   text)
+               (ok (eq (eq status :unchanged) (string= source (uiop:read-file-string file))) text)))))
+
 (deftest file-fix-package-skipped-directories
   (with-fix-directory (directory)
     (let* ((project (merge-pathnames "package-skipped/" directory))

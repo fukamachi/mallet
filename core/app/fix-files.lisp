@@ -180,6 +180,14 @@
   (paths-by-name (make-hash-table :test #'equalp))
   (unreadable 0))
 
+(defun text-has-words-p (name words)
+  "True when WORDS holds every bounded word of NAME, as it does for any text that holds NAME."
+  (trivia:map-bounded-words (lambda (word)
+                              (unless (gethash word words)
+                                (return-from text-has-words-p nil)))
+                            name)
+  t)
+
 (defun map-occurring-names (function text candidates)
   "Call FUNCTION with the names TEXT holds, strings and comments included.
 A name of CANDIDATES with a border character in it has to be searched for."
@@ -187,10 +195,16 @@ A name of CANDIDATES with a border character in it has to be searched for."
   (trivia:map-adjacent-names function text
                              (loop for (nil open close) in node:*brackets*
                                    collect open collect close))
-  (trivia:map-bounded-words function text)
-  (loop for name being the hash-keys of candidates
-        when (and (not (trivia:bounded-word-p name)) (trivia:name-bounded-p name text))
-          do (funcall function name)))
+  (let ((words (make-hash-table :test #'equalp)))
+    (trivia:map-bounded-words (lambda (word)
+                                (setf (gethash word words) t)
+                                (funcall function word))
+                              text)
+    (loop for name being the hash-keys of candidates
+          when (and (not (trivia:bounded-word-p name))
+                    (text-has-words-p name words)
+                    (trivia:name-bounded-p name text))
+            do (funcall function name))))
 
 (defun source-names (text candidates)
   (when text
