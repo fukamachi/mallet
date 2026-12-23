@@ -14,11 +14,15 @@ fail() {
     exit 1
 }
 
+# resize BYTES FILE: a sparse file of that length (macOS has no truncate command).
+resize() { dd if=/dev/null of="$2" bs=1 seek="$1" 2>/dev/null; }
+
 # run STATUS ARGS...
 run() {
     local expected=$1 status=0
     shift
-    timeout 120 "$CLI" --no-color "$@" >"$work/out" 2>"$work/err" || status=$?
+    # perl, as macOS has no timeout command.
+    perl -e 'alarm shift; exec @ARGV' 120 "$CLI" --no-color "$@" >"$work/out" 2>"$work/err" || status=$?
     [ "$status" -eq "$expected" ] || fail "mallet $* exited $status, expected $expected"
 }
 
@@ -37,8 +41,7 @@ colon='--none --enable double-colon-access'
 # and links that leave the root.
 mkdir -p "$work/links/.git" "$work/links/src" "$work/links/private" "$work/outside"
 cd "$work/links"
-printf '(defpackage #:p (:use #:cl) (:export #:inside #:far #:linked))\n' >src/package.lisp
-sed -i 's/#:far #:linked//' src/package.lisp
+printf '(defpackage #:p (:use #:cl) (:export #:inside))\n' >src/package.lisp
 printf '(defpackage #:p (:export #:far))\n' >"$work/outside/dir.lisp"
 printf '(defpackage #:p (:export #:linked))\n' >"$work/outside.lisp"
 printf '(in-package #:p)\n(defun inside () nil)\n(defun far () nil)\n(defun linked () nil)\n' >src/a.lisp
@@ -48,9 +51,9 @@ ln -s .. src/up1
 ln -s .. src/up2
 ln -s loop-b loop-a
 ln -s loop-a loop-b
-# A name that is not UTF-8 is passed over.
-touch "$(printf 'bad\376name.lisp')"
-mkdir "$(printf 'd\376')"
+# A name that is not UTF-8 is passed over. Some file systems refuse to make one.
+touch "$(printf 'bad\376name.lisp')" 2>/dev/null || true
+mkdir "$(printf 'd\376')" 2>/dev/null || true
 chmod 000 private
 for flags in "$docstring" -a; do
     # The findings here are all info, which does not fail the run.
@@ -78,7 +81,7 @@ has 'question'
 # Also for the linted file's directory when a limit is hit.
 printf '(defpackage #:p (:export #:star))\n' >'src*/p.lisp'
 printf '(in-package #:p)\n(defun star () nil)\n' >'src*/a.lisp'
-truncate -s 4194305 big.lisp
+resize 4194305 big.lisp
 run 0 $docstring "$work/names/src*/a.lisp"
 has 'star'
 limited '4 MiB per file'
@@ -111,7 +114,7 @@ PATH="$work/fake:$PATH" run 0 --none --enable unused-local-nicknames --enable tr
 # neither is a hidden file.
 for dir in .dir node_modules; do cp a.lisp "$dir/a.lisp"; done
 ln -s node_modules linked
-truncate -s 4194305 big.lisp
+resize 4194305 big.lisp
 for dir in .dir node_modules linked; do
     run 0 $docstring "$dir/a.lisp"
     lacks 'dotdir'
@@ -158,10 +161,10 @@ run 1 $colon src/a.lisp
 has '::'
 
 project file-size
-truncate -s 4194304 other/big.lisp
+resize 4194304 other/big.lisp
 run 0 $colon src/a.lisp
 unlimited
-truncate -s 4194305 other/big.lisp
+resize 4194305 other/big.lisp
 expect_limited '4 MiB per file'
 # Two files of one run share the root: one line.
 run 0 $colon --enable missing-docstring src/a.lisp src/b.lisp
@@ -169,7 +172,7 @@ limited '4 MiB per file'
 lacks '::'
 # The size limits also hold for the linted file's directory.
 printf '(defpackage #:p (:export #:huge))\n' >src/huge.lisp
-truncate -s 4194305 src/huge.lisp
+resize 4194305 src/huge.lisp
 printf '(defun huge () nil)\n' >>src/b.lisp
 run 0 $docstring src/b.lisp
 has 'near'
@@ -180,7 +183,7 @@ run 0 $colon --enable trailing-whitespace --fix src/a.lisp
 limited '4 MiB per file'
 
 project total
-for i in $(seq 17); do truncate -s 4194304 "other/big$i.lisp"; done
+for i in $(seq 17); do resize 4194304 "other/big$i.lisp"; done
 expect_limited '64 MiB total source'
 
 project entries
