@@ -3,6 +3,7 @@
   (:local-nicknames (#:node #:mallet/core/syntax/node)
                     (#:resolve #:mallet/core/analysis/symbol-resolve)
                     (#:shape #:mallet/core/analysis/shape)
+                    (#:feature #:mallet/core/syntax/feature)
                     (#:cl-shapes #:mallet/core/analysis/cl-shapes))
   (:export #:analyze-regions #:node-region #:lisp-head-p
            #:included-feature-operand #:selected-form))
@@ -63,10 +64,10 @@ Data takes precedence over reader-conditional ambiguity."
          (outer (node:node-feature-condition form))
          (condition (when operand (node:node-feature-condition operand)))
          (guard (if outer (third condition) condition)))
-    (when (or (eq guard :invalid-feature-expression)
-              (and (consp guard)
-                   (or (char= #\+ (char (node:node-text form) 1))
-                       (active-feature-condition-p guard))))
+    (when (and guard
+               (or (char= #\+ (char (node:node-text form) 1))
+                   (not (feature:evaluable-p guard))
+                   (active-feature-condition-p guard)))
       operand)))
 
 (defun selected-form (form)
@@ -100,6 +101,40 @@ Data takes precedence over reader-conditional ambiguity."
 
 (defun uncertain-feature-p (node)
   (and (eq (node:node-kind node) :feature) (null (lint-feature-state node))))
+
+(defun included-code-p (node)
+  "Return true when NODE is a #+ conditional that some set of features includes.
+Rules read its operand as code.  A #- operand stays unread."
+  (and (uncertain-feature-p node)
+       (char= #\+ (char (node:node-text node) 1))
+       (let* ((operand (shape:operand-node node))
+              (condition (when operand (node:node-feature-condition operand))))
+         (and (consp condition) (feature:condition-possible-p condition)))))
+
+(defparameter *position-free-roles* '(:form :cond-clause :key-clause)
+  "Roles of list elements that do not depend on the number of elements before them.")
+
+(defun role-after-guard (resolver role prefix guard)
+  "Return the role of the elements from GUARD on in a list of ROLE that starts
+with PREFIX, or :UNKNOWN when it depends on which features are present."
+  (let ((head (first prefix)))
+    (if (or (null head)
+            (and (eq role :form)
+                 (or (cl-shapes:cl-head-p resolver head "LOOP")
+                     (cl-shapes:cl-head-p resolver head "DEFGENERIC")
+                     (and (cl-shapes:cl-head-p resolver head "DEFMETHOD")
+                          (not (cl-shapes:method-lambda-list resolver (cddr prefix)))))))
+        :unknown
+        ;; Stand GUARD in for more elements than any shape gives a fixed role.
+        (let* ((groups (mapcar #'list (append prefix (make-list 8 :initial-element guard))))
+               (roles (nthcdr (length prefix)
+                              (if (eq role :form)
+                                  (cl-shapes:form-roles resolver groups)
+                                  (cl-shapes:part-roles resolver role groups)))))
+          (if (and (member (first roles) *position-free-roles*)
+                   (every (lambda (other) (eq other (first roles))) roles))
+              (first roles)
+              :unknown)))))
 
 (defun cl-case-family-p (resolver head)
   (let ((name (when head (node:node-name head))))
@@ -167,7 +202,18 @@ Data takes precedence over reader-conditional ambiguity."
                       (visit-groups groups (cl-shapes:form-roles resolver groups) region)))
                    (t (visit-children prefix region :form 0)))
                  (when guard
-                   (visit-children (nthcdr guard children) region :unknown depth nil deferred-p))))
+                   (visit-children
+                    (nthcdr guard children) region
+                    (cond
+                      ((plusp depth)
+                       (if (cl-shapes:cl-head-p resolver (first prefix) "LOOP")
+                           :unknown
+                           (role-class role)))
+                      ((and (eq (region-dialect region) :coalton)
+                            (not (cl-case-family-p resolver (first prefix))))
+                       (if prefix :form :unknown))
+                      (t (role-after-guard resolver role prefix (nth guard children))))
+                    depth nil deferred-p))))
              (visit-coalton-escape (children region role)
                (let ((body-region (make-region :common-lisp t))
                      (position 0))
@@ -185,14 +231,14 @@ Data takes precedence over reader-conditional ambiguity."
                       (children (node:node-children node))
                       (feature-state (when (eq kind :feature) (lint-feature-state node)))
                       (data-p (or (eq role :data) (eq feature-state :inactive) (reader-data-p node)))
+                      (unread-p (and (eq kind :feature) (null feature-state)
+                                     (not (included-code-p node))))
                       (escape-p (and (plusp depth) (member kind '(:unquote :unquote-splicing))))
                       (deferred-p (if escape-p (< 1 depth) deferred-p))
                       (quote-depth (unless (and escape-p (eql depth quote-depth)) quote-depth))
                       (child-role (cond
                                     (data-p :data)
-                                    ((or (eq role :unknown)
-                                         (and (eq kind :feature) (null feature-state)))
-                                     :unknown)
+                                    ((or (eq role :unknown) unread-p) :unknown)
                                     (escape-p :form)
                                     (t (role-class role))))
                       (class (if (or quote-depth deferred-p) :data child-role))
@@ -205,9 +251,11 @@ Data takes precedence over reader-conditional ambiguity."
                     (when (first children)
                       (visit (first children) region :data 0))
                     (visit-children (rest children) region
+                                    ;; An operand stands where its conditional stands,
+                                    ;; so it keeps the role of that position.
                                     (cond (data-p :data)
-                                          (quote-depth role)
-                                          (t child-role))
+                                          (unread-p :unknown)
+                                          (t role))
                                     depth quote-depth deferred-p))
                    (data-p (visit-children children region :data depth))
                    (quote-depth

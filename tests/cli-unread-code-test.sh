@@ -96,6 +96,9 @@ unread $'"""doc"""\n(a' 2:1
 unread $'"""doc"""\n#| c' 2:1
 unread $'#!/usr/bin/env sbcl\n(a)'
 unread '#+(foo x) (a)'
+unread '(progn #+(foo 7) (a) #-(foo 7) (b) #+#.(c) (d))'
+unread '(a . #+(foo 7) b #+(foo 8) c)'
+unread '#+(foo x) (a #+sbcl b:c:d)'
 unread '(a)'
 unread ''
 
@@ -140,6 +143,15 @@ grep -q 'too deeply nested' out || fail "--fix did not list the depth error"
 source_file $'#+(foo x) (a)  \n'
 run 0 --fix f.lisp
 [ "$(cat f.lisp)" = '#+(foo x) (a)' ] || fail "--fix should fix a file with only feature problems"
+
+# What a feature expression Mallet cannot evaluate guards is checked, not unread.
+source_file $'(progn #+(foo 7) (a) #-(foo 7) (b))  \n'
+for mode in --verbose --fix; do
+    run 1 --none --enable redundant-progn --enable trailing-whitespace "$mode" f.lisp
+    grep -q 'redundant-progn' out || fail "$mode did not report the pair"
+    ! grep -q 'did not check' err || fail "$mode listed a feature expression"
+done
+[ "$(cat f.lisp)" = '(progn #+(foo 7) (a) #-(foo 7) (b))' ] || fail "--fix should only trim the pair"
 
 # --init
 source_file $'#{a}\n(if x 1)\n'

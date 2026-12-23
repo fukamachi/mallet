@@ -1,7 +1,7 @@
 (defpackage #:mallet/core/analysis/shape
   (:use #:cl)
   (:local-nicknames (#:node #:mallet/core/syntax/node))
-  (:export #:operand-node #:operand-name #:package-prefix-p #:positional-roles))
+  (:export #:operand-node #:outermost-conditional #:operand-name #:package-prefix-p #:positional-roles))
 (in-package #:mallet/core/analysis/shape)
 
 (defun feature-p (node)
@@ -11,6 +11,13 @@
   (check-type node (or null node:node))
   (loop while (feature-p node)
         do (setf node (second (node:node-children node)))
+        finally (return node)))
+
+(defun outermost-conditional (node)
+  "Return the outermost reader conditional whose operand is NODE, or NODE."
+  (check-type node node:node)
+  (loop while (feature-p (node:node-parent node))
+        do (setf node (node:node-parent node))
         finally (return node)))
 
 (defun operand-name (group)
