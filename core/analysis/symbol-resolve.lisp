@@ -2,7 +2,7 @@
   (:use #:cl)
   (:local-nicknames (#:node #:mallet/core/syntax/node)
                     (#:feature #:mallet/core/syntax/feature))
-  (:export #:make-resolver #:names-symbol-p #:common-lisp-external-names #:symbol-prefix
+  (:export #:make-resolver #:names-symbol-p #:symbol-prefix
            #:coalton-common-lisp-export-p #:canonical-package-name
            #:operator-package #:share-package-context #:current-package #:source-package-name
            #:undecided-offsets))
@@ -12,11 +12,6 @@
   (let ((names (make-hash-table :test #'equal)))
     (do-external-symbols (symbol "COMMON-LISP" names)
       (setf (gethash (symbol-name symbol) names) t))))
-
-(defun common-lisp-external-names ()
-  (sort (loop for name being the hash-keys of *common-lisp-externals*
-              collect (copy-seq name))
-        #'string<))
 
 ;; COMMON-LISP names exported in Coalton's src/package.lisp (Quicklisp 2026-01-01).
 (defun coalton-common-lisp-export-p (name)

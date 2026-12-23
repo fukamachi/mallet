@@ -123,8 +123,8 @@
    (:file "core/app/text-format" :depends-on ("core/source/text" "core/rule/rule"))
    (:file "core/app/project" :depends-on ("core/analysis/project" "core/syntax/reader" "core/rule/rule"))
    (:file "core/app/fix-files" :depends-on ("core/app/fix-plan" "core/app/project" "core/engine/lint"))
-   (:file "core/app/dev-lint" :depends-on ("core/app/text-format" "core/engine/lint"
-                                          "core/rules" "core/app/project"))))
+   (:file "core/app/dev-lint" :depends-on ("core/engine/lint"
+                                          "core/app/project"))))
 
 (defsystem "mallet/spec"
   :depends-on ("mallet/core-cli" "rove")

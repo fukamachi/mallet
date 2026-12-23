@@ -1,6 +1,6 @@
 (defpackage #:mallet/spec/resolve
   (:use #:cl #:rove)
-  (:import-from #:mallet/spec/file-cases #:call-timed #:do-file-cases)
+  (:import-from #:mallet/spec/file-cases #:do-file-cases)
   (:local-nicknames (#:node #:mallet/core/syntax/node)
                     (#:reader #:mallet/core/syntax/reader)
                     (#:resolve #:mallet/core/analysis/symbol-resolve)))
@@ -76,14 +76,3 @@
                         (format nil "line ~D: expected a mark spanning exactly one symbol and a valid query"
                                 line)))))))))
     (ok (equalp before (package-symbol-counts)))))
-
-(deftest common-lisp-external-symbols
-  (call-timed "common-lisp-external-symbols"
-    (lambda ()
-      (let ((expected (let ((names nil))
-                        (do-external-symbols (symbol "COMMON-LISP")
-                          (push (symbol-name symbol) names))
-                        (sort names #'string<)))
-            (actual (resolve:common-lisp-external-names)))
-        (ok (= 978 (length actual)))
-        (ok (equal expected actual))))))

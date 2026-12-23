@@ -26,18 +26,6 @@
     :reader violation-column
     :type (integer 0)
     :documentation "Column number (1-based)")
-   (end-line
-    :initarg :end-line
-    :initform nil
-    :reader violation-end-line
-    :type (or null (integer 1))
-    :documentation "End line number where form ends (optional, for form-level violations)")
-   (end-column
-    :initarg :end-column
-    :initform nil
-    :reader violation-end-column
-    :type (or null (integer 0))
-    :documentation "End column number where form ends (optional, for form-level violations)")
    (severity
     :initarg :severity
     :reader violation-severity
