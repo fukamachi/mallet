@@ -34,15 +34,6 @@
           (node:node-marker comment) (node:node-comment-placement comment)
           (when attachment (node:node-start attachment)))))
 
-(defun describe-spacing (node)
-  (multiple-value-bind (before breaks) (node:node-text-before node)
-    (multiple-value-bind (closing closing-breaks) (node:node-text-before-close node)
-      (list (node:node-kind node) (node:node-start node)
-            (node:node-start-column node) before breaks closing closing-breaks))))
-
-(defun spacing-rows (node)
-  (cons (describe-spacing node) (mapcan #'spacing-rows (node:node-children node))))
-
 (defun describe-condition (node)
   (list (node:node-kind node) (node:node-start node)
         (node:node-feature-condition node)))
@@ -124,14 +115,6 @@
     (let* ((expected (uiop:read-file-string file))
            (tree (reader:read-source (read-case-file file "source")))
            (actual (print-rows (written-symbols tree))))
-      (ok (equal expected actual)))))
-
-(deftest syntax-spacing
-  (do-file-cases (file (syntax-directory) (merge-pathnames "*.spacing" (syntax-directory)))
-    (let* ((expected (uiop:read-file-string file))
-           (tree (reader:read-source (read-case-file file "source")))
-           (actual (print-rows (append (spacing-rows tree)
-                                       (mapcar #'describe-spacing (node:tree-comments tree))))))
       (ok (equal expected actual)))))
 
 (deftest syntax-feature-conditions

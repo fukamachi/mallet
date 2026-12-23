@@ -7,8 +7,7 @@
            #:keyword-named-p #:node-recovery-heads #:node-recovery-text
            #:map-interpolation-forms #:map-interpolation-tokens
            #:tree-comments #:nested-block-comment-p #:node-comment-placement #:node-comment-attachment
-           #:node-prefix-end #:node-close-start #:node-start-column #:node-text-before
-           #:node-text-before-close #:node-feature-condition
+           #:node-prefix-end #:node-close-start #:node-feature-condition
            #:*kinds* #:*form-wrapper-kinds* #:*brackets* #:bracket-name-operand #:unchecked-name-operand
            #:mark-clauses #:dotted-list-dot #:tree-comment-ends))
 (in-package #:mallet/core/syntax/node)
@@ -221,21 +220,6 @@ which is not a call."
                             (t (1+ index)))
                when token-p do (funcall function text index next))))
      node)))
-
-(defun node-start-column (node)
-  (nth-value 1 (text:offset-line-column (node-source node) (node-start node))))
-
-(defun spacing (node start end)
-  (let ((text (text:source-text (node-source node))))
-    (values (subseq text start end) (count #\Newline text :start start :end end))))
-
-(defun node-text-before (node)
-  (spacing node (node-before-start node) (node-start node)))
-
-(defun node-text-before-close (node)
-  (when (node-close-start node)
-    (let ((last (first (last (node-children node)))))
-      (spacing node (if last (node-end last) (node-prefix-end node)) (node-close-start node)))))
 
 (defun dot-before (node comment-ends)
   (let ((text (text:source-text (node-source node))))
