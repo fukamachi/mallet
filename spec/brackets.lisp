@@ -117,7 +117,8 @@
     (:read-eval "#.(list ~A)" t t nil nil)
     (:pathname "#P(~A)" nil t nil t)
     (:dispatch "#S(~A)" nil t nil nil)
-    (:opaque "#Z(~A)" nil t nil nil)
+    ;; Skipped code is not checked, but a name in it keeps a binding quiet.
+    (:opaque "#Z(~A)" t t t nil)
     (:symbol "|~A|" nil t nil nil)
     (:string "\"~A\"" nil nil nil nil)
     (:comment "#| ~A |#" nil nil nil nil)

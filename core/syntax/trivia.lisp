@@ -6,7 +6,7 @@
            #:character-literal-end #:triple-quote-position
            #:pythonic-string-opening-p #:pythonic-string-end
            #:unmatched-bracket-position
-           #:map-source-names #:map-adjacent-names #:source-name-occurs-p
+           #:map-source-names #:map-adjacent-names #:source-name-occurs-p #:attached-name-p
            #:name-bounded-p #:map-bounded-words #:bounded-word-p #:blank-ranges))
 (in-package #:mallet/core/syntax/trivia)
 
@@ -330,6 +330,17 @@ strings are not told apart from code: the file may be one that cannot be read."
              thereis (let ((end (+ start (length name))))
                        (and (or (zerop start) (name-border-p (char text (1- start))))
                             (or (= end (length text)) (name-border-p (char text end))))))))
+
+(defun attached-name-p (name text)
+  "Find NAME in TEXT, ignoring case, with no ASCII letter or digit beside it."
+  (flet ((word-at-p (index)
+           (and (< -1 index (length text))
+                (< (char-code (char text index)) 128)
+                (alphanumericp (char text index)))))
+    (loop for start = (search name text :test #'char-equal)
+            then (search name text :test #'char-equal :start2 (1+ start))
+          while start
+          thereis (not (or (word-at-p (1- start)) (word-at-p (+ start (length name))))))))
 
 (defun blank-ranges (text ranges)
   "Return a copy of TEXT with each (START . END) of RANGES replaced by spaces."
