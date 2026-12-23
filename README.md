@@ -195,17 +195,28 @@ mallet --init --force src/
 
 ## Reader syntax
 
-Mallet ships one reader syntax, `:pythonic-string`, for the readtable
-`pythonic-string-syntax`. No configuration is needed: it applies from a top-level
-`(in-readtable :pythonic-string-syntax)` or
-`(named-readtables:in-readtable :pythonic-string-syntax)` form to the end of the
-file, or to the next `in-readtable` form that names another readtable.
+Mallet ships two reader syntaxes. No configuration is needed: each applies from a
+top-level `(in-readtable NAME)` or `(named-readtables:in-readtable NAME)` form to
+the end of the file, or to the next `in-readtable` form that names another
+readtable. A project readtable that merges one of them under another name is not
+recognised, and neither is an `in-readtable` form inside another form such as
+`eval-when`.
 
-There, text between three double quotes (or four, when a fourth follows the
-third) is one string with no escapes, and the docstring rules count it as a
-docstring. A string that is never closed is code that was not read. A project
-readtable that merges this syntax under another name is not recognised, and
-neither is an `in-readtable` form inside another form such as `eval-when`.
+### `:pythonic-string`, for `pythonic-string-syntax`
+
+Text between three double quotes (or four, when a fourth follows the third) is one
+string with no escapes, and the docstring rules count it as a docstring. A string
+that is never closed is code that was not read.
+
+### `:curry-compose`, for `curry-compose-reader-macros`
+
+`{ }`, `[ ]`, `«»` and `‹›` hold forms, and each of these characters splits a
+token. The forms are checked like the arguments of a function call. The function
+of `{ }` (the first element, or the second after a non-negative integer) and the
+first element of `«»` and `‹›` is a name, and the lists directly inside `‹›` are
+not calls. Rules that check calls do not check a bracket form as a call, such as
+`{eval _}`. A bracket that is never closed, closed by another sign or has no
+opening is code that was not read, not a `parse-error`.
 
 ## Configuration
 

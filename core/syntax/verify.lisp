@@ -14,6 +14,11 @@
         (case (node:node-kind node)
           (:root (= left start))
           (:list (and (string= prefix "(") (char= (char text end) #\))))
+          ((:bracket :clause)
+           (let ((pair (if (eq :clause (node:node-kind node))
+                           '(:clause #\( #\))
+                           (assoc (node:node-marker node) node:*brackets*))))
+             (and (string= prefix (string (second pair))) (char= (char text end) (third pair)))))
           (:vector (and (char= (char text (1- start)) #\()
                         (char= (char text end) #\))))
           (:quote (string= prefix "'"))
@@ -103,7 +108,7 @@
       (return-from verify-children :delimiters))
     (loop with offset = start
           with previous = nil
-          with dot = (when (eq (node:node-kind node) :list)
+          with dot = (when (member (node:node-kind node) '(:list :bracket :clause))
                        (node:dotted-list-dot (node:node-children node) comment-ends))
           for rest on (node:node-children node)
           for child = (first rest)

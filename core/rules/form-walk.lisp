@@ -71,7 +71,10 @@
                          (mapc #'walk (form-elements head)))
                         (t (walk head))))
                     (mapc #'walk (rest parts)))))
-               ((:backquote :unquote :unquote-splicing :function)
+               (:bracket
+                (mapc #'walk (remove (rule:unchecked-name-operand node)
+                                     (rule:node-children node))))
+               ((:clause :backquote :unquote :unquote-splicing :function)
                 (mapc #'walk (rule:node-children node))))))
     (walk root)))
 
@@ -79,7 +82,7 @@
   (string-equal "COALTON-TOPLEVEL" (base-name (first (form-elements form)))))
 
 (defun reader-form-p (node)
-  (member (rule:node-kind node) '(:quote :backquote :unquote :unquote-splicing :function)))
+  (member (rule:node-kind node) rule:*form-wrapper-kinds*))
 
 (defun lisp-bodies (form)
   (let ((bodies nil))

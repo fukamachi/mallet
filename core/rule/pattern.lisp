@@ -9,9 +9,7 @@
            #:dotted-list-dot #:tree-comment-ends))
 (in-package #:mallet/core/rule/pattern)
 
-(defparameter *node-kinds*
-  '(:root :list :symbol :string :number :character :quote :function :backquote :unquote
-    :unquote-splicing :vector :feature :read-eval :pathname :dispatch :opaque :comment :keyword))
+(defparameter *node-kinds* (cons :keyword node:*kinds*))
 
 (defstruct (pattern (:constructor make-pattern (kind &key value parts tail packages))
                     (:print-object print-pattern))

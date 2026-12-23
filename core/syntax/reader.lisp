@@ -14,7 +14,7 @@
 ;; AT is where the reader noticed the problem.  EFFECT is :ERROR for a file that is
 ;; broken for certain, :UNREAD for code that was not checked, or NIL.
 (defstruct read-problem start kind at effect)
-(defstruct dispatch-token kind interpolation recovery-start)
+(defstruct dispatch-token kind interpolation recovery-start marker)
 
 (defvar *depth*)
 (defvar *children*)
@@ -30,7 +30,8 @@
 (defvar *unclosed* nil)
 
 (defparameter *bundled-syntaxes*
-  '((:pythonic-string . "pythonic-string-syntax"))
+  '((:pythonic-string . "pythonic-string-syntax")
+    (:curry-compose . "curry-compose-reader-macros"))
   "The bundled reader syntaxes, each with the readtable name that turns it on.")
 
 (defconstant +max-depth+ 128)
@@ -96,7 +97,10 @@
   (cond
     ((typep value 'feature:symbol-token) (symbol-node source text start end value))
     ((and (= end (1+ start)) (char= (char text start) #\.)) nil)
-    (t (node:make-node (expression-kind value text start) source start end
+    (t (when (and (dispatch-token-p value) (eq :fork (dispatch-token-marker value)))
+         (node:mark-clauses (rest children)))
+       (node:make-node (expression-kind value text start) source start end
+                       :marker (when (dispatch-token-p value) (dispatch-token-marker value))
                        :children children :feature-condition *feature-condition*
                        :recovery-start (when (dispatch-token-p value) (dispatch-token-recovery-start value))
                        :interpolation (when (dispatch-token-p value)
@@ -202,7 +206,7 @@
     ;; mallet:suppress double-colon-access -- Eclector signals this private delimiter condition
     (eclector.reader::end-of-list ()
       (unread-char #\) stream)
-      (record-problem *node-start* :missing-feature-operand)
+      (record-problem *node-start* :missing-feature-operand (1+ (file-position stream)))
       (setf *children* nil)
       (make-dispatch-token :kind :opaque))))
 
@@ -362,6 +366,25 @@
 
 (defparameter *syntax-readtable* (make-readtable))
 
+(defun bracket-reader (marker close)
+  (lambda (stream char)
+    (declare (ignore char))
+    (reader:read-delimited-list close stream t)
+    (make-dispatch-token :kind :bracket :marker marker)))
+
+(defun make-bracket-readtable ()
+  "*SYNTAX-READTABLE* with the curry-compose brackets, each of which splits a token."
+  (let ((table (readtable:copy-readtable *syntax-readtable*)))
+    (loop for (marker open close) in node:*brackets*
+          do (readtable:set-macro-character table open (bracket-reader marker close))
+             (readtable:set-syntax-from-char close #\) table table))
+    table))
+
+(defparameter *bracket-readtable* (make-bracket-readtable))
+
+(defun brackets-p ()
+  (member :curry-compose *syntaxes*))
+
 (defun recovery-interpolation-end (stream start)
   (file-position stream start)
   (handler-case
@@ -460,6 +483,8 @@
              (setf end (node:node-start comment)))
     (when (< start end)
       (push (node:make-node :opaque source start end
+                            ;; Names in unread code are split at the brackets too.
+                            :marker (when (brackets-p) :brackets)
                             :recovery-end recovery-end :recovery-heads heads) nodes))
     nodes))
 
@@ -475,8 +500,22 @@
       (setf *conditional-tail* (first *children*))
       (reader:recover condition))))
 
+(defun bracket-mismatch-kind (kind stream)
+  "The kind of problem to record when KIND is one closing sign met where another was
+expected and brackets are read, or NIL.  It is a parenthesis missing or left over when
+the brackets of the file match."
+  (let ((position (file-position stream)))
+    (when (and (brackets-p)
+               (plusp position)
+               (string= "INVALID-CONTEXT-FOR-RIGHT-PARENTHESIS" (symbol-name kind)))
+      (if (char= #\) (char (text:source-text (client-source eclector.base:*client*))
+                           (1- position)))
+          :stray-parenthesis
+          :open-parenthesis))))
+
 (defun read-next (stream client)
   (let ((*form-start* (file-position stream))
+        (reader:*readtable* (if (brackets-p) *bracket-readtable* *syntax-readtable*))
         (*children* nil)
         (*depth* 0))
     (flet ((problem (kind &optional comment-start form-ended-p)
@@ -503,7 +542,10 @@
         (eclector.reader::end-of-list () (problem :unmatched-close))
         ;; Before READER-ERROR: Eclector's end-of-input errors are both.
         (end-of-file () (problem :incomplete))
-        (reader-error (condition) (problem (type-of condition)))
+        (reader-error (condition)
+          (let* ((kind (type-of condition))
+                 (problem-kind (bracket-mismatch-kind kind stream)))
+            (problem (or problem-kind kind))))
         (arithmetic-error () (problem :arithmetic-error))))))
 
 (defun sign-position (problems text pythonic-p)
@@ -513,16 +555,32 @@ PYTHONIC-P says at which offsets pythonic strings are read."
                          unless (member (read-problem-kind problem)
                                         '(:incomplete :unterminated-block-comment :unmatched-close
                                           :missing-feature-operand :invalid-feature-expression
-                                          :depth-limit))
+                                          :depth-limit :stray-parenthesis :open-parenthesis))
                            collect (read-problem-at problem)))
         (quotes (trivia:triple-quote-position text pythonic-p)))
     (when quotes (push quotes positions))
     (when positions (reduce #'min positions))))
 
-(defun classify-problems (problems text pythonic-p)
+(defun parenthesis-problem (problem)
+  "PROBLEM, a parenthesis inside matching brackets, as the problem it is."
+  (case (read-problem-kind problem)
+    (:stray-parenthesis
+     (setf (read-problem-kind problem) :unmatched-close
+           (read-problem-start problem) (1- (read-problem-at problem))))
+    (:open-parenthesis
+     (setf (read-problem-kind problem) :incomplete)))
+  problem)
+
+(defun classify-problems (problems text pythonic-p brackets-p)
   "Set the effect of each of PROBLEMS.  A form or parenthesis left open or unmatched
 after unknown syntax may only look broken, so it is code that was not read."
-  (let ((sign (sign-position problems text pythonic-p)))
+  (let ((sign (sign-position problems text pythonic-p))
+        (bracket (and problems (trivia:unmatched-bracket-position
+                                text node:*brackets* brackets-p pythonic-p))))
+    (unless bracket
+      (mapc #'parenthesis-problem problems))
+    (when bracket
+      (setf sign (if sign (min sign bracket) bracket)))
     (dolist (problem problems problems)
       (setf (read-problem-effect problem)
             (case (read-problem-kind problem)
@@ -530,7 +588,11 @@ after unknown syntax may only look broken, so it is code that was not read."
               (:depth-limit :error)
               ((:incomplete :unterminated-block-comment) (if sign :unread :error))
               ((:unmatched-close :missing-feature-operand)
-               (if (and sign (< sign (read-problem-start problem))) :unread :error))
+               ;; A closing bracket with no opening is itself where the problem starts.
+               (if (or (and sign (< sign (read-problem-start problem)))
+                       (and bracket (< bracket (read-problem-at problem))))
+                   :unread
+                   :error))
               (t :unread))))))
 
 (defun readtable-name (node)
@@ -584,9 +646,12 @@ reader syntaxes in force from the start of TEXT."
                        (push (cons (node:node-end node) *syntaxes*) changes)))))))
     (dolist (start *unclosed*)
       (record-problem start :unterminated-pythonic-string))
-    (values (node:make-tree source (nreverse nodes) (nreverse (client-comments client)))
-            (classify-problems (stable-sort (nreverse *problems*) #'< :key #'read-problem-start)
-                               text
-                               (lambda (offset)
-                                 (member :pythonic-string (syntax-at changes offset))))
-            changes)))
+    (flet ((in-force (id)
+             (lambda (offset)
+               (member id (syntax-at changes offset)))))
+      (let ((problems (classify-problems (nreverse *problems*) text
+                                         (in-force :pythonic-string)
+                                         (in-force :curry-compose))))
+        (values (node:make-tree source (nreverse nodes) (nreverse (client-comments client)))
+                (stable-sort problems #'< :key #'read-problem-start)
+                changes)))))

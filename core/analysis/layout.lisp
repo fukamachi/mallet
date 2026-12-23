@@ -144,7 +144,10 @@
                  (make-piece :node node :open open :close close :children parts)))
              (build (node)
                (case (node:node-kind node)
-                 ((:list :vector) (compound node (node:node-close-start node) ")"))
+                 ((:list :vector :clause) (compound node (node:node-close-start node) ")"))
+                 (:bracket
+                  (compound node (node:node-close-start node)
+                            (string (third (assoc (node:node-marker node) node:*brackets*)))))
                  ((:quote :backquote :unquote :unquote-splicing :function)
                   (compound node (node:node-end node) nil))
                  (otherwise
@@ -482,6 +485,7 @@
          (flat (and (not force-break) (fits-p placement (flat-piece-end piece opening) reserve)))
          (head (when (eq :list (node:node-kind (piece-node piece))) (list-head parts role)))
          (sequence (or (member role '(:bindings :standard-bindings :definitions :macro-definitions :struct-name))
+                       (member (node:node-kind (piece-node piece)) '(:bracket :clause))
                        (eq :vector (node:node-kind (piece-node piece)))))
          (offset (length (piece-open piece))))
     (multiple-value-bind (hint name) (list-hint placement role head parts)

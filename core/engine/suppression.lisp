@@ -350,7 +350,7 @@ each directive written where it is not applied."
 (defun enclosing-list (node)
   (loop for parent = (node:node-parent node) then (node:node-parent parent)
         while parent
-        when (member (node:node-kind parent) '(:list :vector))
+        when (member (node:node-kind parent) '(:list :vector :bracket :clause))
           return parent))
 
 (defun code-before-p (comment comments)

@@ -197,8 +197,7 @@
                    ((and (not coalton) (named-node-p head '("FLET" "LABELS"))) 0)
                    (parts (+ (decision-count parts variant coalton)
                              (reduce #'+ (rest parts) :key #'score)))
-                   ((member (node:node-kind form) '(:quote :backquote :unquote
-                                                 :unquote-splicing :function))
+                   ((member (node:node-kind form) node:*form-wrapper-kinds*)
                     (reduce #'+ (node:node-children form) :key #'score))
                    (t 0)))))
       (1+ (reduce #'+ (definition-body definition) :key #'score)))))
