@@ -232,17 +232,9 @@ A name of CANDIDATES with a border character in it has to be searched for."
     (or (plusp (package-uses-unreadable uses))
         (and paths (< (if (gethash path paths) 1 0) (hash-table-count paths))))))
 
-(defconstant +package-scan-file-limit+ (* 4 1024 1024))
-(defconstant +package-scan-byte-limit+ (* 64 1024 1024))
-
-(defun package-scan-byte-limit (size remaining)
-  (cond
-    ((< +package-scan-file-limit+ size) "4 MiB per file")
-    ((< remaining size) "64 MiB total source")))
-
 (defun preview-package-source-size (text remaining)
   (let ((size (length text))
-        (limit (min remaining +package-scan-file-limit+)))
+        (limit (min remaining project:+package-scan-file-limit+)))
     (when (<= size limit)
       (setf size 0)
       (loop for character across text
@@ -260,7 +252,7 @@ A name of CANDIDATES with a border character in it has to be searched for."
     (unwind-protect
          (when (same-file-p stat (sb-posix:fstat fd))
            (let* ((descriptor fd)
-                  (capacity (1+ (min remaining +package-scan-file-limit+)))
+                  (capacity (1+ (min remaining project:+package-scan-file-limit+)))
                   (size (min capacity (sb-posix:stat-size stat)))
                   (bytes (make-array size :element-type '(unsigned-byte 8)))
                   (stream (sb-sys:make-fd-stream fd :input t :element-type '(unsigned-byte 8))))
@@ -314,9 +306,9 @@ A name of CANDIDATES with a border character in it has to be searched for."
     (when complete-p
       (let ((used-names (make-hash-table :test #'equalp))
             (unread-texts nil)
-            (remaining +package-scan-byte-limit+))
+            (remaining project:+package-scan-byte-limit+))
         (flet ((check-byte-limit (size)
-                 (let ((read-limit (package-scan-byte-limit size remaining)))
+                 (let ((read-limit (project:package-scan-byte-limit size remaining)))
                    (when read-limit
                      (report-package-scan-limit root read-limit)
                      (return-from scan-package-project nil)))))

@@ -4,7 +4,9 @@
                     (#:reader #:mallet/core/syntax/reader)
                     (#:rule #:mallet/core/rule/rule))
   (:export #:build-project-index #:project-index-for-file #:excluded-directory-p
-           #:project-root #:project-source-files #:package-scan-files))
+           #:project-root #:project-source-files #:package-scan-files
+           #:package-scan-byte-limit #:+package-scan-file-limit+ #:+package-scan-byte-limit+
+           #:*reported-limit-roots*))
 (in-package #:mallet/core/app/project)
 
 (defparameter *excluded-directories*
@@ -27,89 +29,194 @@
           when (or (null parent) (equal parent directory))
             return start)))
 
-(defun listed-files (command)
-  (multiple-value-bind (output errors status)
-      (uiop:run-program command :output :string :force-shell t
-                                :error-output nil :ignore-error-status t)
-    (declare (ignore errors))
-    (when (member status '(0 1))
-      (loop for line in (uiop:split-string output :separator '(#\Newline))
-            unless (zerop (length line))
-              collect (uiop:parse-native-namestring line)))))
-
-(defun directory-source-files (directory patterns)
-  (handler-case
-      (nconc (mapcan (lambda (pattern) (uiop:directory-files directory pattern)) patterns)
-             (loop for child in (uiop:subdirectories directory)
-                   unless (excluded-directory-p child)
-                     nconc (directory-source-files child patterns)))
-    (file-error () nil)))
-
-(defun project-source-files (root &optional (patterns '("*.lisp" "*.asd" "*.ct")))
-  (let ((path (uiop:native-namestring root)))
-    (or (listed-files
-         `("rg" "--files" "--no-ignore"
-                ,@(loop for pattern in patterns append (list "--glob" pattern))
-                ,@(loop for name in *excluded-directories*
-                        append (list "--glob" (concatenate 'string "!" name)))
-                ,path))
-        (listed-files
-         `("grep" "-rl"
-                  ,@(loop for pattern in patterns collect (concatenate 'string "--include=" pattern))
-                  ,@(loop for name in *excluded-directories* append (list "--exclude-dir" name))
-                  "" ,path))
-        (directory-source-files root patterns))))
-
+;;; The limits of the --fix package scan and of the project read for an index.
 (defconstant +package-scan-entry-limit+ 100000)
+(defconstant +package-scan-file-limit+ (* 4 1024 1024))
+(defconstant +package-scan-byte-limit+ (* 64 1024 1024))
+
+(defun package-scan-byte-limit (size remaining)
+  "Return the limit that reading SIZE bytes of REMAINING would exceed, if any."
+  (cond
+    ((< +package-scan-file-limit+ size) "4 MiB per file")
+    ((< remaining size) "64 MiB total source")))
+
+(defun map-entry-names (function directory &key skip-undecodable-p)
+  "Call FUNCTION with the name of each entry of DIRECTORY, as the system spells it.
+Stop and return false when FUNCTION returns false. A name that cannot be decoded
+signals an error, unless SKIP-UNDECODABLE-P is true: then it is passed over."
+  (let ((entries (sb-posix:opendir directory)))
+    (unwind-protect
+         (loop for entry = (sb-posix:readdir entries)
+               until (sb-alien:null-alien entry)
+               for name = (handler-case (sb-posix:dirent-name entry)
+                            (sb-int:character-decoding-error (condition)
+                              (unless skip-undecodable-p (error condition))))
+               unless (or (null name) (member name '("." "..") :test #'string=))
+                 do (unless (funcall function name)
+                      (return nil))
+               finally (return t))
+      (sb-posix:closedir entries))))
+
+(defun hidden-name-p (name)
+  (uiop:string-prefix-p "." name))
+
+(defun walk-project (root function &key skip-unreadable-p skip-hidden-p)
+  "Call FUNCTION with the path and lstat of each non-directory under ROOT.
+Symbolic links and excluded directories are not followed. An unreadable
+directory ends the walk, unless SKIP-UNREADABLE-P is true. Hidden files and
+directories are passed over when SKIP-HIDDEN-P is true. Return completeness and
+the limit hit, if any."
+  (let ((count 0)
+        (limit nil))
+    ;; Paths are built from the names as strings: a name such as "a*b" or "q?"
+    ;; must not be read as a pattern.
+    (labels ((walk (directory)
+               (map-entry-names
+                (lambda (name)
+                  (cond
+                    ((< +package-scan-entry-limit+ (incf count))
+                     (setf limit "100,000 directory entries")
+                     nil)
+                    ((and skip-hidden-p (hidden-name-p name)) t)
+                    (t (visit (concatenate 'string directory name)))))
+                directory
+                :skip-undecodable-p skip-unreadable-p))
+             (visit (name)
+               (handler-case
+                   (let* ((stat (sb-posix:lstat name))
+                          (mode (sb-posix:stat-mode stat)))
+                     (cond
+                       ((sb-posix:s-isdir mode)
+                        (let ((child (concatenate 'string name "/")))
+                          (or (excluded-directory-p
+                               (uiop:parse-native-namestring child))
+                              (if (plusp (logand mode #o444))
+                                  (walk child)
+                                  skip-unreadable-p))))
+                       (t (funcall function (uiop:parse-native-namestring name) stat)
+                          t)))
+                 ((or file-error sb-posix:syscall-error) (condition)
+                   (if skip-unreadable-p t (error condition))))))
+      (handler-case
+          (values (walk (uiop:native-namestring root)) limit)
+        ((or file-error sb-posix:syscall-error) () (values (and skip-unreadable-p (not limit)) limit))))))
 
 (defun package-scan-files (root)
   "Return the Lisp paths under ROOT, completeness, and the limit hit, if any."
   (check-type root pathname)
+  (let ((files nil))
+    (multiple-value-bind (complete-p limit)
+        (walk-project root (lambda (path stat)
+                             (declare (ignore stat))
+                             (when (member (pathname-type path) '("lisp" "asd" "cl" "lsp")
+                                           :test #'equalp)
+                               (push path files))))
+      (values (when complete-p files) complete-p limit))))
+
+(defun source-file-p (path stat &optional (types '("lisp")))
+  (and (member (pathname-type path) types :test #'equal)
+       (sb-posix:s-isreg (sb-posix:stat-mode stat))))
+
+(defun project-source-files (root)
+  "Return the source files under ROOT, leaving out hidden ones."
+  (let ((files nil))
+    (walk-project root
+                  (lambda (path stat)
+                    (when (source-file-p path stat '("lisp" "asd" "ct"))
+                      (push path files)))
+                  :skip-unreadable-p t
+                  :skip-hidden-p t)
+    files))
+
+(defun index-source-file (index file syntax-for)
+  (let ((source (handler-case (uiop:read-file-string file)
+                  ((or file-error stream-error sb-int:character-decoding-error) () nil))))
+    (when source
+      (project:index-packages
+       index (reader:read-source source :syntax (funcall syntax-for file))))))
+
+(defun project-files-within-limits (root)
+  "Return the files under ROOT to index and, when a limit is hit, its name."
   (let ((files nil)
-        (count 0)
-        (limit nil))
-    (labels ((walk (directory)
-               (let ((entries (sb-posix:opendir directory)))
-                 (unwind-protect
-                      (loop for entry = (sb-posix:readdir entries)
-                            for name = (unless (sb-alien:null-alien entry) (sb-posix:dirent-name entry))
-                            while name
-                            unless (member name '("." "..") :test #'string=)
-                              do (when (< +package-scan-entry-limit+ (incf count))
-                                   (setf limit "100,000 directory entries")
-                                   (return nil))
-                                 (let* ((path (merge-pathnames (uiop:parse-native-namestring name)
-                                                                  directory))
-                                         (mode (sb-posix:stat-mode (sb-posix:lstat path))))
-                                   (cond
-                                     ((sb-posix:s-isdir mode)
-                                      (let ((child (uiop:ensure-directory-pathname path)))
-                                        (unless (or (excluded-directory-p child)
-                                                    (and (plusp (logand mode #o444))
-                                                         (walk child)))
-                                          (return nil))))
-                                     ((member (pathname-type path) '("lisp" "asd" "cl" "lsp")
-                                              :test #'equalp)
-                                      (push path files))))
-                            finally (return t))
-                   (sb-posix:closedir entries)))))
+        (remaining +package-scan-byte-limit+))
+    (multiple-value-bind (complete-p limit)
+        (walk-project root
+                      (lambda (path stat)
+                        (when (source-file-p path stat)
+                          (push (cons path (sb-posix:stat-size stat)) files)))
+                      :skip-unreadable-p t
+                      :skip-hidden-p t)
+      (declare (ignore complete-p))
+      ;; Check every size before reading, so that nothing is parsed in vain.
+      (loop for (nil . size) in files
+            until limit
+            do (setf limit (package-scan-byte-limit size remaining))
+               (decf remaining size))
+      (values (mapcar #'car files) limit))))
+
+(defun walked-directory-p (directory root)
+  "True when the walk of ROOT reads the files of DIRECTORY."
+  (handler-case
+      (let ((relative (uiop:subpathp (truename directory) (truename root))))
+        (and relative
+             (notany (lambda (name)
+                       (or (hidden-name-p name)
+                           (member name *excluded-directories* :test #'equal)))
+                     (rest (pathname-directory relative)))))
+    (file-error () nil)))
+
+(defun build-directory-index (directory root syntax-for)
+  "Index only the files directly in DIRECTORY, as far as the size limits allow."
+  (let ((index (project:make-project-index :complete-p nil))
+        (remaining +package-scan-byte-limit+))
+    (when (walked-directory-p directory root)
       (handler-case
-          (let ((complete-p (walk root)))
-            (values (when complete-p files) complete-p limit))
-        ((or file-error sb-posix:syscall-error) () (values nil nil limit))))))
+          (let ((native (uiop:native-namestring directory)))
+            (map-entry-names
+             (lambda (entry)
+               (handler-case
+                   (let* ((name (concatenate 'string native entry))
+                          (file (uiop:parse-native-namestring name))
+                          (stat (sb-posix:lstat name)))
+                     (when (and (not (hidden-name-p entry))
+                                (source-file-p file stat)
+                                (not (package-scan-byte-limit (sb-posix:stat-size stat) remaining)))
+                       (decf remaining (sb-posix:stat-size stat))
+                       (index-source-file index file syntax-for)))
+                 (sb-posix:syscall-error () nil))
+               t)
+             native
+             :skip-undecodable-p t))
+        ((or file-error sb-posix:syscall-error) () nil)))
+    index))
 
 (defun build-project-index (root &optional (syntax-for (constantly nil)))
-  "Index the package definitions under ROOT.  SYNTAX-FOR, called with a file, gives
-the reader syntaxes to read it with."
+  "Index the package definitions under ROOT. SYNTAX-FOR, called with a file, gives
+the reader syntaxes to read it with. When a limit is hit, return nil and its name."
   (check-type root pathname)
-  (let ((index (project:make-project-index)))
-    (dolist (file (project-source-files root '("*.lisp")))
-      (let ((source (handler-case (uiop:read-file-string file)
-                      ((or file-error stream-error) () nil))))
-        (when source
-          (project:index-packages
-           index (reader:read-source source :syntax (funcall syntax-for file))))))
-    index))
+  (multiple-value-bind (files limit) (project-files-within-limits root)
+    (if limit
+        (values nil limit)
+        (let ((index (project:make-project-index)))
+          (dolist (file files index)
+            (index-source-file index file syntax-for))))))
+
+(defvar *reported-limit-roots* nil
+  "A table of the roots whose project read limit has been reported in this run.")
+
+(defun report-project-read-limit (root limit)
+  (unless (and *reported-limit-roots* (gethash root *reported-limit-roots*))
+    (when *reported-limit-roots*
+      (setf (gethash root *reported-limit-roots*) t))
+    (format *error-output*
+            "~&Project read for ~A exceeded the limit of ~A; only the linted file's directory is read.~%"
+            (uiop:native-namestring root) limit)))
+
+(defun index-or-limit (root syntax-for)
+  (multiple-value-bind (index limit) (build-project-index root syntax-for)
+    (when limit
+      (report-project-read-limit root limit))
+    (or index :limited)))
 
 (defun project-index-for-file (file path rules indexes &optional (syntax-for (constantly nil)))
   (check-type file pathname)
@@ -119,6 +226,12 @@ the reader syntaxes to read it with."
   (when (some (lambda (rule)
                 (and (rule:rule-needs-project-index-p rule) (rule:eligible-file-p rule path)))
               rules)
-    (let ((root (project-root file)))
-      (or (gethash root indexes)
-          (setf (gethash root indexes) (build-project-index root syntax-for))))))
+    (let* ((root (project-root file))
+           (index (or (gethash root indexes)
+                      (setf (gethash root indexes) (index-or-limit root syntax-for)))))
+      (if (eq index :limited)
+          (let ((directory (uiop:pathname-directory-pathname file)))
+            (or (gethash (list root directory) indexes)
+                (setf (gethash (list root directory) indexes)
+                      (build-directory-index directory root syntax-for))))
+          index))))
