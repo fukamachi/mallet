@@ -7,6 +7,8 @@
 (in-package #:mallet/core/analysis/project)
 
 (defstruct project-index
+  ;; False when only some of the project's files were indexed.
+  (complete-p t :type boolean :read-only t)
   (exports (make-hash-table :test #'equal) :type hash-table :read-only t)
   (test-packages (make-hash-table :test #'equal) :type hash-table :read-only t))
 
@@ -27,9 +29,12 @@
       (when exports (gethash (string-upcase symbol-name) exports)))))
 
 (defun test-package-p (index package-name)
+  "True when PACKAGE-NAME is a test package. Callers stay silent on test packages,
+so an incomplete INDEX answers true: an unread file may declare the framework."
   (check-type index (or null project-index))
   (when index
-    (gethash (string-upcase package-name) (project-index-test-packages index))))
+    (or (not (project-index-complete-p index))
+        (values (gethash (string-upcase package-name) (project-index-test-packages index))))))
 
 (defun designator (node)
   (case (and node (node:node-kind node))
