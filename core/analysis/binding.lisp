@@ -17,6 +17,8 @@
   (references nil :type list)
   (declaration nil :type (member nil :ignore :ignorable :special))
   (special-p nil :type boolean)
+  ;; A #. form of unknown value stands in the scope and may use the variable.
+  (unknown-use-p nil :type boolean)
   (excluded-uses nil :type list)
   (macrolet-use-p nil :type boolean)
   (macro-definition nil :type list))
@@ -79,6 +81,7 @@
 
 (defun unused-variable-p (binding)
   (and (member (binding-kind binding) '(:variable :parameter :auxiliary :iterator))
+       (not (binding-unknown-use-p binding))
        (unused-binding-p binding)))
 
 (defun unused-loop-variable-p (binding)
@@ -437,16 +440,60 @@
                                            entries)))
                            (push entry entries))))))
 
-(defun build-table (tree resolver analysis)
+(defun commas-p (node)
+  (or (member (node:node-kind node) '(:unquote :unquote-splicing))
+      (some #'commas-p (node:node-children node))))
+
+(defun known-value-p (node resolver)
+  "Return true when the value of NODE, the operand of #., is written in NODE."
+  (case (node:node-kind node)
+    ((:number :string :character :pathname :quote :function) t)
+    (:symbol (or (eq :keyword (node:node-marker node))
+                 (name-in-p (node:node-name node) '("NIL" "T"))))
+    (:backquote (not (commas-p node)))
+    (:list (equal "QUOTE" (cl-operator resolver (first (node:node-children node)))))))
+
+;; A feature expression and an operand every Lisp skips are not code in the scope.
+(defun unknown-read-eval-within-p (node resolver memo)
+  (multiple-value-bind (answer found) (gethash node memo)
+    (if found
+        answer
+        (setf (gethash node memo)
+              (flet ((within-p (child) (unknown-read-eval-within-p child resolver memo)))
+                (case (node:node-kind node)
+                  (:read-eval
+                   (let ((operand (first (node:node-children node))))
+                     (not (and operand (known-value-p operand resolver)))))
+                  (:feature
+                   (let ((operand (region:included-feature-operand node)))
+                     (and operand (within-p operand))))
+                  (:opaque
+                   (node:map-interpolation-forms
+                    (lambda (delimiter start end forms)
+                      (declare (ignore delimiter start end))
+                      (when (some #'within-p forms)
+                        (return-from unknown-read-eval-within-p
+                          (setf (gethash node memo) t))))
+                    node)
+                   nil)
+                  (t (some #'within-p (node:node-children node)))))))))
+
+(defun build-table (tree resolver analysis
+                    &optional (comment-ends (node:tree-comment-ends tree)))
   (check-type tree node:node)
   (check-type analysis hash-table)
   (let ((table (make-hash-table :test #'eq))
-        (comment-ends (node:tree-comment-ends tree))
         (macro-definitions (make-hash-table :test #'equal))
         (scopes (make-hash-table :test #'eq))
         (binding-lists (make-hash-table :test #'eq))
+        (unknown-read-evals (make-hash-table :test #'eq))
         (let-stars nil))
-    (labels ((remember-scope (form env)
+    (labels ((note-unknown-uses (form env)
+               (when (and env (unknown-read-eval-within-p form resolver unknown-read-evals))
+                 (dolist (binding env)
+                   (unless (function-binding-p binding)
+                     (setf (binding-unknown-use-p binding) t)))))
+             (remember-scope (form env)
                (when (and form (node:node-children form))
                  (setf (gethash form scopes) env)))
              (note-conditional-uses (form inherited)
@@ -503,7 +550,24 @@
                       (cond ((= depth 1) (walk-forms children env))
                             (t (dolist (child children) (walk-template child env (1- depth))))))
                      (otherwise
+                      (note-template-let-star form)
                       (dolist (child children) (walk-template child env depth)))))))
+             ;; The code a comma inserts may refer to an earlier binding.  Without
+             ;; one, the bindings are judged as they are written.
+             (note-template-let-star (form)
+               (multiple-value-bind (dialect certain class) (region:node-region analysis form)
+                 (declare (ignore certain))
+                 (when (and (eq dialect :common-lisp) (eq class :form)
+                            (eq :list (node:node-kind form)))
+                   (destructuring-bind (&optional head binding-list &rest body) (form-elements form)
+                     (declare (ignore body))
+                     (when (and binding-list
+                                (equal "LET*" (cl-operator resolver head))
+                                (not (commas-p binding-list)))
+                       (let ((entry (gethash form (build-table form resolver analysis
+                                                               comment-ends))))
+                         (when entry
+                           (setf (gethash form table) entry))))))))
              (note-symbols (form env &optional location all-functions-p)
                (when (or all-functions-p location (not (conditional-head-p form)))
                  (note-reference form env nil (or location form))
@@ -530,6 +594,7 @@
              (walk (form env unknown)
                (when form
                  (remember-scope form env)
+                 (note-unknown-uses form env)
                  (multiple-value-bind (dialect certain class) (region:node-region analysis form)
                    (declare (ignore certain))
                    (cond
@@ -604,6 +669,7 @@
                           (name (if (eq :list (node:node-kind spec)) (first parts) spec)))
                      (let ((scope (if sequential inner env)))
                        (remember-scope spec scope)
+                       (when spec (note-unknown-uses spec scope))
                        (walk (second parts) scope nil))
                      (when (or body (and do-p (second args))
                                (eq kind :empty-let))
@@ -637,6 +703,7 @@
                        for default = (when (member mode '(:optional :key :auxiliary))
                                        (second parts))
                        do (remember-scope param inner)
+                          (note-unknown-uses param inner)
                           (when (and method-p (eq mode :required))
                             (remember-scope (second parts) env))
                           (cond

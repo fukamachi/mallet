@@ -36,3 +36,19 @@
 (let* ((x 1) (y (locally (declare (special x)) (symbol-value 'x)))) (list x y))
 (let* ((x 1) (x 2)) x)
 ;       ^ unused-variables warning: Variable 'x' is unused
+ (defmacro m () `(let* ((a 1) (b 2)) (list a b)))
+;                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ needless-let* warning
+ (defmacro m () `(let* ((a 1) (b 'a)) (list a b)))
+;                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ needless-let* warning
+ (defmacro m () `(let* ((a 1) (b 2)) (list ,a ,@b)))
+;                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ needless-let* warning
+(defmacro m (x) `(let* ((a 1) (b ,x)) b))
+(defmacro m (&rest more) `(let* ((a 1) ,@more) a))
+(defmacro m (v) `(let* ((,v 1) (b 2)) b))
+(defmacro m (x) `(let* ((a 1) (b (list ,x))) b))
+(defmacro m () `(let* ((a 1) (b #(,x))) b))
+(defmacro m () `(let* ((a 1) (b a)) b))
+(defmacro m () `'(let* ((a 1) (b 2)) b))
+(defmacro m () '`(let* ((a 1) (b 2)) b))
+(defmacro m () `(let* ((*x* 1) (y 2)) y))
+(defmacro m () `(let* () 1))

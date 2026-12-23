@@ -68,15 +68,33 @@
               (when (designator-position-p analysis node arguments position keyword-start keywords)
                 (if indirect-call-p (values parent name) node)))))))))
 
-(defun symbol-designator-diagnostic (analysis resolver node packages name bindings)
-  (let ((operand (first (node:node-children node))))
-    (cond
-      ((eq (node:node-kind node) :quote)
+(defun designator-syntax (resolver node comment-ends)
+  "Return :QUOTE or :FUNCTION and the operand when NODE is written 'x, #'x, (quote x)
+or (function x)."
+  (case (node:node-kind node)
+    ((:quote :function)
+     (values (node:node-kind node) (first (node:node-children node))))
+    (:list
+     (destructuring-bind (&optional head operand &rest more) (node:node-children node)
+       ;; (quote . x) is not (quote x).
+       (when (and operand (not more)
+                  (not (node:dotted-list-dot (node:node-children node) comment-ends)))
+         (cond
+           ((names-symbol-p resolver head '("COMMON-LISP") "QUOTE") (values :quote operand))
+           ((names-symbol-p resolver head '("COMMON-LISP") "FUNCTION")
+            (values :function operand))))))))
+
+(defun symbol-designator-diagnostic (analysis resolver node packages name bindings comment-ends)
+  (multiple-value-bind (syntax operand) (designator-syntax resolver node comment-ends)
+    (case syntax
+      (:quote
        (when (names-symbol-p resolver operand packages name)
          (designator-diagnostic analysis resolver node bindings)))
-      ((global-function-p resolver operand packages name bindings)
-       (multiple-value-bind (diagnostic via) (designator-diagnostic analysis resolver node bindings)
-         (values (or diagnostic node) via))))))
+      (:function
+       (when (global-function-p resolver operand packages name bindings)
+         (multiple-value-bind (diagnostic via)
+             (designator-diagnostic analysis resolver node bindings)
+           (values (or diagnostic node) via)))))))
 
 (defun local-binding-operator (analysis resolver head)
   (when (and head (common-lisp-form-p analysis head))
@@ -97,13 +115,22 @@
       (append (mapcan #'definition-names (node:node-children definitions)) bindings)
       bindings))
 
+(defun declaration-part-p (resolver node)
+  (loop for parent = (node:node-parent node) then (node:node-parent parent)
+        while parent
+        thereis (let ((head (and (eq (node:node-kind parent) :list)
+                                 (first (node:node-children parent)))))
+                  (or (names-symbol-p resolver head '("COMMON-LISP") "DECLARE")
+                      (names-symbol-p resolver head '("COMMON-LISP") "DECLAIM")))))
+
 (defun find-function-references (tree resolver analysis package-names name)
   "Return (reference diagnostic via) entries in source order. VIA is the indirect operator name or NIL."
   (check-type tree node:node)
   (check-type analysis hash-table)
   (check-type package-names list)
   (check-type name string)
-  (let ((references nil))
+  (let ((references nil)
+        (comment-ends (node:tree-comment-ends tree)))
     (labels ((record (reference diagnostic &optional via)
                (push (list reference diagnostic via) references))
              (visit-children (children bindings template-bindings)
@@ -132,14 +159,19 @@
                    ((and template-bindings (member kind '(:unquote :unquote-splicing)))
                     (visit-children children (first template-bindings) (rest template-bindings)))
                    ((and (eq kind :list) (common-lisp-form-p analysis node))
+                    ;; In a declaration, (function x) is a type specifier.
+                    (unless (declaration-part-p resolver node)
+                      (visit-designator node bindings))
                     (visit-list node bindings template-bindings))
                    (t
                     (when (and (member kind '(:quote :function))
                                (common-lisp-form-p analysis node))
-                      (multiple-value-bind (diagnostic via)
-                          (symbol-designator-diagnostic analysis resolver node package-names name bindings)
-                        (when diagnostic
-                          (record node diagnostic via))))
-                    (visit-children children bindings template-bindings))))))
+                      (visit-designator node bindings))
+                    (visit-children children bindings template-bindings)))))
+             (visit-designator (node bindings)
+               (multiple-value-bind (diagnostic via)
+                   (symbol-designator-diagnostic analysis resolver node package-names name bindings comment-ends)
+                 (when diagnostic
+                   (record node diagnostic via)))))
       (visit tree nil nil))
     (nreverse references)))
