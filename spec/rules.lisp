@@ -697,9 +697,9 @@
     (unwind-protect
          (progn
            (setf (fdefinition 'reader:read-source)
-                 (lambda (text)
+                 (lambda (text &rest options)
                    (when (string= text source) (incf calls))
-                   (funcall read-source text)))
+                   (apply read-source text options)))
            (loop for (path expected) in
                  '(("example.lisp" ("bare-float-literal" "closing-paren-on-own-line"
                                     "double-colon-access"))

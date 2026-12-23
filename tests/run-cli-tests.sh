@@ -8,6 +8,10 @@ trap 'rm -rf "$core_dir"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
+# Fixtures get a project root of their own, whatever lies above TMPDIR.
+: >"$core_dir/qlfile"
+export TMPDIR="$core_dir"
+
 export MALLET_TEST_CORE="$core_dir/mallet"
 sbcl --noinform --non-interactive \
     --load .qlot/setup.lisp \
@@ -24,6 +28,7 @@ sbcl --noinform --non-interactive \
 ./tests/cli-unread-code-test.sh
 ./tests/cli-pythonic-string-test.sh
 ./tests/cli-curry-compose-test.sh
+./tests/cli-reader-syntax-test.sh
 ./tests/cli-fix-used-imports-test.sh
 ./tests/cli-output-test.sh
 ./tests/cli-config-values-test.sh

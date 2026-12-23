@@ -364,6 +364,11 @@ could not read, and the forms at UNCHECKED."
         (format *error-output* "~&~A:~D:~D: Mallet did not check this code~%"
                 (namestring file) line (1+ column))))))
 
+(defun config-syntax (config)
+  "A function giving the reader syntaxes that CONFIG puts in force for a file."
+  (lambda (file)
+    (config:get-syntax-for-file config (merge-pathnames file (uiop:getcwd)))))
+
 (defun lint-file (file config indexes)
   "Return FILE's violations, its reader problems, its contents and where the
 forms start that a guarded package form leaves unchecked."
@@ -375,7 +380,8 @@ forms start that a guarded package form leaves unchecked."
             (let ((path (uiop:native-namestring source-file))
                   (text (source:make-source contents)))
               (multiple-value-bind (diagnostics count suppressions problems tree unchecked)
-                  (dev-lint:lint-project-source contents path source-file rules indexes)
+                  (dev-lint:lint-project-source contents path source-file rules indexes
+                                                (config-syntax config))
                 (declare (ignore count suppressions tree))
                 (values (sort-violations-for-output
                          (mapcar (lambda (diagnostic)
@@ -453,7 +459,8 @@ forms start that a guarded package form leaves unchecked."
     (multiple-value-bind (text failure) (read-fix-text path)
       (multiple-value-bind (diagnostics count suppressions problems)
           (when text
-            (dev-lint:lint-project-source text (uiop:native-namestring path) path rules indexes))
+            (dev-lint:lint-project-source text (uiop:native-namestring path) path rules indexes
+                                          (config-syntax config)))
         (declare (ignore count suppressions))
         (make-fix-input :path path :text text :failure failure
                         :rules rules :writer-rules rules :metadata metadata
@@ -506,7 +513,7 @@ forms start that a guarded package form leaves unchecked."
                      (remove-if #'deferred-package-rule-p (fix-input-rules input)))))))
        by-rules))))
 
-(defun apply-cli-fixes (inputs dry-run)
+(defun apply-cli-fixes (inputs dry-run syntax-for)
   (let ((groups nil)
         (by-rules (make-hash-table :test #'equalp))
         (results (make-hash-table :test #'equal))
@@ -521,7 +528,8 @@ forms start that a guarded package form leaves unchecked."
           (push (fix-input-path input) (cdr group)))))
     (dolist (group groups)
       (setf (cdr group) (nreverse (cdr group))))
-    (dolist (result (fix-files:fix-file-groups (nreverse groups) :preview-texts preview-texts))
+    (dolist (result (fix-files:fix-file-groups (nreverse groups) :preview-texts preview-texts
+                                                                  :syntax-for syntax-for))
       (setf (gethash (fix-files:fix-result-path result) results) result))
     results))
 
@@ -693,7 +701,7 @@ forms start that a guarded package form leaves unchecked."
   (when unfixed
     (format t "~D violation~:P cannot be auto-fixed.~%" (length unfixed))))
 
-(defun cli-fix-result (result input indexes)
+(defun cli-fix-result (result input indexes syntax-for)
   (let* ((status (fix-files:fix-result-status result))
          (path (fix-input-path input))
          (text (fix-files:fix-result-text result))
@@ -702,7 +710,8 @@ forms start that a guarded package form leaves unchecked."
              ((eq (fix-input-rules input) (fix-input-writer-rules input))
               (fix-files:fix-result-diagnostics result))
              (text (dev-lint:lint-project-source text (uiop:native-namestring path) path
-                                                 (fix-input-rules input) indexes))
+                                                 (fix-input-rules input) indexes
+                                                 syntax-for))
              (t (fix-input-diagnostics input)))))
     (values status diagnostics (fix-files:fix-result-detail result) text
             (fix-files:fix-result-edit-rounds result))))
@@ -714,7 +723,7 @@ forms start that a guarded package form leaves unchecked."
                          collect (prepare-fix-input path config indexes)))
          (results (progn
                     (protect-package-fixes inputs)
-                    (apply-cli-fixes inputs dry-run)))
+                    (apply-cli-fixes inputs dry-run (config-syntax config))))
          (fixed 0)
          (unfixed nil)
          (write-failed nil))
@@ -722,7 +731,7 @@ forms start that a guarded package form leaves unchecked."
       (let ((result (gethash (fix-input-path input) results)))
         (multiple-value-bind (status diagnostics detail text edit-rounds)
             (if result
-                (cli-fix-result result input indexes)
+                (cli-fix-result result input indexes (config-syntax config))
                 (values :read-error nil (fix-input-failure input)))
           (when (member status '(:write-error :unstable)) (setf write-failed t))
           (multiple-value-bind (count findings)
@@ -734,7 +743,8 @@ forms start that a guarded package form leaves unchecked."
                  (text (fix-input-text input))
                  (unchecked (nth-value 5 (dev-lint:lint-project-source
                                           text (uiop:native-namestring path) path
-                                          (fix-input-rules input) indexes))))
+                                          (fix-input-rules input) indexes
+                                          (config-syntax config)))))
             (report-unread-code path (fix-input-problems input) unchecked text)))))
     (print-fix-summary fixed unfixed dry-run)
     (multiple-value-bind (errors warnings any) (track-violation-severity unfixed)

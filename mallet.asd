@@ -117,7 +117,7 @@
                             (loop for child in (component-children component)
                                   when (typep child 'static-file)
                                     collect (component-pathname child)))))
-   (:file "core/app/config" :depends-on ("core/rules"))
+   (:file "core/app/config" :depends-on ("core/rules" "core/syntax/reader"))
    (:file "core/app/fix-plan" :depends-on ("core/analysis/cl-shapes" "core/analysis/layout"
                                          "core/rule/rule" "core/syntax/reader"))
    (:file "core/app/text-format" :depends-on ("core/source/text" "core/rule/rule"))
