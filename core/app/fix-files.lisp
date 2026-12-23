@@ -280,17 +280,6 @@ A name of CANDIDATES with a border character in it has to be searched for."
        (when candidate (setf (gethash candidate used-names) t))))
    text candidates))
 
-(defun attached-name-p (name text)
-  "Find NAME in TEXT, ignoring case, with no ASCII letter or digit beside it."
-  (flet ((word-at-p (index)
-           (and (< -1 index (length text))
-                (< (char-code (char text index)) 128)
-                (alphanumericp (char text index)))))
-    (loop for start = (search name text :test #'char-equal)
-            then (search name text :test #'char-equal :start2 (1+ start))
-          while start
-          thereis (not (or (word-at-p (1- start)) (word-at-p (+ start (length name))))))))
-
 (defun unread-text (path text)
   "TEXT when it holds unread code.  Only such a text is kept: the scan's texts are large."
   (when (blocking-problems (nth-value 1 (reader:read-source text :syntax (file-syntax path))))
@@ -314,7 +303,7 @@ A name of CANDIDATES with a border character in it has to be searched for."
                      (return-from scan-package-project nil)))))
           (dolist (path paths (lambda (name)
                                 (or (gethash name used-names)
-                                    (some (lambda (text) (and text (attached-name-p name text))) unread-texts))))
+                                    (some (lambda (text) (and text (trivia:attached-name-p name text))) unread-texts))))
             (let* ((job (gethash path jobs))
                    (preview (when (and (null job) preview-texts) (gethash path preview-texts))))
               (cond

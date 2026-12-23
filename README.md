@@ -192,7 +192,6 @@ mallet --init --force src/
   `--verbose` to list those places on stderr. After unknown syntax, an open or
   unmatched parenthesis is treated as code that was not read, not as an error.
   A bundled syntax is the exception: see [Reader syntax](#reader-syntax).
-- `--fix` still deletes an import used only as `(f ^a)`, `^a` being your own reader macro, in a file Mallet reads whole; a later syntax definition will declare your readtable to Mallet.
 - A `#+` or `#-` on a package form (`in-package`, `defpackage`, `use-package`)
   can change what a name means. Mallet reads the package with and without that
   form. Where the readings disagree, rules are silent, and `--verbose` lists the

@@ -1,0 +1,32 @@
+;; A name that only skipped code has is not reported.
+(let ((a 1)) (list #L(f a)))
+(let ((a 1)) #L(f A))
+(let ((a 1)) #L a)
+(let ((a 1)) '#L(a))
+(let ((a 1)) `(b ,#L(a)))
+(let ((a 1)) (if #L(a) 2 3))
+(do* ((a 1) (b #L(a))) (b))
+(flet ((g () 1)) #L(g))
+(labels ((g (x) #L(x))) (g 1))
+(lambda (a) #{a})
+(loop for a in '() collect #L(f a))
+(dolist (a nil) #^(a))
+(let ((l 1)) #L(f l))
+(let ((a 1)) #+sbcl #L(a) nil)
+;; A name that the skipped code does not have is still reported.
+(let ((a 1)) #L(f ab a1 2a))
+;      ^ unused-variables warning: Variable 'a' is unused
+(let ((l 1)) #L(f x))
+;      ^ unused-variables warning: Variable 'l' is unused
+(flet ((g () 1)) #L(f gg))
+;       ^ unused-local-functions warning: Local function 'g' is unused
+;; A flet function is not in scope in its own body.
+(flet ((g () #L(g))) 2)
+;       ^ unused-local-functions warning: Local function 'g' is unused
+;; Skipped code outside the scope of the name is no use of it.
+(progn (let ((a 1)) nil) #L(a))
+;             ^ unused-variables warning: Variable 'a' is unused
+(let ((a #L(a))) nil)
+;      ^ unused-variables warning: Variable 'a' is unused
+(let ((a 1)) (let ((a 2)) #L(a)))
+;      ^ unused-variables warning: Variable 'a' is unused

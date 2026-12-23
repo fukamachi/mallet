@@ -20,6 +20,8 @@
   (special-p nil :type boolean)
   ;; A #. form of unknown value stands in the scope and may use the variable.
   (unknown-use-p nil :type boolean)
+  ;; Code of the scope that the reader skipped has the name.
+  (skipped-use-p nil :type boolean)
   (excluded-uses nil :type list)
   (macrolet-use-p nil :type boolean)
   (macro-definition nil :type list))
@@ -67,6 +69,7 @@
          (length (length name)))
     (and (not (binding-declaration binding))
          (not (binding-macrolet-use-p binding))
+         (not (binding-skipped-use-p binding))
          (not (and (plusp length) (char= #\_ (char name 0))))
          (not (earmuffed-name-p name))
          (every (lambda (reference)
@@ -534,7 +537,7 @@ that are all guarded are alternatives."
                    (unless (function-binding-p binding)
                      (setf (binding-unknown-use-p binding) t)))))
              (remember-scope (form env)
-               (when (and form (node:node-children form))
+               (when (and form (or (node:node-children form) (node:node-recovery-text form)))
                  (setf (gethash form scopes) env)))
              (note-conditional-uses (form inherited)
                (let ((env (gethash form scopes inherited)))
@@ -546,6 +549,18 @@ that are all guarded are alternatives."
                    (t
                     (dolist (child (node:node-children form))
                       (note-conditional-uses child env))))))
+             (note-skipped-uses (form inherited)
+               (let ((env (gethash form scopes inherited))
+                     (text (node:node-recovery-text form)))
+                 (when text
+                   (dolist (binding env)
+                     (let ((node (binding-node binding)))
+                       ;; A shadowed binding is not in scope here.
+                       (when (and (eq binding (find-binding node env (function-binding-p binding)))
+                                  (trivia:attached-name-p (node:node-name node) text))
+                         (setf (binding-skipped-use-p binding) t)))))
+                 (dolist (child (node:node-children form))
+                   (note-skipped-uses child env))))
              (bind-vars (nodes kind env &optional report-node)
                (let ((inner (add-bindings table nodes kind env)))
                  (loop for tail on inner
@@ -1013,7 +1028,8 @@ that are all guarded are alternatives."
                          (t (walk-forms children env t))))))))))
       (walk tree nil nil)
       (when (plusp (hash-table-count table))
-        (note-conditional-uses tree nil))
+        (note-conditional-uses tree nil)
+        (note-skipped-uses tree nil))
       (dolist (form let-stars)
         (when (independent-let-star-p form table comment-ends resolver)
           (setf (gethash form table) (make-binding form :independent-let-star)))))
