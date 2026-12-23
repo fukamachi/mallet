@@ -81,7 +81,7 @@
           (merge-pathnames ".mallet-XXXXXX" (uiop:pathname-directory-pathname path))))
       (unwind-protect
            (let ((stream (sb-sys:make-fd-stream fd :output t :element-type 'character
-                                               :external-format :utf-8)))
+                                                             :external-format :utf-8)))
              (setf fd nil)
              (with-open-stream (output stream)
                (write-fixed-text output text)
@@ -288,6 +288,22 @@ A name of CANDIDATES with a border character in it has to be searched for."
        (when candidate (setf (gethash candidate used-names) t))))
    text candidates))
 
+(defun attached-name-p (name text)
+  "Find NAME in TEXT, ignoring case, with no ASCII letter or digit beside it."
+  (flet ((word-at-p (index)
+           (and (< -1 index (length text))
+                (< (char-code (char text index)) 128)
+                (alphanumericp (char text index)))))
+    (loop for start = (search name text :test #'char-equal)
+            then (search name text :test #'char-equal :start2 (1+ start))
+          while start
+          thereis (not (or (word-at-p (1- start)) (word-at-p (+ start (length name))))))))
+
+(defun unread-text (path text)
+  "TEXT when it holds unread code.  Only such a text is kept: the scan's texts are large."
+  (when (blocking-problems (nth-value 1 (reader:read-source text :syntax (file-syntax path))))
+    text))
+
 (defun report-package-scan-limit (root limit)
   (format *error-output* "~&Package scan for ~A exceeded the limit of ~A.~%"
           (uiop:native-namestring root) limit))
@@ -297,13 +313,16 @@ A name of CANDIDATES with a border character in it has to be searched for."
     (when limit (report-package-scan-limit root limit))
     (when complete-p
       (let ((used-names (make-hash-table :test #'equalp))
+            (unread-texts nil)
             (remaining +package-scan-byte-limit+))
         (flet ((check-byte-limit (size)
                  (let ((read-limit (package-scan-byte-limit size remaining)))
                    (when read-limit
                      (report-package-scan-limit root read-limit)
                      (return-from scan-package-project nil)))))
-          (dolist (path paths used-names)
+          (dolist (path paths (lambda (name)
+                                (or (gethash name used-names)
+                                    (some (lambda (text) (and text (attached-name-p name text))) unread-texts))))
             (let* ((job (gethash path jobs))
                    (preview (when (and (null job) preview-texts) (gethash path preview-texts))))
               (cond
@@ -311,6 +330,7 @@ A name of CANDIDATES with a border character in it has to be searched for."
                  (let ((size (preview-package-source-size preview remaining)))
                    (check-byte-limit size)
                    (decf remaining size)
+                   (push (unread-text path preview) unread-texts)
                    (note-package-source-names preview candidates used-names)))
                 (t
                  (let ((stat (sb-posix:stat path)))
@@ -319,16 +339,20 @@ A name of CANDIDATES with a border character in it has to be searched for."
                    (check-byte-limit (sb-posix:stat-size stat))
                    (cond
                      (job
-                      (decf remaining (sb-posix:stat-size stat)))
+                      (decf remaining (sb-posix:stat-size stat))
+                      (let ((file (fix-job-file job)))
+                        (when (blocking-problems (source-file-problems file))
+                          (push (source-file-text file) unread-texts))))
                      (t
                       (multiple-value-bind (bytes count)
                           (read-package-source-bytes path stat remaining)
                         (unless bytes (return-from scan-package-project nil))
                         (check-byte-limit count)
                         (decf remaining count)
-                        (note-package-source-names
-                         (sb-ext:octets-to-string bytes :end count :external-format :utf-8)
-                         candidates used-names))))))))))))))
+                        (let ((text (sb-ext:octets-to-string bytes :end count
+                                                             :external-format :utf-8)))
+                          (push (unread-text path text) unread-texts)
+                          (note-package-source-names text candidates used-names)))))))))))))))
 
 (defun package-project-uses (path jobs projects candidates preview-texts)
   (handler-case
@@ -368,7 +392,7 @@ A name of CANDIDATES with a border character in it has to be searched for."
                        (destructuring-bind (name &rest own-ranges) entry
                          (when (and name
                                     (gethash name candidates)
-                                    (not (gethash name external))
+                                    (not (funcall external name))
                                     (not (trivia:source-name-occurs-p
                                           name (trivia:blank-ranges source own-ranges))))
                            (cond
