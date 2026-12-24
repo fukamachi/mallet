@@ -8,8 +8,8 @@ From 0.9.3. In the messages below, `<dir>` stands for your project directory.
 
 1. Before updating, keep what 0.9.3 says, from the project root and with the options your CI
    uses: `mallet --format line . > before.txt; echo $?`
-2. Install 0.10.0 ([Installation](installation.md)); `mallet --version` prints
-   `Mallet version 0.10.0`.
+2. Install 0.10.1 ([Installation](installation.md)); `mallet --version` prints
+   `Mallet version 0.10.1`.
 3. If your `.mallet.lisp` has a `:mallet-config` without `:extends`, add `(:extends :none)`
    to it ([why](#a-config-without-extends-adds-to-the-default-rules)).
 4. Run `mallet --format line . > after.txt; echo $?`, with the same options as in step 1. With
