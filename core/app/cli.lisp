@@ -63,9 +63,9 @@ Handles wildcards and directories, excluding common non-source directories."
                      ((uiop:directory-exists-p path)
                       (let ((dir-path (uiop:ensure-directory-pathname (truename path))))
                         (setf files (nconc files (collect-source-files dir-path)))))
-                     ;; Regular file - use probe-file result to get absolute path
-                     ((probe-file path)
-                      (push (probe-file path) files))
+                     ;; Regular file - use the absolute path
+                     ((platform:existing-file path)
+                      (push (platform:existing-file path) files))
                      (t
                       (error 'errors:file-not-found :path arg))))))
         (dolist (arg file-args)

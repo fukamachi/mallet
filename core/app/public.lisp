@@ -1,7 +1,8 @@
 (defpackage #:mallet
   (:use #:cl)
   (:local-nicknames (#:cli #:mallet/core/app/cli)
-                    (#:config #:mallet/core/app/config))
+                    (#:config #:mallet/core/app/config)
+                    (#:platform #:mallet/core/source/platform))
   (:import-from #:mallet/core/app/cli #:main #:*debug-mode*)
   (:import-from #:mallet/core/app/cli #:expand-file-args #:should-fail-p)
   (:import-from #:mallet/core/app/violation
@@ -59,7 +60,7 @@ is an alist mapping categories to severities."
   "INDEXES holds one table of project indexes per way of reading the project's files."
   (check-type file pathname)
   (check-type config (or null lint-config))
-  (unless (probe-file file)
+  (unless (platform:existing-file file)
     (error 'mallet/core/app/errors:file-not-found :path file))
   (let* ((path (merge-pathnames (merge-pathnames file) (uiop:getcwd)))
          (config (or config

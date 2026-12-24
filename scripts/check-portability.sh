@@ -9,8 +9,10 @@
 #                    already patched for Miser. Without it, they are cloned at
 #                    the pinned commits and patched.
 #
-# The other dependencies are those of `qlot install`. Everything is written
-# under a new directory in TMPDIR, which is removed at the end.
+# The other dependencies, and all those of SBCL, are those of `qlot install`.
+# Both Lisps save an executable first, so that nothing printed while loading is
+# compared. Everything is written under a new directory in TMPDIR, which is
+# removed at the end.
 set -eu
 
 miser_version=v0.4.1
@@ -27,7 +29,7 @@ gray_streams_patch_sha256=e456101baa0fc0688787f518554def9c9b4417d86680ba5968538f
 root=$(CDPATH= cd "$(dirname "$0")/.." && pwd -P)
 tmp_base=$(CDPATH= cd "${TMPDIR:-/tmp}" && pwd -P)
 work=$(mktemp -d "$tmp_base/mallet-portability.XXXXXX")
-trap 'rm -rf "$work"' EXIT
+trap 'chmod -f 755 "$work/tree/src/locked" || :; rm -rf "$work"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
@@ -70,7 +72,19 @@ fi
 [ -x "$miser" ] || die "$miser is not an executable"
 [ -d "$root/.qlot/dists" ] || die "run 'qlot install' first"
 
-mkdir "$work/deps"
+# installed_dependencies DIRECTORY NAME...: link what qlot installed into DIRECTORY.
+installed_dependencies() {
+    directory=$1
+    shift
+    for name in "$@"; do
+        found=$(find -L "$root/.qlot/local-projects" "$root/.qlot/dists" -maxdepth 5 \
+            -name "$name.asd" | head -n 1)
+        [ -n "$found" ] || die ".qlot has no $name.asd"
+        ln -s "$(dirname "$found")" "$directory/$name"
+    done
+}
+
+mkdir "$work/deps" "$work/sbcl-deps"
 if [ -n "${MISER_DEPS:-}" ]; then
     for name in closer-mop trivial-gray-streams; do
         found=$(find -L "$(CDPATH= cd "$MISER_DEPS" && pwd -P)" -maxdepth 3 -name "$name.asd" | head -n 1)
@@ -82,41 +96,58 @@ else
     patched_dependency trivial-gray-streams "$gray_streams_url" "$gray_streams_commit" \
         "$gray_streams_patch_sha256"
 fi
-for name in acclimation alexandria eclector flexi-streams trivial-glob; do
-    found=$(find -L "$root/.qlot/dists" -maxdepth 5 -name "$name.asd" | head -n 1)
-    [ -n "$found" ] || die ".qlot has no $name.asd"
-    ln -s "$(dirname "$found")" "$work/deps/$name"
-done
+installed_dependencies "$work/deps" acclimation alexandria eclector flexi-streams trivial-glob
+# trivial-glob needs a newer UIOP than the one in SBCL: that of the ASDF in qlfile.
+installed_dependencies "$work/sbcl-deps" acclimation alexandria closer-mop eclector flexi-streams \
+    trivial-glob trivial-gray-streams uiop
 
 # A Miser built from source has ASDF beside it; a release loads it as a module.
 MISER_ASDF=$(dirname "$miser")/libraries/miser-asdf/asdf.lisp
 export MISER_ASDF
 export MALLET_ROOT="$root/" MALLET_WORK="$work/"
+# For what an sbcl that is a wrapper compiles before it reads build.lisp.
+export XDG_CACHE_HOME="$work/cache"
 cat >"$work/build.lisp" <<'LISP'
+#+miser
 (if (probe-file (miser-sys:getenv "MISER_ASDF"))
     (load (miser-sys:getenv "MISER_ASDF"))
     (require "asdf"))
-(let ((work (uiop:getenv "MALLET_WORK")))
+#+sbcl
+(progn (require "asdf") (require "sb-posix"))
+(let ((work (uiop:getenv "MALLET_WORK"))
+      (deps (uiop:getenv "MALLET_DEPS")))
   (asdf:initialize-source-registry
    `(:source-registry
      (:directory ,(uiop:getenv "MALLET_ROOT"))
      ,@(loop for name in '("acclimation" "alexandria" "closer-mop" "eclector" "flexi-streams"
-                           "trivial-glob" "trivial-gray-streams")
-             collect `(:directory ,(concatenate 'string work "deps/" name "/")))
+                           "trivial-glob" "trivial-gray-streams" #+sbcl "uiop")
+             collect `(:directory ,(concatenate 'string deps name "/")))
      :ignore-inherited-configuration))
   (asdf:initialize-output-translations
    `(:output-translations (t (,(concatenate 'string work "cache/") :implementation))
                           :ignore-inherited-configuration))
   (asdf:load-system "mallet/executable")
   (setf uiop:*image-entry-point* (uiop:find-symbol* '#:main '#:mallet))
-  (uiop:dump-image (concatenate 'string work "mallet") :executable t))
+  (uiop:dump-image (uiop:getenv "MALLET_IMAGE") :executable t))
 LISP
-echo "Loading Mallet on Miser ($("$miser" --version))"
-"$miser" "$work/build.lisp" >"$work/build.log" 2>&1 || {
-    grep -n -A 20 Unhandled "$work/build.log" >&2 || tail -n 40 "$work/build.log" >&2
-    die "Mallet does not load on Miser"
+# build LISP DEPS IMAGE COMMAND...: load Mallet with COMMAND and save the executable IMAGE.
+build() {
+    lisp=$1
+    image=$3
+    export MALLET_DEPS="$2/" MALLET_IMAGE="$3"
+    shift 3
+    "$@" "$work/build.lisp" >"$work/build.log" 2>&1 </dev/null || {
+        grep -n -A 20 Unhandled "$work/build.log" >&2 || tail -n 40 "$work/build.log" >&2
+        die "Mallet does not load on $lisp"
+    }
+    [ -x "$image" ] || die "$lisp saved no executable"
 }
-[ -x "$work/mallet" ] || die "Miser saved no executable"
+
+echo "Loading Mallet on Miser ($("$miser" --version))"
+build Miser "$work/deps" "$work/mallet" "$miser"
+echo "Loading Mallet on SBCL"
+build SBCL "$work/sbcl-deps" "$work/mallet-sbcl" \
+    sbcl --noinform --non-interactive --no-sysinit --no-userinit --load
 
 # The parts of the tree that Git or an editor would not keep as they are.
 tree=$work/tree
@@ -124,6 +155,7 @@ cp -R "$root/tests/fixtures/portability" "$tree"
 : >"$tree/qlfile"
 printf '(defun f (x) (list x "\377\376"))\n' >"$tree/src/not-utf-8.lisp"
 printf '(defun f (x) (list x "\355\240\200"))\n' >"$tree/src/surrogate.lisp"
+ln -s nowhere "$tree/src/dangling.lisp"
 mkdir "$tree/src/st*r"
 printf '(defun f (x) (eval x))\n' >"$tree/src/st*r/eval.lisp"
 cd "$tree"
@@ -145,7 +177,7 @@ run() {
 
 # compare ARGS...: both Lisps write the same and exit with the same status.
 compare() {
-    run sbcl "$root/bin/mallet" "$@"
+    run sbcl "$work/mallet-sbcl" "$@"
     run miser "$work/mallet" "$@"
     echo "mallet $*: exit status $(cat "$work/miser.status"), $(wc -l <"$work/miser.out") lines"
     for part in status out err; do
@@ -157,6 +189,13 @@ compare() {
 # refuses, so directories are compared before there is such a link.
 compare --format line --all .
 compare --format line src portability.asd
+mkdir "$tree/src/locked"
+cp "$tree/src/rules.lisp" "$tree/src/locked"
+chmod 000 "$tree/src/locked"
+compare --format line --all .
+compare --format line src/locked/rules.lisp
+chmod 755 "$tree/src/locked"
+rm -r "$tree/src/locked"
 ln -s .. "$tree/src/deep/ancestor"
 for format in text line json; do
     compare --format "$format" --all '**/*.lisp'
@@ -164,6 +203,7 @@ done
 compare --format line --all src/deep/character-names.lisp src/fixable.lisp portability.asd
 compare --format line --strict --verbose 'src/*.lisp'
 compare --format line src/package.lisp
+compare --format line src/dangling.lisp
 compare --format line no-such-file.lisp
 
 # snapshot: every path of the tree with its kind, permissions, size, time, target and contents.

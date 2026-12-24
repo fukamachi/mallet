@@ -4,7 +4,7 @@
            #:require-write-support #:unknown-character #:source-features
            #:file-status #:status-directory-p #:status-regular-p #:status-readable-p
            #:status-size #:status-identity #:status-permissions #:same-status-p
-           #:map-directory-names #:directory-files #:subdirectories
+           #:existing-file #:map-directory-names #:directory-files #:subdirectories
            #:read-file-text #:call-with-text-file
            #:read-file-octets #:decode-octets #:path-writable-p #:call-with-replacement-file))
 (in-package #:mallet/core/source/platform)
@@ -129,6 +129,13 @@ Opening a file to find out would wait forever on a named pipe."
       (file-error () nil))))
 
 #-sbcl
+(defun listed-p (name)
+  "True when its directory lists the absolute native NAME, as it does a link to nothing."
+  (let ((start (1+ (position #\/ name :from-end t))))
+    (and (eq :directory (native-kind (subseq name 0 start)))
+         (member (subseq name start) (directory-names (subseq name 0 start)) :test #'string=))))
+
+#-sbcl
 (defstruct status
   name kind)
 
@@ -139,7 +146,8 @@ when there is no such file."
   #+sbcl (if follow-links-p (sb-posix:stat path) (sb-posix:lstat path))
   #-sbcl
   (let* ((name (native-path path))
-         (kind (native-kind name)))
+         (kind (or (native-kind name)
+                   (when (and (not follow-links-p) (listed-p name)) :link))))
     (unless kind
       (error 'system-error :path path))
     (make-status :name name
@@ -204,7 +212,14 @@ signals an error, unless SKIP-UNDECODABLE-P is true: then it is passed over."
   ;; mallet:suppress double-colon-access -- DIRECTORY on Clysm gives no name of a symbolic link.
   #+clysm
   (mapcar #'car (system::%dir-entries (system::%host-fs) directory))
-  #-clysm
+  ;; mallet:suppress double-colon-access -- DIRECTORY on Miser leaves out a link to nothing.
+  #+miser
+  (let ((names (miser-internal/kernel/primitives::%primitive 'os-list-directory directory)))
+    ;; An error number when the directory cannot be read.
+    (unless (vectorp names)
+      (error 'system-error :path directory))
+    (coerce names 'list))
+  #-(or clysm miser)
   (loop for path in (uiop:directory* (merge-pathnames uiop:*wild-file*
                                                       (uiop:parse-native-namestring directory)))
         for name = (string-right-trim "/" (uiop:native-namestring path))
@@ -221,6 +236,22 @@ signals an error, unless SKIP-UNDECODABLE-P is true: then it is passed over."
               when (and kind (funcall kind-p kind))
                 collect path))
     (system-error () nil)))
+
+(defun existing-file (path)
+  "The absolute pathname of PATH, or NIL when nothing has that name.
+A symbolic link to nothing is there: it is a file that cannot be read."
+  #+sbcl (probe-file path)
+  #-sbcl
+  (handler-case
+      (or (probe-file path)
+          (let* ((name (native-path path))
+                 (start (1+ (position #\/ name :from-end t))))
+            (when (listed-p name)
+              (uiop:parse-native-namestring
+               (concatenate 'string (native-truename (subseq name 0 start))
+                            "/" (subseq name start))))))
+    ;; SBCL finds nothing in a directory that it may not search.
+    ((or file-error system-error) () nil)))
 
 (defun directory-files (directory type)
   "The files directly in DIRECTORY that have the pathname type TYPE."
