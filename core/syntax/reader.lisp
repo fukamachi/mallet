@@ -1,6 +1,7 @@
 (defpackage #:mallet/core/syntax/reader
   (:use #:cl)
   (:local-nicknames (#:text #:mallet/core/source/text)
+                    (#:platform #:mallet/core/source/platform)
                     (#:feature #:mallet/core/syntax/feature)
                     (#:node #:mallet/core/syntax/node)
                     (#:trivia #:mallet/core/syntax/trivia)
@@ -48,17 +49,27 @@
   (declare (ignore stream internp))
   (feature:make-symbol-token package name))
 
+(defun infinite-p (value)
+  (and (floatp value) (< most-positive-long-float (abs value))))
+
 (defmethod reader:interpret-token :around ((client client) stream token escape-ranges)
-  (declare (ignore stream token escape-ranges))
-  (if *allow-skipped-token*
-      (handler-case (call-next-method)
-        (reader-error ()
-          (make-dispatch-token :kind :opaque)))
-      (call-next-method)))
+  (declare (ignore token escape-ranges))
+  (flet ((interpret ()
+           (let ((value (call-next-method)))
+             ;; Not every Lisp signals an error for a float too large for its format.
+             (when (infinite-p value)
+               (error 'syntax-read-error :stream stream :kind :arithmetic-error))
+             value)))
+    (if *allow-skipped-token*
+        (handler-case (interpret)
+          (reader-error ()
+            (make-dispatch-token :kind :opaque)))
+        (interpret))))
 
 (defmethod reader:find-character ((client client) (designator string))
   (or (call-next-method)
-      (name-char designator)))
+      (name-char designator)
+      (platform:unknown-character)))
 
 (defun symbol-node (source text start end token)
   (let* ((uninterned (and (< (1+ start) end)

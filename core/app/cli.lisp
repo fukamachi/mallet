@@ -7,6 +7,7 @@
                     (#:formatter #:mallet/core/app/formatter)
                     (#:glob #:mallet/core/app/glob)
                     (#:fix-files #:mallet/core/app/fix-files)
+                    (#:platform #:mallet/core/source/platform)
                     (#:project #:mallet/core/app/project)
                     (#:registry #:mallet/core/rules/preset)
                     (#:reader #:mallet/core/syntax/reader)
@@ -43,15 +44,15 @@ The second value lists every match. Signals when nothing matches."
   "Expand FILE-ARGS into a list of Lisp source file pathnames.
 Handles wildcards and directories, excluding common non-source directories."
   (let ((files '())
-        (source-patterns '("*.lisp" "*.asd")))
+        (source-types '("lisp" "asd")))
     (labels ((collect-source-files (dir)
                "Recursively collect supported source files under DIR, skipping excluded subdirectories."
                (let ((result '()))
-                 (dolist (pattern source-patterns)
-                   (dolist (f (uiop:directory-files dir pattern))
+                 (dolist (type source-types)
+                   (dolist (f (platform:directory-files dir type))
                      (push f result)))
                  ;; Recurse into subdirectories, skipping excluded ones
-                 (dolist (subdir (uiop:subdirectories dir))
+                 (dolist (subdir (platform:subdirectories dir))
                    (unless (project:excluded-directory-p subdir)
                      (setf result (nconc result (collect-source-files subdir)))))
                  result)))
@@ -62,9 +63,9 @@ Handles wildcards and directories, excluding common non-source directories."
                      ((uiop:directory-exists-p path)
                       (let ((dir-path (uiop:ensure-directory-pathname (truename path))))
                         (setf files (nconc files (collect-source-files dir-path)))))
-                     ;; Regular file - use probe-file result to get absolute path
-                     ((probe-file path)
-                      (push (probe-file path) files))
+                     ;; Regular file - use the absolute path
+                     ((platform:existing-file path)
+                      (push (platform:existing-file path) files))
                      (t
                       (error 'errors:file-not-found :path arg))))))
         (dolist (arg file-args)
@@ -205,17 +206,8 @@ Severity ordering: error > warning > info."
 
 (defun regular-file-p (file)
   "Return (values regular-p error-condition) for FILE without opening it."
-  #+sbcl
   (handler-case
-      (values (sb-posix:s-isreg (sb-posix:stat-mode (sb-posix:stat file))) nil)
-    (error (condition)
-      (values nil condition)))
-  #-sbcl
-  (handler-case
-      (values (and (probe-file file)
-                   (not (uiop:directory-exists-p file))
-                   t)
-              nil)
+      (values (platform:status-regular-p (platform:file-status file)) nil)
     (error (condition)
       (values nil condition))))
 
@@ -230,7 +222,7 @@ Severity ordering: error > warning > info."
        (values nil :non-regular-file))
       (t
        (handler-case
-           (values (uiop:read-file-string file) nil)
+           (values (platform:read-file-text file) nil)
          (error (condition)
            (values nil condition)))))))
 
@@ -444,14 +436,14 @@ forms start that a guarded package form leaves unchecked."
 
 (defun read-fix-text (path)
   (handler-case
-      (let ((mode (sb-posix:stat-mode (sb-posix:lstat path))))
+      (let ((status (platform:file-status path :follow-links-p nil)))
         (cond
-          ((not (sb-posix:s-isreg mode))
+          ((not (platform:status-regular-p status))
            (values nil "Source path is not a regular file"))
-          ((zerop (logand mode #o444))
+          ((not (platform:status-readable-p status))
            (values nil "Source file has no read permission"))
-          (t (uiop:read-file-string path :external-format :utf-8))))
-    ((or file-error stream-error sb-posix:syscall-error sb-int:stream-decoding-error) (condition)
+          (t (platform:read-file-text path))))
+    ((or file-error stream-error platform:system-error) (condition)
       (values nil condition))))
 
 (defun prepare-fix-input (path config indexes)
@@ -773,6 +765,10 @@ forms start that a guarded package form leaves unchecked."
     (setf *debug-mode* (or debug *debug-mode*)
           formatter:*no-color* no-color
           project:*reported-limit-roots* (make-hash-table :test #'equal))
+    ;; Before any path is expanded or config read.
+    (unless list-p
+      (when init-p (platform:require-write-support "--init"))
+      (when fix-mode (platform:require-write-support (format nil "--~(~A~)" fix-mode))))
     (cond
       (list-p (print-list-rules) 0)
       (init-p
@@ -802,10 +798,10 @@ forms start that a guarded package form leaves unchecked."
        (config:config-error (condition)
          (format *error-output* "Error: ~A~%" condition)
          3)
-       ((or errors:cli-error rule:rule-error) (condition)
+       ((or errors:cli-error rule:rule-error platform:unsupported-lisp) (condition)
          (format *error-output* "Error: ~A~%" condition)
          3)
-       (sb-sys:interactive-interrupt ()
+       (platform:interrupt ()
          (format *error-output* "~&Interrupted.~%")
          130)
        (error (condition)

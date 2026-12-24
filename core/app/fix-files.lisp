@@ -3,6 +3,7 @@
   (:local-nicknames (#:lint #:mallet/core/engine/lint)
                     (#:node #:mallet/core/syntax/node)
                     (#:plan #:mallet/core/app/fix-plan)
+                    (#:platform #:mallet/core/source/platform)
                     (#:project #:mallet/core/app/project)
                     (#:reader #:mallet/core/syntax/reader)
                     (#:rule #:mallet/core/rule/rule)
@@ -24,81 +25,57 @@
   (funcall *syntax-for* path))
 
 (defun read-text (path)
-  (uiop:read-file-string path :external-format :utf-8))
-
-(defun permission-bits (stat)
-  (logand #o7777 (sb-posix:stat-mode stat)))
+  (platform:read-file-text path))
 
 (defun read-source-file (path &optional preview-texts)
   (handler-case
-      (let ((stat (sb-posix:lstat path)))
+      (let ((stat (platform:file-status path :follow-links-p nil)))
         (cond
-          ((not (sb-posix:s-isreg (sb-posix:stat-mode stat)))
+          ((not (platform:status-regular-p stat))
            (make-source-file :path path :failure "Source path is not a regular file"))
-          ((zerop (logand #o444 (permission-bits stat)))
+          ((not (platform:status-readable-p stat))
            (make-source-file :path path :failure "Source file has no read permission"))
           (t
            (let ((text (or (when preview-texts (gethash path preview-texts))
                            (read-text path))))
              (multiple-value-bind (tree problems) (reader:read-source text :syntax (file-syntax path))
                (make-source-file :path path :text text :stat stat :tree tree :problems problems))))))
-    ((or file-error stream-error sb-posix:syscall-error) (condition)
+    ((or file-error stream-error platform:system-error) (condition)
       (make-source-file :path path :failure condition))))
-
-(defun same-file-p (left right)
-  (and (= (sb-posix:stat-dev left) (sb-posix:stat-dev right))
-       (= (sb-posix:stat-ino left) (sb-posix:stat-ino right))
-       (= (sb-posix:stat-mode left) (sb-posix:stat-mode right))
-       (= (sb-posix:stat-size left) (sb-posix:stat-size right))
-       (= (sb-posix:stat-mtime left) (sb-posix:stat-mtime right))
-       (= (sb-posix:stat-uid left) (sb-posix:stat-uid right))
-       (= (sb-posix:stat-gid left) (sb-posix:stat-gid right))
-       ;; Replacing an earlier hard link also changes ctime on the original inode.
-       (or (= (sb-posix:stat-ctime left) (sb-posix:stat-ctime right))
-           (< (sb-posix:stat-nlink right) (sb-posix:stat-nlink left)))))
 
 (defun write-fixed-text (stream text)
   (write-string text stream))
 
 (defun save-fixed-text (file text preview-texts)
-  (declare (notinline sb-posix:chmod))
+  "Write TEXT to FILE, or only to PREVIEW-TEXTS if given. Return why that failed, or NIL."
+  (platform:require-write-support "--fix")
   (let* ((path (source-file-path file))
          (stat (source-file-stat file))
          (name (uiop:native-namestring path))
          (parent (uiop:native-namestring (uiop:pathname-directory-pathname path)))
-         (mode (permission-bits stat)))
-    (unless (and (plusp (logand #o222 mode)) (sb-posix:access name sb-posix:w-ok))
-      (return-from save-fixed-text "Source file is read-only"))
-    (unless (and (plusp (logand #o222 (permission-bits (sb-posix:stat parent))))
-                 (sb-posix:access parent (logior sb-posix:w-ok sb-posix:x-ok)))
-      (return-from save-fixed-text "Source directory is not writable or searchable"))
-    (when preview-texts
-      (setf (gethash path preview-texts) text)
-      (return-from save-fixed-text nil))
-    (multiple-value-bind (fd temporary)
-        (sb-posix:mkstemp
-         (uiop:native-namestring
-          (merge-pathnames ".mallet-XXXXXX" (uiop:pathname-directory-pathname path))))
-      (unwind-protect
-           (let ((stream (sb-sys:make-fd-stream fd :output t :element-type 'character
-                                                             :external-format :utf-8)))
-             (setf fd nil)
-             (with-open-stream (output stream)
-               (write-fixed-text output text)
-               (finish-output output))
-             (sb-posix:chmod temporary mode)
-             (unless (= mode (permission-bits (sb-posix:stat temporary)))
-               (return-from save-fixed-text "Could not preserve file permissions"))
-             (unless (and (same-file-p stat (sb-posix:lstat name))
-                          (let ((current (read-text path)))
-                            (and (same-file-p stat (sb-posix:lstat name))
-                                 (string= (source-file-text file) current))))
-               (return-from save-fixed-text "Source file changed during the fix run"))
-             (sb-posix:rename temporary name)
-             (setf temporary nil))
-        (unwind-protect
-             (when fd (sb-posix:close fd))
-          (when temporary (sb-posix:unlink temporary)))))))
+         (mode (platform:status-permissions stat)))
+    (flet ((unchanged-p ()
+             (platform:same-status-p stat (platform:file-status name :follow-links-p nil))))
+      (cond
+        ((not (and (plusp (logand #o222 mode)) (platform:path-writable-p name)))
+         "Source file is read-only")
+        ((not (and (plusp (logand #o222 (platform:status-permissions
+                                         (platform:file-status parent))))
+                   (platform:path-writable-p parent :search-p t)))
+         "Source directory is not writable or searchable")
+        (preview-texts
+         (setf (gethash path preview-texts) text)
+         nil)
+        (t
+         (platform:call-with-replacement-file
+          path mode
+          (lambda (output) (write-fixed-text output text))
+          (lambda ()
+            (unless (and (unchanged-p)
+                         (let ((current (read-text path)))
+                           (and (unchanged-p)
+                                (string= (source-file-text file) current))))
+              "Source file changed during the fix run"))))))))
 
 (defun blocking-problems (problems)
   "The PROBLEMS that keep a file from being fixed."
@@ -164,14 +141,14 @@
                    :defaults path)))
 
 (defun readable-package-source-p (stat)
-  (and (sb-posix:s-isreg (sb-posix:stat-mode stat))
-       (plusp (logand #o444 (permission-bits stat)))))
+  (and (platform:status-regular-p stat)
+       (platform:status-readable-p stat)))
 
 (defun read-package-scan-text (path)
   (handler-case
-      (when (readable-package-source-p (sb-posix:stat path))
+      (when (readable-package-source-p (platform:file-status path))
         (read-text path))
-    ((or file-error stream-error sb-posix:syscall-error) () nil)))
+    ((or file-error stream-error platform:system-error) () nil)))
 
 (defstruct fix-job
   file rules ordinary result names external (state :pending))
@@ -261,32 +238,6 @@ A name of CANDIDATES with a border character in it has to be searched for."
               do (return)))
     size))
 
-(defun read-package-source-bytes (path stat remaining)
-  (let ((fd (sb-posix:open path (logior sb-posix:o-rdonly sb-posix:o-nonblock))))
-    (unwind-protect
-         (when (same-file-p stat (sb-posix:fstat fd))
-           (let* ((descriptor fd)
-                  (capacity (1+ (min remaining project:+package-scan-file-limit+)))
-                  (size (min capacity (sb-posix:stat-size stat)))
-                  (bytes (make-array size :element-type '(unsigned-byte 8)))
-                  (stream (sb-sys:make-fd-stream fd :input t :element-type '(unsigned-byte 8))))
-             (setf fd nil)
-             (with-open-stream (input stream)
-               (loop with start = 0
-                     for count = (read-sequence bytes input :start start)
-                     for extra = (when (and (= (length bytes) count) (< count capacity))
-                                   (read-byte input nil nil))
-                     unless extra
-                       return (when (same-file-p stat (sb-posix:fstat descriptor))
-                                (values bytes count))
-                     do (let ((buffer (make-array (min capacity (max 4096 (* 2 count)))
-                                                  :element-type '(unsigned-byte 8))))
-                          (replace buffer bytes)
-                          (setf (aref buffer count) extra
-                                bytes buffer
-                                start (1+ count)))))))
-      (when fd (sb-posix:close fd)))))
-
 (defun note-package-source-names (text candidates used-names)
   (map-occurring-names
    (lambda (name)
@@ -328,24 +279,24 @@ A name of CANDIDATES with a border character in it has to be searched for."
                    (push (unread-text path preview) unread-texts)
                    (note-package-source-names preview candidates used-names)))
                 (t
-                 (let ((stat (sb-posix:stat path)))
+                 (let ((stat (platform:file-status path)))
                    (unless (readable-package-source-p stat)
                      (return-from scan-package-project nil))
-                   (check-byte-limit (sb-posix:stat-size stat))
+                   (check-byte-limit (platform:status-size stat))
                    (cond
                      (job
-                      (decf remaining (sb-posix:stat-size stat))
+                      (decf remaining (platform:status-size stat))
                       (let ((file (fix-job-file job)))
                         (when (blocking-problems (source-file-problems file))
                           (push (source-file-text file) unread-texts))))
                      (t
                       (multiple-value-bind (bytes count)
-                          (read-package-source-bytes path stat remaining)
+                          (platform:read-file-octets
+                           path stat (min remaining project:+package-scan-file-limit+))
                         (unless bytes (return-from scan-package-project nil))
                         (check-byte-limit count)
                         (decf remaining count)
-                        (let ((text (sb-ext:octets-to-string bytes :end count
-                                                             :external-format :utf-8)))
+                        (let ((text (platform:decode-octets bytes count)))
                           (push (unread-text path text) unread-texts)
                           (note-package-source-names text candidates used-names)))))))))))))))
 
@@ -358,9 +309,9 @@ A name of CANDIDATES with a border character in it has to be searched for."
               (setf (gethash root projects)
                     (handler-case
                         (scan-package-project root jobs candidates preview-texts)
-                      ((or file-error stream-error sb-posix:syscall-error
-                           sb-int:character-decoding-error) () nil))))))
-    ((or file-error sb-posix:syscall-error sb-int:character-decoding-error) () nil)))
+                      ((or file-error stream-error platform:system-error
+                           platform:decoding-error) () nil))))))
+    ((or file-error platform:system-error platform:decoding-error) () nil)))
 
 (defun pending-package-edits-p (result)
   (and (member (fix-result-status result) '(:unchanged :fixed))
@@ -463,7 +414,7 @@ A name of CANDIDATES with a border character in it has to be searched for."
     (when (eq :fixed (fix-result-status result))
       (let ((failure (handler-case
                          (save-fixed-text (fix-job-file job) (fix-result-text result) preview-texts)
-                       ((or file-error stream-error sb-posix:syscall-error) (condition) condition))))
+                       ((or file-error stream-error platform:system-error) (condition) condition))))
         (when failure
           (setf (fix-job-result job) (original-fix-result job :write-error failure)))))))
 
@@ -538,6 +489,7 @@ SYNTAX-FOR, called with a file, gives the reader syntaxes to read it with."
   (check-type line-length (integer 1))
   (check-type preview-texts (or null hash-table))
   (check-type syntax-for function)
+  (platform:require-write-support "--fix")
   (let* ((*syntax-for* syntax-for)
          (seen (make-hash-table :test #'equal))
          (indexes (make-hash-table :test #'equal))

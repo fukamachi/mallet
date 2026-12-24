@@ -34,6 +34,12 @@ This creates a standalone executable `./mallet`. You can run it directly or move
 mv mallet ~/.local/bin/mallet  # or /usr/local/bin/mallet, ~/bin/mallet, etc.
 ```
 
+## Other Lisps
+
+Mallet is developed on SBCL, and the released binaries are built with it. It also loads and lints on [Miser](https://github.com/coalton-lang/miser) and Clysm, with the findings SBCL gives. Load the `mallet` system with ASDF and call `mallet:main`, or save a program that starts there. Miser needs its patched versions of closer-mop and trivial-gray-streams; [`scripts/check-portability.sh`](../scripts/check-portability.sh) shows how to load them.
+
+`--fix`, `--fix-dry-run` and `--init` need SBCL. On another Lisp they say so, write nothing and exit with status 3.
+
 ## Project layout
 
 The reader, lint engine, built-in rules, and application integration live under

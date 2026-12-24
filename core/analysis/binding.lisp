@@ -406,15 +406,16 @@
                         (some #'mentions-p (node:node-children form))))))
       (some #'mentions-p definition))))
 
+(defparameter *plain-special-names* '("-" "+" "++" "+++" "*" "**" "/" "//" "///")
+  "The special variables of COMMON-LISP whose names have no earmuffs.")
+
 (defun possibly-dynamic-binding-p (binding resolver)
   (let* ((node (binding-node binding))
          (name (node:node-name node)))
     (or (binding-special-p binding)
         (earmuffed-name-p name)
-        (multiple-value-bind (symbol status) (find-symbol name :common-lisp)
-          (and (eq status :external)
-               (eq :special (sb-int:info :variable :kind symbol))
-               (eq :yes (resolve:names-symbol-p resolver node '("COMMON-LISP") name)))))))
+        (and (member name *plain-special-names* :test #'equal)
+             (eq :yes (resolve:names-symbol-p resolver node '("COMMON-LISP") name))))))
 
 (defun inert-value-p (value resolver)
   "Return true when evaluating VALUE calls nothing."

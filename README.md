@@ -18,7 +18,7 @@ A simple start, with room to grow.
 curl -fsSL https://raw.githubusercontent.com/fukamachi/mallet/main/scripts/install.sh | sh
 ```
 
-[Installation](docs/installation.md) covers versions, install locations and building from source.
+[Installation](docs/installation.md) covers versions, install locations, building from source and [Lisps other than SBCL](docs/installation.md#other-lisps), which lint but cannot `--fix` or `--init`.
 
 ## Usage
 

@@ -3,6 +3,7 @@
   (:local-nicknames (#:config #:mallet/core/app/config)
                     (#:errors #:mallet/core/app/errors)
                     (#:formatter #:mallet/core/app/formatter)
+                    (#:platform #:mallet/core/source/platform)
                     (#:violation #:mallet/core/app/violation))
   (:export #:aggregate-violations-by-rule #:generate-init-config-string #:run-init))
 (in-package #:mallet/core/app/init)
@@ -72,6 +73,7 @@ PRESET is the base preset keyword (:default or :strict).
 FORCE, if true, overwrites an existing .mallet.lisp without error.
 COLLECT-VIOLATIONS receives FILES and PRESET.
 Return 1 for read errors and 0 when the config is written."
+  (platform:require-write-support "--init")
   (let ((output-path (find-output-path files file-args)))
     ;; Check if config already exists
     (when (and (probe-file output-path) (not force))

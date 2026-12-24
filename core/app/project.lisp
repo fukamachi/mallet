@@ -1,6 +1,7 @@
 (defpackage #:mallet/core/app/project
   (:use #:cl)
-  (:local-nicknames (#:project #:mallet/core/analysis/project)
+  (:local-nicknames (#:platform #:mallet/core/source/platform)
+                    (#:project #:mallet/core/analysis/project)
                     (#:reader #:mallet/core/syntax/reader)
                     (#:rule #:mallet/core/rule/rule))
   (:export #:build-project-index #:project-index-for-file #:excluded-directory-p
@@ -65,23 +66,6 @@ marker. The one of the home directory is the user's own and marks none."
     ((< +package-scan-file-limit+ size) "4 MiB per file")
     ((< remaining size) "64 MiB total source")))
 
-(defun map-entry-names (function directory &key skip-undecodable-p)
-  "Call FUNCTION with the name of each entry of DIRECTORY, as the system spells it.
-Stop and return false when FUNCTION returns false. A name that cannot be decoded
-signals an error, unless SKIP-UNDECODABLE-P is true: then it is passed over."
-  (let ((entries (sb-posix:opendir directory)))
-    (unwind-protect
-         (loop for entry = (sb-posix:readdir entries)
-               until (sb-alien:null-alien entry)
-               for name = (handler-case (sb-posix:dirent-name entry)
-                            (sb-int:character-decoding-error (condition)
-                              (unless skip-undecodable-p (error condition))))
-               unless (or (null name) (member name '("." "..") :test #'string=))
-                 do (unless (funcall function name)
-                      (return nil))
-               finally (return t))
-      (sb-posix:closedir entries))))
-
 (defun hidden-name-p (name)
   (uiop:string-prefix-p "." name))
 
@@ -96,7 +80,7 @@ is entered when FLAT-P is true. Return completeness and the limit hit, if any."
     ;; Paths are built from the names as strings: a name such as "a*b" or "q?"
     ;; must not be read as a pattern.
     (labels ((walk (directory)
-               (map-entry-names
+               (platform:map-directory-names
                 (lambda (name)
                   (cond
                     ((< +package-scan-entry-limit+ (incf count))
@@ -108,24 +92,23 @@ is entered when FLAT-P is true. Return completeness and the limit hit, if any."
                 :skip-undecodable-p skip-unreadable-p))
              (visit (name)
                (handler-case
-                   (let* ((stat (sb-posix:lstat name))
-                          (mode (sb-posix:stat-mode stat)))
+                   (let ((stat (platform:file-status name :follow-links-p nil)))
                      (cond
-                       ((sb-posix:s-isdir mode)
+                       ((platform:status-directory-p stat)
                         (let ((child (concatenate 'string name "/")))
                           (or flat-p
                               (excluded-directory-p
                                (uiop:parse-native-namestring child))
-                              (if (plusp (logand mode #o444))
+                              (if (platform:status-readable-p stat)
                                   (walk child)
                                   skip-unreadable-p))))
                        (t (funcall function (uiop:parse-native-namestring name) stat)
                           t)))
-                 ((or file-error sb-posix:syscall-error) (condition)
+                 ((or file-error platform:system-error) (condition)
                    (if skip-unreadable-p t (error condition))))))
       (handler-case
           (values (walk (uiop:native-namestring root)) limit)
-        ((or file-error sb-posix:syscall-error) () (values (and skip-unreadable-p (not limit)) limit))))))
+        ((or file-error platform:system-error) () (values (and skip-unreadable-p (not limit)) limit))))))
 
 (defun package-scan-files (root)
   "Return the Lisp paths under ROOT, completeness, and the limit hit, if any."
@@ -141,7 +124,7 @@ is entered when FLAT-P is true. Return completeness and the limit hit, if any."
 
 (defun source-file-p (path stat &optional (types '("lisp")))
   (and (member (pathname-type path) types :test #'equal)
-       (sb-posix:s-isreg (sb-posix:stat-mode stat))))
+       (platform:status-regular-p stat)))
 
 (defun project-source-files (root)
   "Return the source files under ROOT, leaving out hidden ones."
@@ -155,8 +138,8 @@ is entered when FLAT-P is true. Return completeness and the limit hit, if any."
     files))
 
 (defun index-source-file (index file syntax-for)
-  (let ((source (handler-case (uiop:read-file-string file)
-                  ((or file-error stream-error sb-int:character-decoding-error) () nil))))
+  (let ((source (handler-case (platform:read-file-text file)
+                  ((or file-error stream-error platform:decoding-error) () nil))))
     (when source
       (project:index-packages
        index (reader:read-source source :syntax (funcall syntax-for file))))))
@@ -169,7 +152,7 @@ is entered when FLAT-P is true. Return completeness and the limit hit, if any."
         (walk-project root
                       (lambda (path stat)
                         (when (source-file-p path stat)
-                          (push (cons path (sb-posix:stat-size stat)) files)))
+                          (push (cons path (platform:status-size stat)) files)))
                       :skip-unreadable-p t
                       :skip-hidden-p t
                       :flat-p flat-p)
@@ -199,22 +182,22 @@ is entered when FLAT-P is true. Return completeness and the limit hit, if any."
     (when (walked-directory-p directory root)
       (handler-case
           (let ((native (uiop:native-namestring directory)))
-            (map-entry-names
+            (platform:map-directory-names
              (lambda (entry)
                (handler-case
                    (let* ((name (concatenate 'string native entry))
                           (file (uiop:parse-native-namestring name))
-                          (stat (sb-posix:lstat name)))
+                          (stat (platform:file-status name :follow-links-p nil)))
                      (when (and (not (hidden-name-p entry))
                                 (source-file-p file stat)
-                                (not (package-scan-byte-limit (sb-posix:stat-size stat) remaining)))
-                       (decf remaining (sb-posix:stat-size stat))
+                                (not (package-scan-byte-limit (platform:status-size stat) remaining)))
+                       (decf remaining (platform:status-size stat))
                        (index-source-file index file syntax-for)))
-                 (sb-posix:syscall-error () nil))
+                 (platform:system-error () nil))
                t)
              native
              :skip-undecodable-p t))
-        ((or file-error sb-posix:syscall-error) () nil)))
+        ((or file-error platform:system-error) () nil)))
     index))
 
 (defun build-project-index (root &optional (syntax-for (constantly nil)) flat-p)

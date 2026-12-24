@@ -1,6 +1,7 @@
 (defpackage #:mallet/core/app/glob
   (:use #:cl)
-  (:local-nicknames (#:project #:mallet/core/app/project))
+  (:local-nicknames (#:platform #:mallet/core/source/platform)
+                    (#:project #:mallet/core/app/project))
   (:export #:glob-argument-p #:expand-glob))
 (in-package #:mallet/core/app/glob)
 
@@ -41,29 +42,26 @@
 
 (defun file-status (path)
   "Return the status of the native PATH, following symbolic links, or NIL."
-  (handler-case (sb-posix:stat path)
-    (sb-posix:syscall-error () nil)))
+  (handler-case (platform:file-status path)
+    (platform:system-error () nil)))
 
 (defun directory-path-p (path)
   (let ((status (file-status path)))
-    (and status (sb-posix:s-isdir (sb-posix:stat-mode status)))))
+    (and status (platform:status-directory-p status))))
 
 (defun entry-names (directory)
   "Names in the native DIRECTORY, a string ending in a slash or empty for the current one."
-  (handler-case
-      (let ((entries (sb-posix:opendir (merge-pathnames
-                                        (uiop:parse-native-namestring
-                                         (if (string= directory "") "./" directory)
-                                         :ensure-directory t)
-                                        (uiop:getcwd)))))
-        (unwind-protect
-             (loop for entry = (sb-posix:readdir entries)
-                   until (sb-alien:null-alien entry)
-                   for name = (sb-posix:dirent-name entry)
-                   unless (member name '("." "..") :test #'string=)
-                     collect name)
-          (sb-posix:closedir entries)))
-    (sb-posix:syscall-error () nil)))
+  (let ((names nil))
+    (handler-case
+        (progn
+          (platform:map-directory-names (lambda (name) (push name names))
+                                        (merge-pathnames
+                                         (uiop:parse-native-namestring
+                                          (if (string= directory "") "./" directory)
+                                          :ensure-directory t)
+                                         (uiop:getcwd)))
+          (nreverse names))
+      (platform:system-error () nil))))
 
 (defun skipped-directory-p (path)
   (and (directory-path-p path)
@@ -73,8 +71,7 @@
 (defun directory-tree (directory ancestors)
   "DIRECTORY and the directories under it that **/ enters."
   (let* ((status (file-status (if (string= directory "") "." directory)))
-         (identity (when status
-                     (cons (sb-posix:stat-dev status) (sb-posix:stat-ino status)))))
+         (identity (when status (platform:status-identity status))))
     ;; A symbolic link to an ancestor would otherwise be walked forever.
     (unless (member identity ancestors :test #'equal)
       (cons directory
