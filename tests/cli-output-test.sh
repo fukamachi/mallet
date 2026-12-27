@@ -123,8 +123,13 @@ stale "declaim region closed before the last line" '(declaim (mallet:disable :mi
 
 printf '(list 1)\n' >unreadable.lisp
 printf '\300\200' >>unreadable.lisp
-run 1 --format line unreadable.lisp
+run 2 --format line unreadable.lisp
 expect "read error position" "1:1 file-read-error" "$(line_positions)"
+printf '(eval nil)\n' >readable.lisp
+for flags in '--fail-on error' '--fail-on info' '--fix' '--fix-dry-run'; do
+    run 2 $flags unreadable.lisp
+    run 2 $flags unreadable.lisp readable.lisp
+done
 awk 'BEGIN { for (i=0; i<2000; ++i) printf "("; for (i=0; i<2000; ++i) printf ")"; print "" }' >deep.lisp
 run 1 --none --enable stale-suppression --format line deep.lisp
 line_positions | grep -q '^1:[1-9][0-9]* parse-error$' || fail "depth error column"

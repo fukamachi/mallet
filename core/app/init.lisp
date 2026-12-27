@@ -72,7 +72,7 @@ FILES is a list of expanded pathnames to lint.
 PRESET is the base preset keyword (:default or :strict).
 FORCE, if true, overwrites an existing .mallet.lisp without error.
 COLLECT-VIOLATIONS receives FILES and PRESET.
-Return 1 for read errors and 0 when the config is written."
+Return 2 for file read failures, 1 for parse errors and 0 after writing the config."
   (platform:require-write-support "--init")
   (let ((output-path (find-output-path files file-args)))
     ;; Check if config already exists
@@ -82,16 +82,18 @@ Return 1 for read errors and 0 when the config is written."
     ;; Run linting to collect violations
     (let* ((violations (funcall collect-violations files preset))
            (read-errors (remove-if-not (lambda (diagnostic)
-                                         (eq :parse-error (violation:violation-rule diagnostic)))
+                                         (member (violation:violation-rule diagnostic)
+                                                 '(:parse-error :file-read-error)))
                                        violations)))
       (when read-errors
         (dolist (diagnostic read-errors)
           (formatter:format-line-file (violation:violation-file diagnostic)
                                       (list diagnostic) :stream *error-output*))
-        (return-from run-init 1))
-      ;; An unreadable file is not a rule, and a config cannot disable it.
-      (let* ((rule-counts (aggregate-violations-by-rule
-                           (remove :file-read-error violations :key #'violation:violation-rule)))
+        (return-from run-init
+          (if (find :file-read-error read-errors :key #'violation:violation-rule)
+              2
+              1)))
+      (let* ((rule-counts (aggregate-violations-by-rule violations))
              (config-str (generate-init-config-string rule-counts preset)))
         (with-open-file (out output-path
                              :direction :output
