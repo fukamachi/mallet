@@ -71,7 +71,7 @@
                                       "core/syntax/reader" "core/rule/template"
                                       "core/source/text" "core/analysis/symbol-use"
                                       "core/analysis/definition"))
-   (:file "core/analysis/metrics" :depends-on ("core/analysis/definition"))
+   (:file "core/analysis/metrics" :depends-on ("core/analysis/definition" "core/analysis/shape"))
    (:file "core/rule/api" :depends-on ("core/rule/rule" "core/analysis/metrics"
                                       "core/analysis/package-reference"))
    (:file "core/engine/index" :depends-on ("core/rule/rule"))
