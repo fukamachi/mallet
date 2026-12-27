@@ -318,6 +318,19 @@ or enable :package-entry twice."
                                  (append (reverse (mapcar #'car presets))
                                          (registry:built-in-preset-names))))))))
 
+(defun check-parents (form presets)
+  "Resolve what every preset and FORM extend, so that a run rejects a broken parent
+whether or not it selects it."
+  (let ((*error-output* (make-broadcast-stream)))
+    (loop for (name . directives) in (reverse presets)
+          do (loop for (head parent) in directives
+                   when (and (eq head :extends)
+                             (not (and (eq parent name) (registry:built-in-preset-p name))))
+                     do (resolve-preset parent presets (list name))))
+    (loop for (head name) in (rest form)
+          when (eq head :extends)
+            do (resolve-preset name presets))))
+
 (defun merged-spec (name specs)
   "One spec that states every option of the SPECS of NAME, the first of each counting."
   (let ((own (remove name specs :key #'first :test-not #'equal)))
@@ -420,6 +433,7 @@ or enable :package-entry twice."
              (resolve-start (or preset-override (second directive)) presets
                             (and (not preset-override)
                                  (not (member directive (rest form))))))))))
+    (check-parents form presets)
     (multiple-value-bind (rules disabled)
         (overlay-rules base-rules base-disabled specs disabled)
       (let ((rules (apply-severities rules severities (explicit-severity-names specs))))
@@ -502,7 +516,9 @@ or enable :package-entry twice."
     (handler-case
         (multiple-value-bind (form presets)
             (platform:call-with-text-file #'read-config-form path)
-          (parse-config form (uiop:pathname-directory-pathname path)
+          (parse-config form (uiop:merge-pathnames*
+                              (uiop:pathname-directory-pathname path)
+                              (uiop:getcwd))
                         presets preset-override enable-rules disable-rules))
       ((or end-of-file reader-error stream-error type-error program-error arithmetic-error
            cell-error parse-error package-error rule:rule-error simple-error)
@@ -510,13 +526,15 @@ or enable :package-entry twice."
         (report-config-failure path condition)))))
 
 (defun config-match-path (config file)
-  (let ((root (namestring (config-directory config)))
-        (path (namestring file)))
+  (let* ((directory (config-directory config))
+         (path (namestring file))
+         (root (find-if (lambda (root) (uiop:string-prefix-p root path))
+                        (remove nil (list (namestring directory)
+                                          (let ((true (uiop:probe-file* directory :truename t)))
+                                            (when true (namestring true))))))))
     (cond
-      ((equal root "/") path)
-      ((uiop:string-prefix-p root path)
-       (concatenate 'string "/" (subseq path (length root))))
-      (t path))))
+      ((or (null root) (equal root "/")) path)
+      (t (concatenate 'string "/" (subseq path (length root)))))))
 
 (defun matches-patterns-p (patterns path)
   (some (lambda (pattern) (glob:glob-path-match pattern path)) patterns))

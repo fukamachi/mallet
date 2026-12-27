@@ -45,16 +45,31 @@ The second value lists every match. Signals when nothing matches."
 Handles wildcards and directories, excluding common non-source directories."
   (let ((files '())
         (source-types '("lisp" "asd")))
-    (labels ((collect-source-files (dir)
-               "Recursively collect supported source files under DIR, skipping excluded subdirectories."
-               (let ((result '()))
+    (labels ((directory-identity (dir)
+               (handler-case
+                   (platform:status-identity
+                    (platform:file-status (uiop:native-namestring dir)))
+                 (platform:system-error () nil)))
+             (directory-ancestors (dir)
+               (loop for parent = (uiop:pathname-parent-directory-pathname dir)
+                       then (uiop:pathname-parent-directory-pathname parent)
+                     until (or (null parent) (equal parent dir))
+                     collect (directory-identity parent)
+                     until (equal parent (uiop:pathname-parent-directory-pathname parent))))
+             (collect-source-files (dir ancestors)
+               "Recursively collect supported source files under DIR, skipping excluded subdirectories
+and the symbolic links back to one of ANCESTORS."
+               (let ((result '())
+                     (identity (directory-identity dir)))
+                 (when (and identity (member identity ancestors :test #'equal))
+                   (return-from collect-source-files '()))
                  (dolist (type source-types)
                    (dolist (f (platform:directory-files dir type))
                      (push f result)))
-                 ;; Recurse into subdirectories, skipping excluded ones
                  (dolist (subdir (platform:subdirectories dir))
                    (unless (project:excluded-directory-p subdir)
-                     (setf result (nconc result (collect-source-files subdir)))))
+                     (setf result (nconc result (collect-source-files
+                                                 subdir (cons identity ancestors))))))
                  result)))
       (labels ((collect-argument (arg)
                  (let ((path (uiop:parse-native-namestring arg)))
@@ -62,7 +77,7 @@ Handles wildcards and directories, excluding common non-source directories."
                      ;; Directory - recursively find source files, excluding common directories
                      ((uiop:directory-exists-p path)
                       (let ((dir-path (uiop:ensure-directory-pathname (truename path))))
-                        (setf files (nconc files (collect-source-files dir-path)))))
+                        (setf files (nconc files (collect-source-files dir-path (directory-ancestors dir-path))))))
                      ;; Regular file - use the absolute path
                      ((platform:existing-file path)
                       (push (platform:existing-file path) files))

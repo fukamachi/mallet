@@ -69,12 +69,11 @@
         (uiop:parse-native-namestring path :ensure-directory t))))
 
 (defun directory-tree (directory ancestors)
-  "DIRECTORY and the directories under it that **/ enters."
+  "Pairs of directories entered by **/ and their ancestor identities."
   (let* ((status (file-status (if (string= directory "") "." directory)))
          (identity (when status (platform:status-identity status))))
-    ;; A symbolic link to an ancestor would otherwise be walked forever.
     (unless (member identity ancestors :test #'equal)
-      (cons directory
+      (cons (cons directory ancestors)
             (loop for name in (entry-names directory)
                   for path = (concatenate 'string directory name)
                   when (and (char/= (char name 0) #\.)
@@ -83,31 +82,39 @@
                     nconc (directory-tree (concatenate 'string path "/")
                                           (cons identity ancestors)))))))
 
-(defun match-segments (directory segments recursive)
+(defun match-segments (directory segments recursive ancestors)
   "Paths under DIRECTORY that match SEGMENTS. RECURSIVE is true after **/."
-  (destructuring-bind (segment &rest more) segments
-    (flet ((descend (name)
-             (let ((path (concatenate 'string directory name)))
-               (cond
-                 ((null more) (when (file-status path) (list path)))
-                 ((directory-path-p path)
-                  (match-segments (concatenate 'string path "/") more recursive))))))
-      (cond
-        ;; A trailing slash: only directories matched the segments before it.
-        ((string= segment "")
-         (if more
-             (match-segments directory more recursive)
-             (list (if (string= directory "") "./" directory))))
-        ((and more (string= segment "**"))
-         (loop for found in (directory-tree directory nil)
-               nconc (match-segments found more t)))
-        ((wildcard-string-p segment)
-         (loop for name in (entry-names directory)
-               when (and (name-matches-p segment name)
-                         (not (and recursive
-                                   (skipped-directory-p (concatenate 'string directory name)))))
-                 nconc (descend name)))
-        (t (descend segment))))))
+  (let* ((status (file-status (if (string= directory "") "." directory)))
+         (parents (cons (when status (platform:status-identity status)) ancestors)))
+    (destructuring-bind (segment &rest more) segments
+      (flet ((descend (name)
+               (let* ((path (concatenate 'string directory name))
+                      (status (file-status path))
+                      (directory-p (and status (platform:status-directory-p status))))
+                 (unless (and directory-p
+                              (or recursive (wildcard-string-p segment))
+                              (member (platform:status-identity status) parents :test #'equal))
+                   (cond
+                     ((null more) (when status (list path)))
+                     (directory-p
+                      (match-segments (concatenate 'string path "/") more recursive
+                                      (unless (member (platform:status-identity status) parents :test #'equal)
+                                        parents))))))))
+        (cond
+          ((string= segment "")
+           (if more
+               (match-segments directory more recursive ancestors)
+               (list (if (string= directory "") "./" directory))))
+          ((and more (string= segment "**"))
+           (loop for (found . parents) in (directory-tree directory ancestors)
+                 nconc (match-segments found more t parents)))
+          ((wildcard-string-p segment)
+           (loop for name in (entry-names directory)
+                 when (and (name-matches-p segment name)
+                           (not (and recursive
+                                     (skipped-directory-p (concatenate 'string directory name)))))
+                   nconc (descend name)))
+          (t (descend segment)))))))
 
 (defun expand-glob (pattern)
   "Return the existing paths that match PATTERN, sorted and without duplicates."
@@ -115,6 +122,6 @@
   (let* ((segments (uiop:split-string pattern :separator "/"))
          (absolute (string= (first segments) "")))
     (sort (remove-duplicates
-           (match-segments (if absolute "/" "") (if absolute (rest segments) segments) nil)
+           (match-segments (if absolute "/" "") (if absolute (rest segments) segments) nil nil)
            :test #'string=)
           #'string<)))
