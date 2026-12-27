@@ -4,6 +4,8 @@
                     (#:packages #:mallet/core/analysis/package-table)
                     (#:project #:mallet/core/analysis/project)
                     (#:node #:mallet/core/syntax/node)
+                    (#:feature #:mallet/core/syntax/feature)
+                    (#:shape #:mallet/core/analysis/shape)
                     (#:source #:mallet/core/source/text))
   (:export #:map-metric-definitions #:metric-line-counts #:metric-complexity))
 (in-package #:mallet/core/analysis/metrics)
@@ -42,9 +44,7 @@
         (first body)))))
 
 (defun last-position (form)
-  ;; The legacy position map counts from expression starts, including the
-  ;; last operand, so a closing parenthesis on its own line adds no length.
-  (reduce #'max (project:legacy-children form)
+  (reduce #'max (node:node-children form)
           :key #'last-position :initial-value (node:node-start form)))
 
 (defun first-empty-list-position (form)
@@ -74,10 +74,48 @@
 (defun line-comment-p (line)
   (uiop:string-prefix-p ";" (string-left-trim '(#\Space #\Tab) line)))
 
-(defun disabled-conditional-p (line)
-  (let ((text (string-left-trim '(#\Space #\Tab) line)))
-    (some (lambda (prefix) (uiop:string-prefix-p prefix text))
-          '("#+nil" "#+(or)" "#-(and)"))))
+(defun disabled-ranges (tree)
+  (let ((ranges nil))
+    (labels ((visit (node)
+               (let* ((operand (and (eq :feature (node:node-kind node))
+                                    (shape:operand-node node)))
+                      (condition (and operand (node:node-feature-condition operand))))
+                 (if (and (consp condition) (not (feature:condition-possible-p condition)))
+                     (push (cons (node:node-start node) (node:node-end node)) ranges)
+                     (mapc #'visit (node:node-children node))))))
+      (visit tree))
+    ranges))
+
+(defun line-code-presence (lines tree)
+  (let* ((text (node:node-text tree))
+         (disabled (make-array (length text) :element-type 'bit :initial-element 0))
+         (comments (make-array (length text) :element-type 'bit :initial-element 0))
+         (result (make-array (length lines) :initial-element nil)))
+    (dolist (comment (node:tree-comments tree))
+      (fill comments 1 :start (node:node-start comment) :end (node:node-end comment)))
+    (loop for (start . end) in (disabled-ranges tree)
+          do (fill disabled 1 :start start :end end)
+             (loop for position from end below (length text)
+                   for char = (char text position)
+                   unless (or (= 1 (bit comments position))
+                              (find char '(#\Space #\Tab #\Return #\Newline)))
+                     do (if (char= char #\))
+                            (setf (bit disabled position) 1)
+                            (return))))
+    (loop for line across lines
+          for index from 0
+          for start = 0 then next
+          for next = (+ start (length line) 1)
+          do (let* ((end (+ start (length line)))
+                    (live (loop for position from start below end
+                                unless (or (= 1 (bit disabled position))
+                                           (= 1 (bit comments position))
+                                           (find (char text position) '(#\) #\Space #\Tab #\Return)))
+                                  return position)))
+               (setf (aref result index)
+                     (cond (live :live)
+                           ((find 1 disabled :start start :end end) :disabled)))))
+    result))
 
 (defun block-comment-delimiters-alone-p (text)
   (let ((first-break (position #\Newline text))
@@ -92,21 +130,14 @@
 
 (defun classify-lines (lines tree source)
   (let ((kinds (make-array (length lines) :initial-element :code))
-        (form-starts (make-array (length lines) :element-type 'bit :initial-element 0))
-        (skip nil))
-    (dolist (form (node:node-children tree))
-      (setf (bit form-starts (1- (line-number source (node:node-start form)))) 1))
+        (presence (line-code-presence lines tree)))
     (loop for line across lines
           for index from 0
-          ;; The old engine classifies the source of each top-level form separately.
-          when (= 1 (bit form-starts index))
-            do (setf skip nil)
           do (setf (aref kinds index)
                    (cond
                      ((whitespace-line-p line) :blank)
-                     ((disabled-conditional-p line) (setf skip t) :disabled)
+                     ((eq :disabled (aref presence index)) :disabled)
                      ((line-comment-p line) :comment)
-                     (skip (setf skip nil) :disabled)
                      (t :code))))
     (dolist (comment (node:tree-comments tree))
       (let ((text (node:node-text comment)))
@@ -116,7 +147,8 @@
           (let ((first (line-number source (node:node-start comment)))
                 (last (line-number source (1- (node:node-end comment)))))
             (loop for index from (1- first) below last
-                  when (eq :code (aref kinds index))
+                  when (and (eq :code (aref kinds index))
+                            (not (eq :live (aref presence index))))
                     do (setf (aref kinds index) :comment))))))
     kinds))
 
