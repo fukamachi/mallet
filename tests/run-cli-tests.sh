@@ -31,6 +31,7 @@ sbcl --noinform --non-interactive \
 ./tests/cli-curry-compose-test.sh
 ./tests/cli-reader-syntax-test.sh
 ./tests/cli-fix-used-imports-test.sh
+./tests/cli-symbol-reading-test.sh
 ./tests/cli-output-test.sh
 ./tests/cli-config-values-test.sh
 ./tests/cli-format-fix-option-handling-test.sh

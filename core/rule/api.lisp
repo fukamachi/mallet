@@ -24,6 +24,7 @@
   (:import-from #:mallet/core/analysis/metrics
                 #:map-metric-definitions #:metric-line-counts #:metric-complexity)
   (:import-from #:mallet/core/analysis/project #:test-framework-p)
+  (:import-from #:mallet/core/analysis/symbol-resolve #:symbol-prefix)
   (:import-from #:mallet/core/rule/template #:template)
   (:import-from #:mallet/core/rule/pattern #:pattern #:pattern-error)
   (:import-from #:mallet/core/rule/match #:capture)
@@ -42,7 +43,7 @@
            #:package-entry-definition-p #:package-entry-name #:package-entry-documented-p
            #:package-entry-preceded-by-definition-p #:package-clauses #:package-operand-name
            #:package-operand-location #:package-operand-children #:test-framework-p #:designator-spelling #:designator-name #:designator-plain-name
-           #:designator-written-name #:designator-prefix #:package-name-in-code-p
+           #:designator-written-name #:designator-prefix #:symbol-prefix #:package-name-in-code-p
            #:package-nickname-used-p #:package-import-used-p
            #:capture #:read-rules #:run-rule #:exported-symbol-p #:test-package-p
            #:rule-name #:rule-category #:rule-severity #:rule-option #:with-rule-options
