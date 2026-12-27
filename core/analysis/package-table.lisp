@@ -115,7 +115,7 @@
   (loop for (key value) in (package-entry-clauses entry)
         thereis (and (package-spelling-p key)
                      (project:symbol-named-p key "DOCUMENTATION")
-                     (designator-spelling value))))
+                     (and value (eq :string (node:node-kind value))))))
 
 (defun package-operand-children (node)
   (when (eq :list (node:node-kind node))
