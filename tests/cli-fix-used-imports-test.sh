@@ -13,7 +13,7 @@ run_fix() {
 
 project() {
     mkdir "$work/$1"
-    touch "$work/$1/qlfile"
+    mkdir "$work/$1/.git"
     printf '(defpackage #:p\n  (:use #:cl)\n  %s)\n(in-package #:p)\n%s\n' "$2" "$3" >"$work/$1/main.lisp"
     command cp "$work/$1/main.lisp" "$work/main.orig"
 }
@@ -65,6 +65,36 @@ for use in '#$ (f ^xfoo foo2)' '(f ^foo)'; do
     run_fix "unread$n"
     ! grep -q foo "$work/unread$n/main.lisp" || { echo "$use: kept"; exit 1; }
 done
+
+# A marker below the repository root does not narrow the search for other uses.
+project nested '(:import-from #:q #:foo)' '(defun marker () nil)'
+mkdir "$work/nested/src" "$work/nested/other"
+mv "$work/nested/main.lisp" "$work/nested/src/main.lisp"
+printf '(:mallet-config (:extends :none))\n' >"$work/nested/src/.mallet.lisp"
+printf '(in-package #:p)\n(foo 1)\n' >"$work/nested/other/use.lisp"
+(cd "$work/nested" && "$mallet" --no-color --none --enable unused-imported-symbols \
+    --fix src/main.lisp >"$work/out" 2>&1) || [ $? -eq 1 ]
+cmp "$work/main.orig" "$work/nested/src/main.lisp" || { echo "nested: deleted a used name"; exit 1; }
+
+# A script file that Mallet lints is a use too.
+project script '(:import-from #:q #:foo)' '(defun marker () nil)'
+rmdir "$work/script/.git"
+touch "$work/script/qlfile"
+printf '(in-package #:p)\n(foo 1)\n' >"$work/script/use.ct"
+(cd "$work/script" && "$mallet" --no-color --none --enable unused-imported-symbols \
+    --fix main.lisp >"$work/out" 2>&1) || [ $? -eq 1 ]
+cmp "$work/main.orig" "$work/script/main.lisp" || { echo "script: deleted a used name"; exit 1; }
+
+# With no repository, a qlfile below the .asd does not narrow the search either.
+project asd '(:import-from #:q #:foo)' '(defun marker () nil)'
+rmdir "$work/asd/.git"
+mkdir "$work/asd/sub" "$work/asd/other"
+touch "$work/asd/app.asd" "$work/asd/sub/qlfile"
+mv "$work/asd/main.lisp" "$work/asd/sub/main.lisp"
+printf '(in-package #:p)\n(foo 1)\n' >"$work/asd/other/use.lisp"
+(cd "$work/asd" && "$mallet" --no-color --none --enable unused-imported-symbols \
+    --fix sub/main.lisp >"$work/out" 2>&1) || [ $? -eq 1 ]
+cmp "$work/main.orig" "$work/asd/sub/main.lisp" || { echo "asd: deleted a used name"; exit 1; }
 
 # Nothing else names these: they are deleted, in all four spellings.
 project unused '(:local-nicknames (:n1 #:q) (n2 #:q) (#:n3 #:q) ("n4" #:q))

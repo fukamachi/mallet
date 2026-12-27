@@ -89,7 +89,7 @@
 
 (defmacro with-fix-directory ((directory) &body body)
   `(let ((,directory (truename (uiop:ensure-directory-pathname (uiop:getenv "MALLET_CORPUS_TEST_DIR")))))
-     (write-source (merge-pathnames "qlfile" ,directory) "")
+     (ensure-directories-exist (merge-pathnames ".git/" ,directory))
      ,@body))
 
 (deftest file-fix-safety
@@ -210,7 +210,7 @@
             (testing (file-namestring file)
               (ok (probe-file previous-file))
               (ensure-directories-exist new)
-              (write-source (merge-pathnames "qlfile" fixture-directory) "")
+              (ensure-directories-exist (merge-pathnames ".git/" fixture-directory))
               (write-source new source)
               (files:fix-files (list new) rules)
               (let* ((previous (uiop:read-file-string previous-file))
@@ -349,7 +349,6 @@
           (rules (mapcan #'mallet/core/rules/preset:find-built-in-rules
                          '(:missing-final-newline :unused-imported-symbols)))
           (writer (symbol-function 'files::write-fixed-text)))
-      (write-source (merge-pathnames "qlfile" directory) "")
       (dolist (paths (list (list file) (list file other)))
         (write-source file input)
         (when (member other paths) (write-source other other-input))
@@ -381,7 +380,6 @@
                                               (:message \"remove use\") (:severity :info) (:fix (list)))")
                          (mapcan #'mallet/core/rules/preset:find-built-in-rules
                                  '(:unused-imported-symbols :unused-local-nicknames)))))
-      (write-source (merge-pathnames "qlfile" directory) "")
       (dolist (case '(("(:import-from #:sb-ext #:gc)" "gc")
                       ("(:local-nicknames (#:ext #:sb-ext))" "ext:gc")))
         (destructuring-bind (clause reference) case
@@ -441,10 +439,9 @@
   (with-fix-directory (directory)
     (let* ((project (merge-pathnames "package-use/" directory))
            (file (merge-pathnames "definition.lisp" project))
-           (other (merge-pathnames "consumers/use.lisp" project))
-           (marker (merge-pathnames "qlfile" project)))
+           (other (merge-pathnames "consumers/use.lisp" project)))
       (ensure-directories-exist other)
-      (write-source marker "")
+      (ensure-directories-exist (merge-pathnames ".git/" project))
       (dolist (case '(("unused-imported-symbols" "(:import-from #:alexandria #:when-let)" "when-let")
                       ("unused-local-nicknames" "(:local-nicknames (#:a #:alexandria))" "a:when-let")))
         (destructuring-bind (name clause reference) case
@@ -582,7 +579,7 @@
                                       (:message \"replace marker\") (:severity :info) (:fix (function gc)))")
                    (mallet/core/rules/preset:find-built-in-rules :unused-imported-symbols))))
       (ensure-directories-exist definition)
-      (write-source (merge-pathnames "qlfile" project) "")
+      (ensure-directories-exist (merge-pathnames ".git/" project))
       (dolist (paths (list (list definition consumer) (list consumer definition)))
         (write-source definition source)
         (write-source consumer (format nil "(in-package #:audit-stale)~%(identity :audit-marker)~%"))
@@ -602,7 +599,7 @@
            (import (format nil "(defpackage #:audit-alias (:use #:cl) (:import-from #:sb-ext #:gc))~%(in-package #:audit-alias)~%(defun anchor () nil)~%"))
            (nickname (format nil "(defpackage #:|Audit:odd| (:use #:cl) (:local-nicknames (#:ext #:sb-ext)))~%(in-package #:|Audit:odd|)~%(defun anchor () nil)~%")))
       (ensure-directories-exist file)
-      (write-source (merge-pathnames "qlfile" project) "")
+      (ensure-directories-exist (merge-pathnames ".git/" project))
       (dolist (case '(("sub/use.lisp" :import "(defpackage #:down (:shadowing-import-from #:audit-alias \"GC\"))")
                       ("sub/use.lisp" :import "(defpackage #:down (:local-nicknames (#:short #:audit-alias))) 'short::gc")
                       ("sub/use.lisp" :nickname "(in-package #:|Audit:odd|) 'ext:gc")
@@ -654,7 +651,6 @@
           (definition-text (format nil "(defpackage #:first (:local-nicknames (#:ext #:first-library)))~%(in-package #:first)~%(cl:list 1)~%"))
           (consumer-text (format nil "(defpackage #:second (:local-nicknames (#:ext #:second-library)))~%(in-package #:second)~%(ext:run)~%"))
           (rules (mallet/core/rules/preset:find-built-in-rules "unused-local-nicknames")))
-      (write-source (merge-pathnames "qlfile" directory) "")
       (write-source definition definition-text)
       (write-source consumer consumer-text)
       (ok (equal '("unused-local-nicknames")
@@ -672,7 +668,7 @@
            (other (merge-pathnames "use.lisp" project))
            (rules (mallet/core/rules/preset:find-built-in-rules "unused-imported-symbols")))
       (ensure-directories-exist file)
-      (write-source (merge-pathnames "qlfile" project) "")
+      (ensure-directories-exist (merge-pathnames ".git/" project))
       (loop for (name text status) in '(("foo.bar" "; see FOO.Bar" :unchanged)
                                         ("foo.bar" "(print \"x Foo.BAR y\")" :unchanged)
                                         ("foo.bar" "#| x.foo.bar! |#" :unchanged)
@@ -698,7 +694,7 @@
            (use (format nil "(defun f (al) al)~%"))
            (rules (mallet/core/rules/preset:find-built-in-rules "unused-local-nicknames")))
       (ensure-directories-exist file)
-      (write-source (merge-pathnames "qlfile" project) "")
+      (ensure-directories-exist (merge-pathnames ".git/" project))
       (loop for (relative text status) in (list (list ".qlot/dists/x/lib.lisp" use :fixed)
                                                 (list ".claude/worktrees/b/definition.lisp" source :fixed)
                                                 (list ".private/use.lisp" use :unchanged))
@@ -745,7 +741,7 @@
     (let ((file (merge-pathnames "import-line/imports.lisp" directory))
           (rules (mallet/core/rules/preset:find-built-in-rules "unused-imported-symbols")))
       (ensure-directories-exist file)
-      (write-source (merge-pathnames "qlfile" (uiop:pathname-directory-pathname file)) "")
+      (ensure-directories-exist (merge-pathnames ".git/" (uiop:pathname-directory-pathname file)))
       (dolist (imports '("#:aa #:cc" "#:aa #:bb #:cc"))
         (testing imports
           (write-source file (format nil "(defpackage #:foo~%  (:use #:cl)~%  ~
