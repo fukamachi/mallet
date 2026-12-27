@@ -386,21 +386,25 @@ forms start that a guarded package form leaves unchecked."
 (defun run-lint-files (paths format config threshold verbose)
   (let ((indexes (make-hash-table :test #'equal))
         (counts nil)
-        (first-file t))
+        (first-file t)
+        (read-failed nil))
     (when (eq format :json)
       (formatter:format-json-start))
     (dolist (file paths)
       (unless (config:file-ignored-p config file)
         (multiple-value-bind (violations problems text unchecked)
             (lint-file file config indexes)
+          (when (find :file-read-error violations :key #'violation:violation-rule)
+            (setf read-failed t))
           (multiple-value-setq (counts first-file)
             (format-normal-file format file violations counts first-file))
           (when (and verbose text)
             (report-unread-code file problems unchecked text)))))
     (print-normal-summary format counts)
-    (if (should-fail-p threshold (getf counts :error) (getf counts :warning) counts)
-        1
-        0)))
+    (cond
+      (read-failed 2)
+      ((should-fail-p threshold (getf counts :error) (getf counts :warning) counts) 1)
+      (t 0))))
 
 (defun fix-path (path)
   (let* ((absolute (merge-pathnames path (uiop:getcwd)))
@@ -748,7 +752,9 @@ forms start that a guarded package form leaves unchecked."
     (print-fix-summary fixed unfixed dry-run)
     (multiple-value-bind (errors warnings any) (track-violation-severity unfixed)
       (cond
-        (write-failed 2)
+        ((or write-failed
+             (find :file-read-error unfixed :key #'violation:violation-rule))
+         2)
         ((should-fail-p threshold errors warnings any) 1)
         (t 0)))))
 

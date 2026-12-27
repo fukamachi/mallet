@@ -138,7 +138,7 @@ printf '(if x 1)\n' >"$work/unreadable/c-valid.lisp"
 status=0
 perl -e 'alarm shift; exec @ARGV or die "exec: $!"' 30 "$new" --no-color --format line --none --enable missing-else "$work/unreadable" \
     >"$work/new.out" 2>"$work/new.err" || status=$?
-test "$status" -eq 1
+test "$status" -eq 2
 grep -F 'a-fifo.lisp:1:1: error:' "$work/new.out" | grep -F '[file-read-error]'
 grep -F 'b-invalid.lisp:1:1: error:' "$work/new.out" | grep -F '[file-read-error]'
 grep -F 'c-valid.lisp:1:1: warning:' "$work/new.out" | grep -F '[missing-else]'
@@ -164,7 +164,7 @@ ln -s source.lisp "$work/fix/link.lisp"
 status=0
 "$new" --no-color --none --enable missing-final-newline --fix "$work/fix/link.lisp" \
     >"$work/new.out" 2>"$work/new.err" || status=$?
-test "$status" -eq 1
+test "$status" -eq 2
 test -L "$work/fix/link.lisp"
 test -s "$work/new.err"
 printf '(list "日本語")' >"$work/original.lisp"

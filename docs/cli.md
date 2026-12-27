@@ -81,7 +81,7 @@ then column order.
 
 - `0` - No violations at or above the `--fail-on` threshold
 - `1` - One or more violations at or above the threshold
-- `2` - Runtime failure (unhandled error or I/O failure, for example permission denied during `--fix`)
+- `2` - Runtime failure (unhandled error or I/O failure, for example a file that cannot be read or decoded)
 - `3` - Usage error (unknown flag, missing argument, invalid file, any mistake in a config file)
 
 `--init` writes a config for an existing project; see [Adopting Mallet](adopting.md).

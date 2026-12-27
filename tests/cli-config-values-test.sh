@@ -181,12 +181,11 @@ run 1 --enable no-eval a.lisp
 run 0 --disable no-eval sub/b.lisp
 rm .mallet.lisp
 
-# --init writes a config the next run accepts, with an unreadable file present.
 printf '\377\376' >unreadable.lisp
-run 0 --init .
-! grep -q 'file-read-error' .mallet.lisp || fail "--init disabled file-read-error"
-run 0 a.lisp
-rm .mallet.lisp unreadable.lisp
+run 2 --init .
+[ ! -e .mallet.lisp ] || fail "--init wrote a config with an unreadable file present"
+grep -Fq unreadable.lisp err || fail "--init did not name the unreadable file"
+rm unreadable.lisp
 
 [ "$failures" -eq 0 ] || { echo "$failures failures"; exit 1; }
 echo "All config value tests passed."
