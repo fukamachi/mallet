@@ -52,27 +52,29 @@
 (defun declaration-p (node)
   (string-equal "DECLARE" (legacy-name (first (list-elements node)))))
 
+(defun docstring-p (node)
+  (and node (eq :string (node:node-kind node))))
+
 (defun documented-body-p (body)
   (let ((forms (member-if-not #'declaration-p body)))
-    (and (rest forms) (legacy-string (first forms)))))
+    (and (rest forms) (docstring-p (first forms)))))
 
 (defun documented-options-p (options)
   (loop for option in options
         for (head value) = (list-elements option)
         thereis (and (string-equal "DOCUMENTATION" (legacy-name head))
                      (find #\: (legacy-string head))
-                     (legacy-string value))))
+                     (docstring-p value))))
 
 (defun documented-p (kind name tail)
   (case kind
     ((:defun :defmacro :deftype) (documented-body-p (rest tail)))
     (:defgeneric (documented-options-p (rest tail)))
     ((:defclass :define-condition) (documented-options-p (cddr tail)))
-    ((:defvar :defparameter) (legacy-string (second tail)))
+    ((:defvar :defparameter) (docstring-p (second tail)))
     (:defstruct
      (or (documented-options-p (rest (list-elements name)))
-         (let ((text (legacy-string (first tail))))
-           (and text (not (find #\: text))))))
+         (docstring-p (first tail))))
     (:defmethod t)))
 
 (defun make-definition-entry (form kind name tail package)

@@ -610,7 +610,7 @@ Set PROJECT-INDEX to T to query project facts from WHEN."
                (or (lambda-list-matcher-include-destructuring-p matcher)
                    (not (string= "destructuring-bind" (lambdas:entry-context entry))))
                (subsetp (lambda-list-matcher-keywords matcher) (lambdas:entry-symbols entry)
-                        :test #'string-equal))
+                        :test #'string=))
       (values node (make-match (list (cons "?LAMBDA-LIST" node)
                                      (cons "?CONTEXT" (lambdas:entry-context entry))))))))
 

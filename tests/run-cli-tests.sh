@@ -32,6 +32,7 @@ sbcl --noinform --non-interactive \
 ./tests/cli-reader-syntax-test.sh
 ./tests/cli-fix-used-imports-test.sh
 ./tests/cli-disabled-lines-test.sh
+./tests/cli-symbol-reading-test.sh
 ./tests/cli-output-test.sh
 ./tests/cli-config-values-test.sh
 ./tests/cli-format-fix-option-handling-test.sh
