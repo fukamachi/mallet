@@ -118,9 +118,11 @@ jobs:
           echo "ROSWELL_HOST_SBCL=$host_sbcl" >> "$GITHUB_ENV"
           echo "ROSWELL_HOST_SBCL_HOME=$(dirname "$(dirname "$host_sbcl")")/lib/sbcl" >> "$GITHUB_ENV"
 
-      - name: Build SBCL 2.6.0 from source with static libzstd
+      # SBCL 2.6.6 moved the static space address for macOS 27 on ARM64
+      # (lp#2156072); older releases fail to start on macOS 27.
+      - name: Build SBCL 2.6.11 from source with static libzstd
         env:
-          SBCL_VERSION: 2.6.0
+          SBCL_VERSION: 2.6.11
         run: |
           set -eu
           [ -f "${{ matrix.zstd_a }}" ] || {
