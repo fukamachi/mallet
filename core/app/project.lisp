@@ -5,7 +5,7 @@
                     (#:reader #:mallet/core/syntax/reader)
                     (#:rule #:mallet/core/rule/rule))
   (:export #:build-project-index #:project-index-for-file #:excluded-directory-p
-           #:project-root #:project-source-files #:package-scan-files
+           #:project-root #:project-source-files #:package-scan-root #:package-scan-files
            #:package-scan-byte-limit #:+package-scan-file-limit+ #:+package-scan-byte-limit+
            #:*reported-limit-roots*))
 (in-package #:mallet/core/app/project)
@@ -32,16 +32,37 @@
       (some (lambda (marker) (uiop:file-exists-p (merge-pathnames marker directory)))
             file-markers)))
 
-(defun project-root (file &optional (file-markers '("qlfile")) asdf-marker-p)
+(defun project-root (file &optional (file-markers '("qlfile")))
   (or (nearest-directory file
                          (lambda (directory)
-                           (or (marked-directory-p directory file-markers)
-                               (and asdf-marker-p (uiop:directory-files directory "*.asd")))))
+                           (marked-directory-p directory file-markers)))
       (uiop:pathname-directory-pathname file)))
 
 (defun home-directory-p (directory)
   (let ((truename (probe-file directory)))
     (and truename (equal truename (probe-file (user-homedir-pathname))))))
+
+(defun repository-directory-p (directory)
+  (or (uiop:directory-exists-p (merge-pathnames ".git/" directory))
+      (uiop:file-exists-p (merge-pathnames ".git" directory))
+      (uiop:directory-exists-p (merge-pathnames ".hg/" directory))))
+
+(defun package-scan-root (file)
+  (or (nearest-directory file
+                         (lambda (directory)
+                           (and (repository-directory-p directory)
+                                (not (home-directory-p directory)))))
+      (let ((outermost nil)
+            (home nil))
+        (loop for directory = (uiop:pathname-directory-pathname file) then parent
+              for parent = (uiop:pathname-parent-directory-pathname directory)
+              when (or (marked-directory-p directory '("qlfile" ".git" ".mallet.lisp"))
+                       (uiop:directory-files directory "*.asd"))
+                do (if (home-directory-p directory)
+                       (setf home directory)
+                       (setf outermost directory))
+              when (or (null parent) (equal parent directory))
+                return (or outermost home (uiop:pathname-directory-pathname file))))))
 
 (defun lint-project-root (file)
   "Return the root of the project that holds FILE, or nil when FILE is in none.
@@ -117,7 +138,7 @@ is entered when FLAT-P is true. Return completeness and the limit hit, if any."
     (multiple-value-bind (complete-p limit)
         (walk-project root (lambda (path stat)
                              (declare (ignore stat))
-                             (when (member (pathname-type path) '("lisp" "asd" "cl" "lsp")
+                             (when (member (pathname-type path) '("lisp" "asd" "ct" "cl" "lsp")
                                            :test #'equalp)
                                (push path files))))
       (values (when complete-p files) complete-p limit))))

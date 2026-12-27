@@ -302,7 +302,7 @@ A name of CANDIDATES with a border character in it has to be searched for."
 
 (defun package-project-uses (path jobs projects candidates preview-texts)
   (handler-case
-      (let ((root (project:project-root path '("qlfile" ".git" ".mallet.lisp") t)))
+      (let ((root (project:package-scan-root path)))
         (multiple-value-bind (uses scanned-p) (gethash root projects)
           (if scanned-p
               uses

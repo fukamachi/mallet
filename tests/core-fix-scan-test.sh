@@ -34,6 +34,7 @@ drop_redefinition_warnings() {
 setup_project() {
     project="$work/$1"
     mkdir "$project"
+    mkdir "$project/.git"
     touch "$project/probe.asd"
     printf '(defpackage #:probe\n  (:use #:cl)\n  (:import-from #:alexandria #:when-let))\n(in-package #:probe)\n(defun marker () nil)  \n' >"$project/package.lisp"
     sed 's/  $//' "$project/package.lisp" >"$work/ordinary.lisp"

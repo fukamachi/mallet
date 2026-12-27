@@ -208,6 +208,7 @@ grep -F 'unused-imported-symbols' "$work/new.out"
 cmp "$work/definition/package.lisp" "$work/original.lisp"
 
 mkdir "$work/package-fix"
+mkdir "$work/package-fix/.git"
 touch "$work/package-fix/qlfile"
 cat >"$work/package-fix/package.lisp" <<'SOURCE'
 (defpackage #:probe
@@ -345,6 +346,7 @@ chmod 755 "$work/readonly"
 mkdir "$work/cycle"
 (
     cd "$work/cycle"
+    mkdir .git
     touch qlfile
     printf '%s\n%s\n%s' \
         '(defpackage #:first-probe (:use #:cl) (:local-nicknames (#:trash-a #:sb-alien) (#:sb-kernel #:sb-ext)))' \
